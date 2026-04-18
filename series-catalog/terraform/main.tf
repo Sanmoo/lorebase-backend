@@ -1,0 +1,171 @@
+terraform {
+  required_version = ">= 1.5.0"
+
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = var.aws_region
+}
+
+# DynamoDB Table for Series Catalog
+resource "aws_dynamodb_table" "series_catalog" {
+  name         = "series-catalog"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "PK"
+  range_key    = "SK"
+
+  attribute {
+    name = "PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "SK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI1PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI1SK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI2PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI2SK"
+    type = "S"
+  }
+
+  # GSI1: Genre index - for querying series by genre
+  global_secondary_index {
+    name            = "genre-index"
+    hash_key        = "GSI1PK"
+    range_key       = "GSI1SK"
+    projection_type = "ALL"
+  }
+
+  # GSI2: Title prefix index - for searching series by title
+  global_secondary_index {
+    name            = "title-index"
+    hash_key        = "GSI2PK"
+    range_key       = "GSI2SK"
+    projection_type = "ALL"
+  }
+
+  tags = {
+    Name        = "series-catalog"
+    Environment = "production"
+    Project     = "lorebase"
+  }
+}
+
+# IAM Role for Lambda execution
+resource "aws_iam_role" "lambda_execution" {
+  name = "series-catalog-lambda-execution-role"
+
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Action = "sts:AssumeRole"
+        Effect = "Allow"
+        Principal = {
+          Service = "lambda.amazonaws.com"
+        }
+      }
+    ]
+  })
+}
+
+# IAM Policy for DynamoDB access
+resource "aws_iam_policy" "dynamodb_access" {
+  name        = "series-catalog-dynamodb-access"
+  description = "DynamoDB access policy for series-catalog Lambda"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "dynamodb:GetItem",
+          "dynamodb:PutItem",
+          "dynamodb:Query",
+          "dynamodb:DeleteItem"
+        ]
+        Resource = [
+          aws_dynamodb_table.series_catalog.arn,
+          "${aws_dynamodb_table.series_catalog.arn}/index/*"
+        ]
+      }
+    ]
+  })
+}
+
+# Attach DynamoDB policy to Lambda role
+resource "aws_iam_role_policy_attachment" "dynamodb_access" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.dynamodb_access.arn
+}
+
+# Attach basic Lambda execution policy (CloudWatch logs)
+resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+# CloudWatch Log Group for Lambda
+resource "aws_cloudwatch_log_group" "series_catalog" {
+  name              = "/aws/lambda/series-catalog-api"
+  retention_in_days = 14
+}
+
+# Lambda Function
+resource "aws_lambda_function" "series_catalog_api" {
+  function_name = "series-catalog-api"
+  role          = aws_iam_role.lambda_execution.arn
+  handler       = "bootstrap"
+  runtime       = "provided.al2"
+  timeout       = 10
+  memory_size   = 512
+  filename      = "${path.module}/../bin/bootstrap.zip"
+  source_code_hash = filebase64sha256("${path.module}/../bin/bootstrap.zip")
+
+  environment {
+    variables = {
+      TABLE_NAME   = aws_dynamodb_table.series_catalog.name
+      TMDB_API_KEY = var.tmdb_api_key
+    }
+  }
+
+  depends_on = [
+    aws_iam_role_policy_attachment.lambda_basic_execution,
+    aws_cloudwatch_log_group.series_catalog
+  ]
+
+  tags = {
+    Name        = "series-catalog-api"
+    Environment = "production"
+    Project     = "lorebase"
+  }
+}
+
+# Lambda Function URL with IAM authentication
+resource "aws_lambda_function_url" "series_catalog" {
+  function_name      = aws_lambda_function.series_catalog_api.function_name
+  authorization_type = "AWS_IAM"
+}
