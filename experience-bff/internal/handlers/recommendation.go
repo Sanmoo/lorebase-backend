@@ -1,0 +1,65 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
+	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+)
+
+// RecommendationHandler handles recommendation-related requests
+type RecommendationHandler struct {
+	client              *clients.RecommendationClient
+	seriesCatalogClient *clients.SeriesCatalogClient
+}
+
+// RecommendationResponse represents a recommendation with series details
+type RecommendationResponse struct {
+	SeriesID      string         `json:"seriesId"`
+	RecommendedAt string         `json:"recommendedAt"`
+	Reason        string         `json:"reason,omitempty"`
+	Series        *clients.Series `json:"series,omitempty"`
+}
+
+// NewRecommendationHandler creates a new RecommendationHandler
+func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalogClient *clients.SeriesCatalogClient) *RecommendationHandler {
+	return &RecommendationHandler{
+		client:              client,
+		seriesCatalogClient: seriesCatalogClient,
+	}
+}
+
+// Handle handles GET /recommendation/next requests
+func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userID, err := middleware.ExtractUserId(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	response := RecommendationResponse{
+		SeriesID:      recommendation.SeriesID,
+		RecommendedAt: recommendation.RecommendedAt,
+		Reason:        recommendation.Reason,
+		Series:        series,
+	}
+
+	body, err := json.Marshal(response)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
