@@ -1,0 +1,175 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
+	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+)
+
+// TrackingHandler handles tracking-related requests
+type TrackingHandler struct {
+	client *clients.UserTrackingClient
+}
+
+// NewTrackingHandler creates a new TrackingHandler
+func NewTrackingHandler(client *clients.UserTrackingClient) *TrackingHandler {
+	return &TrackingHandler{client: client}
+}
+
+// HandleList handles GET /tracking?status={status} requests
+func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userID, err := middleware.ExtractUserId(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	status := request.QueryStringParameters["status"]
+	page := 1
+	pageSize := 10
+
+	if pageStr := request.QueryStringParameters["page"]; pageStr != "" {
+		if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
+			page = p
+		}
+	}
+	if pageSizeStr := request.QueryStringParameters["pageSize"]; pageSizeStr != "" {
+		if ps, err := strconv.Atoi(pageSizeStr); err == nil && ps > 0 {
+			pageSize = ps
+		}
+	}
+
+	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	body, err := json.Marshal(result)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// CreateTrackingRequest represents a request to create tracking
+type CreateTrackingRequest struct {
+	SeriesID string `json:"seriesId"`
+	Status   string `json:"status"`
+}
+
+// HandleCreate handles POST /tracking requests
+func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userID, err := middleware.ExtractUserId(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	var req CreateTrackingRequest
+	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error()), nil
+	}
+
+	if req.SeriesID == "" {
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing seriesId"), nil
+	}
+	if req.Status == "" {
+		req.Status = "WANT_TO_WATCH"
+	}
+
+	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	body, err := json.Marshal(tracking)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusCreated,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// UpdateTrackingRequest represents a partial update to tracking
+type UpdateTrackingRequest struct {
+	Status        *string                 `json:"status,omitempty"`
+	SeriesRating  *int                    `json:"seriesRating,omitempty"`
+	SeriesReview  *string                 `json:"seriesReview,omitempty"`
+	SeasonRatings []clients.SeasonRating  `json:"seasonRatings,omitempty"`
+}
+
+// HandleUpdate handles PUT /tracking/{id} requests
+func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userID, err := middleware.ExtractUserId(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	seriesID := request.PathParameters["id"]
+	if seriesID == "" {
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+	}
+
+	var req UpdateTrackingRequest
+	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error()), nil
+	}
+
+	updateReq := clients.UpdateProgressRequest{
+		Status:        req.Status,
+		SeriesRating:  req.SeriesRating,
+		SeriesReview:  req.SeriesReview,
+		SeasonRatings: req.SeasonRatings,
+	}
+
+	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	body, err := json.Marshal(tracking)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleDelete handles DELETE /tracking/{id} requests
+func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userID, err := middleware.ExtractUserId(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	seriesID := request.PathParameters["id"]
+	if seriesID == "" {
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+	}
+
+	if err := h.client.DeleteTracking(ctx, userID, seriesID); err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusNoContent,
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}

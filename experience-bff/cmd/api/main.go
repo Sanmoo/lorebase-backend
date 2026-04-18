@@ -4,22 +4,31 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
-	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/aggregator"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/handlers"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
+	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 )
 
 var (
-	log                   *logger.Logger
-	seriesCatalogClient   *clients.SeriesCatalogClient
-	userTrackingClient    *clients.UserTrackingClient
-	recommendationClient  *clients.RecommendationClient
+	log                  *logger.Logger
+	seriesCatalogClient  *clients.SeriesCatalogClient
+	userTrackingClient   *clients.UserTrackingClient
+	recommendationClient *clients.RecommendationClient
+
+	// Handlers
+	dashboardHandler      *handlers.DashboardHandler
+	seriesHandler         *handlers.SeriesHandler
+	trackingHandler       *handlers.TrackingHandler
+	recommendationHandler *handlers.RecommendationHandler
 )
 
 func init() {
@@ -55,10 +64,19 @@ func init() {
 		recommendationClient = clients.NewRecommendationClient(lambdaClient, recommendationURL)
 	}
 
+	// Initialize aggregator
+	dashboardBuilder := aggregator.NewDashboardBuilder(seriesCatalogClient, userTrackingClient, recommendationClient)
+
+	// Initialize handlers
+	dashboardHandler = handlers.NewDashboardHandler(dashboardBuilder)
+	seriesHandler = handlers.NewSeriesHandler(seriesCatalogClient)
+	trackingHandler = handlers.NewTrackingHandler(userTrackingClient)
+	recommendationHandler = handlers.NewRecommendationHandler(recommendationClient, seriesCatalogClient)
+
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
-		"seriesCatalogURL":   seriesCatalogURL != "",
-		"userTrackingURL":    userTrackingURL != "",
-		"recommendationURL":  recommendationURL != "",
+		"seriesCatalogURL":  seriesCatalogURL != "",
+		"userTrackingURL":   userTrackingURL != "",
+		"recommendationURL": recommendationURL != "",
 	})
 }
 
@@ -86,55 +104,51 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 		"userId": userId,
 	}
 
-	// Route handling - stubs for now, will be implemented in Task 5.5
-	switch request.HTTPMethod {
-	case "GET":
-		return handleGet(ctx, request)
-	case "POST":
-		return handlePost(ctx, request)
-	case "PUT":
-		return handlePut(ctx, request)
-	case "DELETE":
-		return handleDelete(ctx, request)
-	default:
-		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
+	// Route handling based on path and method
+	path := request.Path
+	method := request.HTTPMethod
+
+	// Dashboard routes
+	if path == "/dashboard" && method == "GET" {
+		return dashboardHandler.Handle(ctx, request)
 	}
-}
 
-// handleGet handles GET requests
-func handleGet(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// TODO: Implement in Task 5.5
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusOK,
-		Body:       `{"message": "GET handler - to be implemented in Task 5.5"}`,
-	}, nil
-}
+	// Series routes
+	if path == "/series" && method == "GET" {
+		return seriesHandler.HandleSearch(ctx, request)
+	}
+	if strings.HasPrefix(path, "/series/") && method == "GET" {
+		// Extract ID from path
+		request.PathParameters["id"] = strings.TrimPrefix(path, "/series/")
+		return seriesHandler.HandleGet(ctx, request)
+	}
 
-// handlePost handles POST requests
-func handlePost(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// TODO: Implement in Task 5.5
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusOK,
-		Body:       `{"message": "POST handler - to be implemented in Task 5.5"}`,
-	}, nil
-}
+	// Tracking routes
+	if path == "/tracking" {
+		switch method {
+		case "GET":
+			return trackingHandler.HandleList(ctx, request)
+		case "POST":
+			return trackingHandler.HandleCreate(ctx, request)
+		}
+	}
+	if strings.HasPrefix(path, "/tracking/") {
+		// Extract ID from path
+		request.PathParameters["id"] = strings.TrimPrefix(path, "/tracking/")
+		switch method {
+		case "PUT":
+			return trackingHandler.HandleUpdate(ctx, request)
+		case "DELETE":
+			return trackingHandler.HandleDelete(ctx, request)
+		}
+	}
 
-// handlePut handles PUT requests
-func handlePut(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// TODO: Implement in Task 5.5
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusOK,
-		Body:       `{"message": "PUT handler - to be implemented in Task 5.5"}`,
-	}, nil
-}
+	// Recommendation routes
+	if path == "/recommendation/next" && method == "GET" {
+		return recommendationHandler.Handle(ctx, request)
+	}
 
-// handleDelete handles DELETE requests
-func handleDelete(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// TODO: Implement in Task 5.5
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusOK,
-		Body:       `{"message": "DELETE handler - to be implemented in Task 5.5"}`,
-	}, nil
+	return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "Route not found"), nil
 }
 
 func main() {
