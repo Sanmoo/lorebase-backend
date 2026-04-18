@@ -1,0 +1,559 @@
+package infrastructure
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+// DynamoDB Local endpoint
+const trackingLocalEndpoint = "http://localhost:8000"
+
+// Check if DynamoDB Local is available
+func isTrackingDynamoDBLocalAvailable() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+
+	client := createTrackingLocalDynamoClient()
+	_, err := client.ListTables(ctx, &dynamodb.ListTablesInput{})
+	return err == nil
+}
+
+// Create DynamoDB Local client
+func createTrackingLocalDynamoClient() *dynamodb.Client {
+	cfg, err := config.LoadDefaultConfig(context.Background(),
+		config.WithRegion("us-east-1"),
+		config.WithEndpointResolverWithOptions(
+			aws.EndpointResolverWithOptionsFunc(
+				func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+					return aws.Endpoint{
+						URL:           trackingLocalEndpoint,
+						SigningRegion: "us-east-1",
+					}, nil
+				},
+			),
+		),
+		config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
+			"dummy", "dummy", "dummy",
+		)),
+	)
+	if err != nil {
+		panic(fmt.Sprintf("unable to load SDK config: %v", err))
+	}
+
+	return dynamodb.NewFromConfig(cfg)
+}
+
+// Create test table
+func createTrackingTable(t *testing.T, client *dynamodb.Client, tableName string) {
+	ctx := context.Background()
+
+	// Define table schema
+	input := &dynamodb.CreateTableInput{
+		TableName: aws.String(tableName),
+		AttributeDefinitions: []types.AttributeDefinition{
+			{
+				AttributeName: aws.String("PK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("SK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI1PK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI1SK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI2PK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI2SK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("trackingId"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+		},
+		KeySchema: []types.KeySchemaElement{
+			{
+				AttributeName: aws.String("PK"),
+				KeyType:       types.KeyTypeHash,
+			},
+			{
+				AttributeName: aws.String("SK"),
+				KeyType:       types.KeyTypeRange,
+			},
+		},
+		BillingMode: types.BillingModePayPerRequest,
+		GlobalSecondaryIndexes: []types.GlobalSecondaryIndex{
+			{
+				IndexName: aws.String("series-users-index"),
+				KeySchema: []types.KeySchemaElement{
+					{
+						AttributeName: aws.String("GSI1PK"),
+						KeyType:       types.KeyTypeHash,
+					},
+					{
+						AttributeName: aws.String("GSI1SK"),
+						KeyType:       types.KeyTypeRange,
+					},
+				},
+				Projection: &types.Projection{
+					ProjectionType: types.ProjectionTypeAll,
+				},
+			},
+			{
+				IndexName: aws.String("status-index"),
+				KeySchema: []types.KeySchemaElement{
+					{
+						AttributeName: aws.String("GSI2PK"),
+						KeyType:       types.KeyTypeHash,
+					},
+					{
+						AttributeName: aws.String("GSI2SK"),
+						KeyType:       types.KeyTypeRange,
+					},
+				},
+				Projection: &types.Projection{
+					ProjectionType: types.ProjectionTypeAll,
+				},
+			},
+			{
+				IndexName: aws.String("tracking-index"),
+				KeySchema: []types.KeySchemaElement{
+					{
+						AttributeName: aws.String("trackingId"),
+						KeyType:       types.KeyTypeHash,
+					},
+				},
+				Projection: &types.Projection{
+					ProjectionType: types.ProjectionTypeAll,
+				},
+			},
+		},
+	}
+
+	_, err := client.CreateTable(ctx, input)
+	require.NoError(t, err, "Failed to create table")
+
+	// Wait for table to be active
+	err = waitForTrackingTableActive(t, client, tableName)
+	require.NoError(t, err, "Table did not become active")
+}
+
+// Wait for table to be active
+func waitForTrackingTableActive(t *testing.T, client *dynamodb.Client, tableName string) error {
+	ctx := context.Background()
+	maxRetries := 30
+
+	for i := 0; i < maxRetries; i++ {
+		describeInput := &dynamodb.DescribeTableInput{
+			TableName: aws.String(tableName),
+		}
+		result, err := client.DescribeTable(ctx, describeInput)
+		if err != nil {
+			return err
+		}
+
+		if result.Table.TableStatus == types.TableStatusActive {
+			return nil
+		}
+
+		time.Sleep(1 * time.Second)
+	}
+
+	return fmt.Errorf("table %s did not become active after %d retries", tableName, maxRetries)
+}
+
+// Delete test table
+func deleteTrackingTable(t *testing.T, client *dynamodb.Client, tableName string) {
+	ctx := context.Background()
+
+	_, err := client.DeleteTable(ctx, &dynamodb.DeleteTableInput{
+		TableName: aws.String(tableName),
+	})
+	if err != nil {
+		t.Logf("Warning: Failed to delete table %s: %v", tableName, err)
+	}
+}
+
+// Create test tracked series
+func createTestTrackedSeries(trackingId, userId, seriesId string, status domain.TrackingStatus) *entity.TrackedSeries {
+	tid := valueobject.NewTrackingId(trackingId)
+	uid := valueobject.NewUserId(userId)
+	sid := valueobject.NewSeriesId(seriesId)
+
+	tracked, _ := entity.NewTrackedSeries(tid, uid, sid, status)
+	return tracked
+}
+
+func TestTrackingRepositoryIntegration(t *testing.T) {
+	// Skip if DynamoDB Local is not available
+	if os.Getenv("FORCE_DYNAMODB_LOCAL") == "" && !isTrackingDynamoDBLocalAvailable() {
+		t.Skip("DynamoDB Local is not available. Set FORCE_DYNAMODB_LOCAL=1 to force run or start DynamoDB Local on port 8000")
+	}
+
+	client := createTrackingLocalDynamoClient()
+	tableName := "test-user-tracking"
+
+	// Setup: Create table
+	createTrackingTable(t, client, tableName)
+	defer deleteTrackingTable(t, client, tableName)
+
+	repo := NewTrackingDynamoRepository(client, tableName)
+	ctx := context.Background()
+
+	t.Run("Save and GetById", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-001",
+			"user-001",
+			"series-001",
+			domain.TrackingStatusWatching,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.Equal(t, tracked.TrackingId.String(), found.TrackingId.String())
+		assert.Equal(t, tracked.UserId.String(), found.UserId.String())
+		assert.Equal(t, tracked.SeriesId.String(), found.SeriesId.String())
+		assert.Equal(t, tracked.Status, found.Status)
+	})
+
+	t.Run("Save and GetByUserAndSeries", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-002",
+			"user-002",
+			"series-002",
+			domain.TrackingStatusWantToWatch,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		found, err := repo.GetByUserAndSeries(ctx, tracked.UserId, tracked.SeriesId)
+		require.NoError(t, err)
+		assert.Equal(t, tracked.TrackingId.String(), found.TrackingId.String())
+		assert.Equal(t, tracked.Status, found.Status)
+	})
+
+	t.Run("GetByUserAndSeries_NotFound", func(t *testing.T) {
+		userId := valueobject.NewUserId("non-existent-user")
+		seriesId := valueobject.NewSeriesId("non-existent-series")
+
+		found, err := repo.GetByUserAndSeries(ctx, userId, seriesId)
+		assert.Error(t, err)
+		assert.Nil(t, found)
+		assert.Contains(t, err.Error(), "not found")
+	})
+
+	t.Run("GetById_NotFound", func(t *testing.T) {
+		trackingId := valueobject.NewTrackingId("non-existent-tracking")
+
+		found, err := repo.GetById(ctx, trackingId)
+		assert.Error(t, err)
+		assert.Nil(t, found)
+		assert.Contains(t, err.Error(), "not found")
+	})
+
+	t.Run("ListByUser", func(t *testing.T) {
+		userId := valueobject.NewUserId("user-003")
+
+		// Create multiple tracking entries for the same user
+		tracked1, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-003a"),
+			userId,
+			valueobject.NewSeriesId("series-003a"),
+			domain.TrackingStatusWatching,
+		)
+		tracked2, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-003b"),
+			userId,
+			valueobject.NewSeriesId("series-003b"),
+			domain.TrackingStatusCompleted,
+		)
+
+		err := repo.Save(ctx, tracked1)
+		require.NoError(t, err)
+		err = repo.Save(ctx, tracked2)
+		require.NoError(t, err)
+
+		// List all for user (no status filter)
+		results, err := repo.ListByUser(ctx, userId, "", 10)
+		require.NoError(t, err)
+		assert.GreaterOrEqual(t, len(results), 2)
+
+		// Verify both entries are found
+		var found1, found2 bool
+		for _, r := range results {
+			if r.TrackingId.String() == tracked1.TrackingId.String() {
+				found1 = true
+			}
+			if r.TrackingId.String() == tracked2.TrackingId.String() {
+				found2 = true
+			}
+		}
+		assert.True(t, found1, "Should find first tracking entry")
+		assert.True(t, found2, "Should find second tracking entry")
+	})
+
+	t.Run("ListByUser_WithStatusFilter", func(t *testing.T) {
+		userId := valueobject.NewUserId("user-004")
+
+		// Create entries with different statuses
+		tracked1, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-004a"),
+			userId,
+			valueobject.NewSeriesId("series-004a"),
+			domain.TrackingStatusWatching,
+		)
+		tracked2, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-004b"),
+			userId,
+			valueobject.NewSeriesId("series-004b"),
+			domain.TrackingStatusWantToWatch,
+		)
+
+		err := repo.Save(ctx, tracked1)
+		require.NoError(t, err)
+		err = repo.Save(ctx, tracked2)
+		require.NoError(t, err)
+
+		// List with status filter
+		results, err := repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, 10)
+		require.NoError(t, err)
+
+		// Verify only Watching entries are found
+		for _, r := range results {
+			assert.Equal(t, domain.TrackingStatusWatching, r.Status)
+		}
+
+		// At least the Watching entry should be found
+		var foundWatching bool
+		for _, r := range results {
+			if r.TrackingId.String() == tracked1.TrackingId.String() {
+				foundWatching = true
+				break
+			}
+		}
+		assert.True(t, foundWatching, "Should find the Watching entry")
+	})
+
+	t.Run("ListByStatus", func(t *testing.T) {
+		// Create entries with different statuses for different users
+		tracked1, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-005a"),
+			valueobject.NewUserId("user-005a"),
+			valueobject.NewSeriesId("series-005a"),
+			domain.TrackingStatusCompleted,
+		)
+		tracked2, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-005b"),
+			valueobject.NewUserId("user-005b"),
+			valueobject.NewSeriesId("series-005b"),
+			domain.TrackingStatusCompleted,
+		)
+		tracked3, _ := entity.NewTrackedSeries(
+			valueobject.NewTrackingId("tracking-005c"),
+			valueobject.NewUserId("user-005c"),
+			valueobject.NewSeriesId("series-005c"),
+			domain.TrackingStatusWatching,
+		)
+
+		err := repo.Save(ctx, tracked1)
+		require.NoError(t, err)
+		err = repo.Save(ctx, tracked2)
+		require.NoError(t, err)
+		err = repo.Save(ctx, tracked3)
+		require.NoError(t, err)
+
+		// List all Completed entries
+		results, err := repo.ListByStatus(ctx, domain.TrackingStatusCompleted, 10)
+		require.NoError(t, err)
+
+		// Verify all results have Completed status
+		for _, r := range results {
+			assert.Equal(t, domain.TrackingStatusCompleted, r.Status)
+		}
+
+		// Verify at least our two completed entries are found
+		var found1, found2 bool
+		for _, r := range results {
+			if r.TrackingId.String() == tracked1.TrackingId.String() {
+				found1 = true
+			}
+			if r.TrackingId.String() == tracked2.TrackingId.String() {
+				found2 = true
+			}
+		}
+		assert.True(t, found1, "Should find first completed entry")
+		assert.True(t, found2, "Should find second completed entry")
+	})
+
+	t.Run("UpdateStatus", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-006",
+			"user-006",
+			"series-006",
+			domain.TrackingStatusWantToWatch,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Update status
+		err = tracked.UpdateStatus(domain.TrackingStatusWatching)
+		require.NoError(t, err)
+
+		err = repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Verify update
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.Equal(t, domain.TrackingStatusWatching, found.Status)
+	})
+
+	t.Run("UpdateRating", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-007",
+			"user-007",
+			"series-007",
+			domain.TrackingStatusCompleted,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Update rating
+		err = tracked.UpdateRating(9)
+		require.NoError(t, err)
+
+		err = repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Verify update
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.NotNil(t, found.SeriesRating)
+		assert.Equal(t, 9, *found.SeriesRating)
+	})
+
+	t.Run("UpdateReview", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-008",
+			"user-008",
+			"series-008",
+			domain.TrackingStatusCompleted,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Update review
+		tracked.UpdateReview("Amazing series! Highly recommended.")
+
+		err = repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Verify update
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.Equal(t, "Amazing series! Highly recommended.", found.SeriesReview)
+	})
+
+	t.Run("AddSeasonRating", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-009",
+			"user-009",
+			"series-009",
+			domain.TrackingStatusWatching,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Add season rating
+		seasonRating, err := valueobject.NewSeasonRating(1, 8)
+		require.NoError(t, err)
+		tracked.AddSeasonRating(*seasonRating)
+
+		err = repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Verify update
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.Len(t, found.SeasonRatings, 1)
+		assert.Equal(t, 1, found.SeasonRatings[0].SeasonNumber)
+		assert.Equal(t, 8, found.SeasonRatings[0].Rating)
+	})
+
+	t.Run("Delete", func(t *testing.T) {
+		tracked := createTestTrackedSeries(
+			"tracking-010",
+			"user-010",
+			"series-010",
+			domain.TrackingStatusWantToWatch,
+		)
+
+		err := repo.Save(ctx, tracked)
+		require.NoError(t, err)
+
+		// Verify it exists
+		found, err := repo.GetById(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+		assert.NotNil(t, found)
+
+		// Delete it
+		err = repo.Delete(ctx, tracked.TrackingId)
+		require.NoError(t, err)
+
+		// Verify it's deleted
+		_, err = repo.GetById(ctx, tracked.TrackingId)
+		assert.Error(t, err)
+	})
+
+	t.Run("LimitResults", func(t *testing.T) {
+		userId := valueobject.NewUserId("user-limit")
+
+		// Create 5 entries
+		for i := 1; i <= 5; i++ {
+			tracked, _ := entity.NewTrackedSeries(
+				valueobject.NewTrackingId(fmt.Sprintf("tracking-limit-%d", i)),
+				userId,
+				valueobject.NewSeriesId(fmt.Sprintf("series-limit-%d", i)),
+				domain.TrackingStatusWatching,
+			)
+			err := repo.Save(ctx, tracked)
+			require.NoError(t, err)
+		}
+
+		// Query with limit of 3
+		results, err := repo.ListByUser(ctx, userId, "", 3)
+		require.NoError(t, err)
+		assert.LessOrEqual(t, len(results), 3)
+	})
+}
