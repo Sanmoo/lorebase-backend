@@ -1,0 +1,50 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Experience BFF Service - SAM Template for Local Testing
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Architectures:
+      - x86_64
+
+Resources:
+  ExperienceBffApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: experience-bff-local
+      CodeUri: bin/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          AWS_REGION: us-east-1
+          SERIES_CATALOG_URL: http://host.docker.internal:3000
+          USER_TRACKING_URL: http://host.docker.internal:3001
+          RECOMMENDATION_URL: http://host.docker.internal:3002
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref ExperienceBffApiGateway
+            Path: /{proxy+}
+            Method: ANY
+
+  ExperienceBffApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: experience-bff-api-local
+      StageName: local
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,x-user-id'"
+        AllowOrigin: "'*'"
+
+Outputs:
+  ExperienceBffApiUrl:
+    Description: API Gateway endpoint URL for local testing
+    Value: !Sub "http://localhost:3003"
+  ExperienceBffFunction:
+    Description: Experience BFF Lambda Function ARN
+    Value: !GetAtt ExperienceBffApi.Arn

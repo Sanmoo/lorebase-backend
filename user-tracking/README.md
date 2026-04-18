@@ -1,0 +1,142 @@
+# User Tracking Service - Local Testing
+
+This service manages user series tracking and ratings using SAM CLI for local testing.
+
+## Prerequisites
+
+- [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+- [Go 1.21+](https://golang.org/doc/install)
+- [Docker](https://docs.docker.com/get-docker/) (for local Lambda runtime)
+
+## Setup
+
+1. Copy the environment variables template:
+   ```bash
+   cp env.json.example env.json
+   ```
+
+2. (Optional) Edit `env.json` for custom configuration:
+   ```json
+   {
+     "UserTrackingApi": {
+       "TABLE_NAME": "user-tracking-local",
+       "AWS_REGION": "us-east-1",
+       "SERIES_CATALOG_URL": "http://host.docker.internal:3000"
+     }
+   }
+   ```
+
+## Local Development Commands
+
+### Build the Service
+```bash
+make build-local
+```
+
+### Start Local API Gateway
+```bash
+make start-local
+```
+
+This starts the API on http://localhost:3001
+
+### Test the Local API
+```bash
+make test-local
+```
+
+Or manually with curl:
+
+```bash
+# Test with user ID header
+curl -H "x-user-id: test-user" http://localhost:3001/tracking
+
+# Start tracking a series
+curl -X POST http://localhost:3001/tracking \
+  -H "Content-Type: application/json" \
+  -H "x-user-id: test-user" \
+  -d '{"seriesId": "12345", "status": "watching"}'
+
+# Update progress
+curl -X PUT http://localhost:3001/tracking/12345 \
+  -H "Content-Type: application/json" \
+  -H "x-user-id: test-user" \
+  -d '{"status": "completed", "seriesRating": 5}'
+
+# Delete tracking
+curl -X DELETE http://localhost:3001/tracking/12345 \
+  -H "x-user-id: test-user"
+```
+
+## Available Make Targets
+
+| Target | Description |
+|--------|-------------|
+| `make build` | Build for deployment |
+| `make build-local` | Build for local testing |
+| `make start-local` | Start local API Gateway |
+| `make start-local-debug` | Start with debug support |
+| `make test-local` | Run local API tests |
+| `make test` | Run unit tests |
+| `make test-coverage` | Run tests with coverage |
+| `make validate-template` | Validate SAM template |
+| `make invoke-local` | Invoke function locally |
+| `make dynamo-up` | Start local DynamoDB |
+| `make dynamo-down` | Stop local DynamoDB |
+| `make clean` | Clean build artifacts |
+
+## API Endpoints
+
+| Method | Path | Description |
+|--------|------|-------------|
+| GET | /tracking | List user's tracked series |
+| GET | /tracking/{seriesId} | Get tracking for specific series |
+| POST | /tracking | Start tracking a series |
+| PUT | /tracking/{seriesId} | Update tracking progress |
+| DELETE | /tracking/{seriesId} | Remove tracking |
+
+All endpoints require the `x-user-id` header for local testing (simulates Cognito authorizer).
+
+## Project Structure
+
+```
+user-tracking/
+├── cmd/api/           # Lambda entry point
+├── internal/          # Internal packages
+│   ├── application/   # Use cases
+│   ├── domain/        # Domain models
+│   ├── infrastructure/# Repositories & clients
+│   └── ports/         # Interfaces
+├── bin/               # Build output
+├── template.yaml      # SAM template
+├── samconfig.toml     # SAM configuration
+├── Makefile           # Build commands
+├── env.json           # Local env vars (not in git)
+└── env.json.example   # Env vars template
+```
+
+## Multi-Service Testing
+
+To test with series-catalog integration:
+1. Start series-catalog first: `cd ../series-catalog && make start-local`
+2. Start user-tracking: `make start-local`
+3. The SERIES_CATALOG_URL uses Docker host networking
+
+## Troubleshooting
+
+### SAM CLI not found
+Install SAM CLI following the [official guide](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
+
+### Docker not running
+SAM CLI requires Docker to be running for the local Lambda runtime.
+
+### Connection refused to series-catalog
+Ensure series-catalog is running and using the correct port (3000).
+
+## Deployment
+
+To deploy to AWS (requires AWS credentials):
+```bash
+sam build
+sam deploy --guided
+```

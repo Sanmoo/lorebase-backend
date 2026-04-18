@@ -1,0 +1,60 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: User Tracking Service - SAM Template for Local Testing
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Architectures:
+      - x86_64
+
+Resources:
+  UserTrackingApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: user-tracking-local
+      CodeUri: bin/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          TABLE_NAME: user-tracking-local
+          AWS_REGION: us-east-1
+          SERIES_CATALOG_URL: http://host.docker.internal:3000
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref UserTrackingApiGateway
+            Path: /{proxy+}
+            Method: ANY
+
+  UserTrackingApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: user-tracking-api-local
+      StageName: local
+      Cors:
+        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token,x-user-id'"
+        AllowOrigin: "'*'"
+
+  UserTrackingTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      TableName: user-tracking-local
+      PrimaryKey:
+        Name: pk
+        Type: String
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+
+Outputs:
+  UserTrackingApiUrl:
+    Description: API Gateway endpoint URL for local testing
+    Value: !Sub "http://localhost:3001"
+  UserTrackingFunction:
+    Description: User Tracking Lambda Function ARN
+    Value: !GetAtt UserTrackingApi.Arn
