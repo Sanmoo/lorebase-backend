@@ -1,0 +1,66 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Series Catalog Service - SAM Template for Local Testing
+
+Parameters:
+  TmdbApiKey:
+    Type: String
+    Description: TMDB API Key for series search
+    Default: ""
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Architectures:
+      - x86_64
+
+Resources:
+  SeriesCatalogApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: series-catalog-local
+      CodeUri: bin/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          TABLE_NAME: series-catalog-local
+          TMDB_API_KEY: !Ref TmdbApiKey
+          AWS_REGION: us-east-1
+      Events:
+        ApiEvent:
+          Type: Api
+          Properties:
+            RestApiId: !Ref SeriesCatalogApiGateway
+            Path: /{proxy+}
+            Method: ANY
+
+  SeriesCatalogApiGateway:
+    Type: AWS::Serverless::Api
+    Properties:
+      Name: series-catalog-api-local
+      StageName: local
+      Cors:
+        AllowMethods: "'GET,POST,OPTIONS'"
+        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
+        AllowOrigin: "'*'"
+
+  SeriesCatalogTable:
+    Type: AWS::Serverless::SimpleTable
+    Properties:
+      TableName: series-catalog-local
+      PrimaryKey:
+        Name: pk
+        Type: String
+      ProvisionedThroughput:
+        ReadCapacityUnits: 5
+        WriteCapacityUnits: 5
+
+Outputs:
+  SeriesCatalogApiUrl:
+    Description: API Gateway endpoint URL for local testing
+    Value: !Sub "http://localhost:3000"
+  SeriesCatalogFunction:
+    Description: Series Catalog Lambda Function ARN
+    Value: !GetAtt SeriesCatalogApi.Arn
