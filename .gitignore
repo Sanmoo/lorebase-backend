@@ -1,0 +1,6 @@
+*.zip
+bin/
+.terraform/
+*.tfstate*
+.env
+.DS_Store
