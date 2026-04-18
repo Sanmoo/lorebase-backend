@@ -1,75 +1,194 @@
 package main
 
 import (
-    "context"
-    "net/http"
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strconv"
 
-    "github.com/aws/aws-lambda-go/events"
-    "github.com/aws/aws-lambda-go/lambda"
-    "github.com/lorebase/lorebase-backend/shared/pkg/logger"
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/infrastructure"
 )
 
-var log *logger.Logger
+var (
+	log                 *logger.Logger
+	searchUseCase       *application.SearchSeriesUseCase
+	createSeriesUseCase *application.CreateSeriesUseCase
+)
 
 func init() {
-    log = logger.New("series-catalog")
+	log = logger.New("series-catalog")
+
+	ctx := context.Background()
+
+	// Load AWS config
+	cfg, err := config.LoadDefaultConfig(ctx,
+		config.WithRegion(getEnv("AWS_REGION", "us-east-1")),
+	)
+	if err != nil {
+		log.Error("Failed to load AWS config", err, nil)
+		os.Exit(1)
+	}
+
+	// Initialize DynamoDB client
+	dynamoClient := dynamodb.NewFromConfig(cfg)
+
+	// Get table name
+	tableName := sharedaws.LoadTableName()
+	if tableName == "" || tableName == "default-table" {
+		tableName = os.Getenv("TABLE_NAME")
+	}
+	if tableName == "" {
+		log.Error("TABLE_NAME environment variable is required", nil, nil)
+		os.Exit(1)
+	}
+
+	// Initialize TMDB API key
+	tmdbAPIKey := os.Getenv("TMDB_API_KEY")
+	if tmdbAPIKey == "" {
+		log.Error("TMDB_API_KEY environment variable is required", nil, nil)
+		os.Exit(1)
+	}
+
+	// Initialize repository
+	repository := infrastructure.NewSeriesDynamoRepository(dynamoClient, tableName)
+
+	// Initialize TMDB client
+	tmdbClient := infrastructure.NewHttpTmdbClient(tmdbAPIKey)
+
+	// Initialize use cases
+	searchUseCase = application.NewSearchSeriesUseCase(tmdbClient, repository)
+	createSeriesUseCase = application.NewCreateSeriesUseCase(tmdbClient, repository)
+
+	log.Info("Dependencies initialized successfully", map[string]interface{}{
+		"tableName": tableName,
+	})
+}
+
+func getEnv(key, defaultValue string) string {
+	if value := os.Getenv(key); value != "" {
+		return value
+	}
+	return defaultValue
 }
 
 func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-    log.Info("Received request", map[string]interface{}{
-        "path":   request.Path,
-        "method": request.HTTPMethod,
-    })
+	log.Info("Received request", map[string]interface{}{
+		"path":   request.Path,
+		"method": request.HTTPMethod,
+	})
 
-    // Route handling
-    switch request.HTTPMethod {
-    case "GET":
-        if request.Path == "/search" {
-            return handleSearch(ctx, request)
-        }
-        return handleGetSeries(ctx, request)
-    case "POST":
-        return handleCreateSeries(ctx, request)
-    default:
-        return events.APIGatewayProxyResponse{
-            StatusCode: http.StatusMethodNotAllowed,
-            Body:       `{"error": "Method not allowed"}`,
-        }, nil
-    }
+	// Route handling
+	switch request.HTTPMethod {
+	case "GET":
+		if request.Path == "/search" {
+			return handleSearch(ctx, request)
+		}
+		return handleGetSeries(ctx, request)
+	case "POST":
+		return handleCreateSeries(ctx, request)
+	default:
+		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
+	}
 }
 
 func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-    query := request.QueryStringParameters["q"]
-    if query == "" {
-        return events.APIGatewayProxyResponse{
-            StatusCode: http.StatusBadRequest,
-            Body:       `{"error": "Query parameter 'q' is required"}`,
-        }, nil
-    }
+	query := request.QueryStringParameters["q"]
+	if query == "" {
+		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Query parameter 'q' is required"), nil
+	}
 
-    // TODO: Implement search logic
-    return events.APIGatewayProxyResponse{
-        StatusCode: http.StatusOK,
-        Body:       `{"items": [], "query": "` + query + `"}`,
-    }, nil
+	// Parse limit parameter (default to 20)
+	limit := 20
+	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
+		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 {
+			limit = parsedLimit
+			if limit > 50 {
+				limit = 50 // Max limit
+			}
+		}
+	}
+
+	// Execute search use case
+	results, err := searchUseCase.Execute(ctx, query, limit)
+	if err != nil {
+		log.Error("Search failed", err, map[string]interface{}{
+			"query": query,
+		})
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to search series"), nil
+	}
+
+	// Build response
+	response := map[string]interface{}{
+		"items": results,
+		"query": query,
+		"count": len(results),
+	}
+
+	body, err := json.Marshal(response)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+	}, nil
 }
 
 func handleGetSeries(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-    // TODO: Implement get series by ID
-    return events.APIGatewayProxyResponse{
-        StatusCode: http.StatusOK,
-        Body:       `{"seriesId": "test"}`,
-    }, nil
+	// TODO: Implement get series by ID
+	// This will be implemented in a future task
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusOK,
+		Body:       `{"seriesId": "test", "message": "Get series not yet implemented"}`,
+	}, nil
+}
+
+type createSeriesRequest struct {
+	TmdbId int `json:"tmdbId"`
 }
 
 func handleCreateSeries(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-    // TODO: Implement create series from TMDB
-    return events.APIGatewayProxyResponse{
-        StatusCode: http.StatusCreated,
-        Body:       `{"seriesId": "created"}`,
-    }, nil
+	// Parse request body
+	var req createSeriesRequest
+	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
+		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid JSON body: "+err.Error()), nil
+	}
+
+	if req.TmdbId == 0 {
+		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "tmdbId is required"), nil
+	}
+
+	// Execute create series use case
+	series, err := createSeriesUseCase.Execute(ctx, req.TmdbId)
+	if err != nil {
+		log.Error("Create series failed", err, map[string]interface{}{
+			"tmdbId": req.TmdbId,
+		})
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create series: "+err.Error()), nil
+	}
+
+	// Build response
+	body, err := json.Marshal(series)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: http.StatusCreated,
+		Body:       string(body),
+	}, nil
 }
 
 func main() {
-    lambda.Start(handler)
+	lambda.Start(handler)
 }
