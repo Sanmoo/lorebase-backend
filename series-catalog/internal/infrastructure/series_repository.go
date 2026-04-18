@@ -1,0 +1,188 @@
+package infrastructure
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+)
+
+type SeriesDynamoRepository struct {
+	client    *dynamodb.Client
+	tableName string
+}
+
+func NewSeriesDynamoRepository(client *dynamodb.Client, tableName string) ports.SeriesRepository {
+	return &SeriesDynamoRepository{
+		client:    client,
+		tableName: tableName,
+	}
+}
+
+type seriesRecord struct {
+	PK           string    `dynamodbav:"PK"`
+	SK           string    `dynamodbav:"SK"`
+	SeriesId     string    `dynamodbav:"seriesId"`
+	Title        string    `dynamodbav:"title"`
+	Description  string    `dynamodbav:"description"`
+	Genre        string    `dynamodbav:"genre"`
+	TotalSeasons int       `dynamodbav:"totalSeasons"`
+	PosterUrl    string    `dynamodbav:"posterUrl"`
+	TmdbId       string    `dynamodbav:"tmdbId"`
+	LastUpdated  time.Time `dynamodbav:"lastUpdated"`
+}
+
+func (r *SeriesDynamoRepository) GetById(ctx context.Context, id domain.SeriesId) (*domain.Series, error) {
+	result, err := r.client.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("SERIES#%s", id.String())},
+			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("META#%s", id.String())},
+		},
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if result.Item == nil {
+		return nil, errors.NewNotFound("Series")
+	}
+
+	var record seriesRecord
+	err = attributevalue.UnmarshalMap(result.Item, &record)
+	if err != nil {
+		return nil, err
+	}
+
+	return r.toDomain(record), nil
+}
+
+func (r *SeriesDynamoRepository) SearchByTitle(ctx context.Context, query string, limit int) ([]*domain.Series, error) {
+	if limit == 0 {
+		limit = 20
+	}
+
+	// Use begins_with on title for prefix search
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("title-index"),
+		KeyConditionExpression: aws.String("begins_with(TITLE_PREFIX, :prefix)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":prefix": &types.AttributeValueMemberS{Value: query[:min(3, len(query))]},
+		},
+		Limit: aws.Int32(int32(limit)),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var series []*domain.Series
+	for _, item := range result.Items {
+		var record seriesRecord
+		err := attributevalue.UnmarshalMap(item, &record)
+		if err != nil {
+			continue
+		}
+		series = append(series, r.toDomain(record))
+	}
+
+	return series, nil
+}
+
+func (r *SeriesDynamoRepository) SearchByGenre(ctx context.Context, genre domain.Genre, limit int) ([]*domain.Series, error) {
+	if limit == 0 {
+		limit = 20
+	}
+
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("genre-index"),
+		KeyConditionExpression: aws.String("PK = :genre"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":genre": &types.AttributeValueMemberS{Value: fmt.Sprintf("GENRE#%s", genre)},
+		},
+		Limit: aws.Int32(int32(limit)),
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var series []*domain.Series
+	for _, item := range result.Items {
+		var record seriesRecord
+		err := attributevalue.UnmarshalMap(item, &record)
+		if err != nil {
+			continue
+		}
+		series = append(series, r.toDomain(record))
+	}
+
+	return series, nil
+}
+
+func (r *SeriesDynamoRepository) Save(ctx context.Context, series *domain.Series) error {
+	record := r.toRecord(series)
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return err
+	}
+
+	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(r.tableName),
+		Item:      item,
+	})
+	return err
+}
+
+func (r *SeriesDynamoRepository) Delete(ctx context.Context, id domain.SeriesId) error {
+	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("SERIES#%s", id.String())},
+			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("META#%s", id.String())},
+		},
+	})
+	return err
+}
+
+func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
+	return seriesRecord{
+		PK:           fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
+		SK:           fmt.Sprintf("META#%s", s.SeriesId.String()),
+		SeriesId:     s.SeriesId.String(),
+		Title:        s.Title,
+		Description:  s.Description,
+		Genre:        string(s.Genre),
+		TotalSeasons: s.TotalSeasons,
+		PosterUrl:    s.PosterUrl,
+		TmdbId:       s.TmdbId,
+		LastUpdated:  s.LastUpdated,
+	}
+}
+
+func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
+	return &domain.Series{
+		SeriesId:     domain.NewSeriesId(record.SeriesId),
+		Title:        record.Title,
+		Description:  record.Description,
+		Genre:        domain.Genre(record.Genre),
+		TotalSeasons: record.TotalSeasons,
+		PosterUrl:    record.PosterUrl,
+		TmdbId:       record.TmdbId,
+		LastUpdated:  record.LastUpdated,
+	}
+}
+
+func min(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
