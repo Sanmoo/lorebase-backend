@@ -136,13 +136,13 @@ resource "aws_cloudwatch_log_group" "series_catalog" {
 
 # Lambda Function
 resource "aws_lambda_function" "series_catalog_api" {
-  function_name = "series-catalog-api"
-  role          = aws_iam_role.lambda_execution.arn
-  handler       = "bootstrap"
-  runtime       = "provided.al2"
-  timeout       = 10
-  memory_size   = 512
-  filename      = "${path.module}/../bin/bootstrap.zip"
+  function_name    = "series-catalog-api"
+  role             = aws_iam_role.lambda_execution.arn
+  handler          = "bootstrap"
+  runtime          = "provided.al2"
+  timeout          = 10
+  memory_size      = 512
+  filename         = "${path.module}/../bin/bootstrap.zip"
   source_code_hash = filebase64sha256("${path.module}/../bin/bootstrap.zip")
 
   environment {
