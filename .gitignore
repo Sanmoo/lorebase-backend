@@ -4,3 +4,4 @@ bin/
 *.tfstate*
 .env
 .DS_Store
+.worktrees/
