@@ -15,3 +15,8 @@ type TrackingRepository interface {
 	Save(ctx context.Context, tracking *entity.TrackedSeries) error
 	Delete(ctx context.Context, id valueobject.TrackingId) error
 }
+
+// SeriesCatalogClient is the interface for validating series existence
+type SeriesCatalogClient interface {
+	SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error)
+}
