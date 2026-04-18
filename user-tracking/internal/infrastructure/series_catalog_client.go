@@ -10,6 +10,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
 // SeriesCatalogClient is a client for calling the SeriesCatalog service via Lambda Function URL
@@ -81,4 +82,10 @@ func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID strin
 
 	// Series exists if we got a valid response with a series ID
 	return series.SeriesID != "", nil
+}
+
+// SeriesExists implements the ports.SeriesCatalogClient interface
+// It checks if a series exists by its SeriesId value object
+func (c *SeriesCatalogClient) SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error) {
+	return c.ValidateSeries(ctx, seriesId.String())
 }

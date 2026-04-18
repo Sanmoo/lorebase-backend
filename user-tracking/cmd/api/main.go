@@ -1,0 +1,377 @@
+package main
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"os"
+	"strings"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	sharedhttp "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/infrastructure"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
+)
+
+// Global dependencies initialized in init()
+var (
+	startTrackingUseCase  *application.StartTrackingUseCase
+	updateProgressUseCase *application.UpdateProgressUseCase
+	rateSeriesUseCase     *application.RateSeriesUseCase
+	listTrackingUseCase   *application.ListTrackingUseCase
+	trackingRepo          ports.TrackingRepository
+	seriesCatalogClient   ports.SeriesCatalogClient
+)
+
+func init() {
+	ctx := context.Background()
+
+	// Load AWS config
+	cfg, err := config.LoadDefaultConfig(ctx)
+	if err != nil {
+		panic("failed to load AWS config: " + err.Error())
+	}
+
+	// Initialize DynamoDB client
+	dynamoClient := dynamodb.NewFromConfig(cfg)
+
+	// Get table name from environment
+	tableName := os.Getenv("TABLE_NAME")
+	if tableName == "" {
+		tableName = "user-tracking" // default
+	}
+
+	// Initialize repository
+	trackingRepo = infrastructure.NewTrackingDynamoRepository(dynamoClient, tableName)
+
+	// Initialize SeriesCatalogClient
+	var errClient error
+	seriesCatalogClient, errClient = infrastructure.NewSeriesCatalogClient()
+	if errClient != nil {
+		// Log warning but don't panic - client will validate at runtime
+		seriesCatalogClient = nil
+	}
+
+	// Initialize use cases
+	startTrackingUseCase = application.NewStartTrackingUseCase(trackingRepo, seriesCatalogClient)
+	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
+	rateSeriesUseCase = application.NewRateSeriesUseCase(trackingRepo)
+	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
+}
+
+// Handler is the main Lambda handler
+func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	// Extract user ID from request context (provided by Cognito Authorizer)
+	userId := extractUserId(request)
+	if userId == "" {
+		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	// Route based on HTTP method and path
+	path := request.Path
+	method := request.HTTPMethod
+
+	// Remove base path if present
+	path = strings.TrimPrefix(path, "/tracking")
+	path = strings.TrimPrefix(path, "/")
+
+	switch method {
+	case "GET":
+		if path == "" {
+			return handleListTracking(ctx, userId, request)
+		}
+		return handleGetTracking(ctx, userId, path)
+	case "POST":
+		if path == "" {
+			return handleStartTracking(ctx, userId, request)
+		}
+	case "PUT":
+		if path != "" {
+			return handleUpdateProgress(ctx, userId, path, request)
+		}
+	case "DELETE":
+		if path != "" {
+			return handleDeleteTracking(ctx, userId, path)
+		}
+	}
+
+	return sharedhttp.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "endpoint not found"), nil
+}
+
+// extractUserId extracts the user ID from the request context
+func extractUserId(request events.APIGatewayProxyRequest) string {
+	// Try to get from Cognito authorizer context
+	if request.RequestContext.Authorizer != nil {
+		if claims, ok := request.RequestContext.Authorizer["claims"]; ok {
+			if claimMap, ok := claims.(map[string]interface{}); ok {
+				if sub, ok := claimMap["sub"]; ok {
+					return sub.(string)
+				}
+			}
+		}
+		// Try direct principalId
+		if principalId, ok := request.RequestContext.Authorizer["principalId"]; ok {
+			return principalId.(string)
+		}
+	}
+
+	// Fallback: check headers (for local development/testing)
+	if userId := request.Headers["x-user-id"]; userId != "" {
+		return userId
+	}
+
+	return ""
+}
+
+// handleListTracking handles GET /tracking
+func handleListTracking(ctx context.Context, userId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userIdVo := valueobject.NewUserId(userId)
+
+	// Parse optional status filter
+	var statusFilter *domain.TrackingStatus
+	if statusParam := request.QueryStringParameters["status"]; statusParam != "" {
+		status := domain.TrackingStatus(statusParam)
+		if status.IsValid() {
+			statusFilter = &status
+		}
+	}
+
+	input := application.ListTrackingInput{
+		UserId:   userIdVo,
+		Status:   statusFilter,
+		Page:     1,
+		PageSize: 20,
+	}
+
+	output, err := listTrackingUseCase.Execute(ctx, input)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	// Convert entities to DTOs
+	items := make([]map[string]interface{}, len(output.Items))
+	for i, tracking := range output.Items {
+		items[i] = trackingResponseDTO(tracking)
+	}
+
+	response := map[string]interface{}{
+		"items":      items,
+		"totalCount": output.TotalCount,
+		"page":       output.Page,
+		"pageSize":   output.PageSize,
+	}
+
+	return successResponse(response)
+}
+
+// handleGetTracking handles GET /tracking/{seriesId}
+func handleGetTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayProxyResponse, error) {
+	userIdVo := valueobject.NewUserId(userId)
+	seriesIdVo := valueobject.NewSeriesId(seriesId)
+
+	// Get tracking from repository
+	tracking, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponse(trackingResponseDTO(tracking))
+}
+
+// handleStartTracking handles POST /tracking
+func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	var body struct {
+		SeriesId string `json:"seriesId"`
+		Status   string `json:"status"`
+	}
+
+	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body"), nil
+	}
+
+	if body.SeriesId == "" {
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "seriesId is required"), nil
+	}
+
+	status := domain.TrackingStatus(body.Status)
+	if !status.IsValid() {
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
+	}
+
+	input := application.StartTrackingInput{
+		UserId:   valueobject.NewUserId(userId),
+		SeriesId: valueobject.NewSeriesId(body.SeriesId),
+		Status:   status,
+	}
+
+	output, err := startTrackingUseCase.Execute(ctx, input)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponseWithStatus(trackingResponseDTO(output.Tracking), http.StatusCreated)
+}
+
+// handleUpdateProgress handles PUT /tracking/{seriesId}
+func handleUpdateProgress(ctx context.Context, userId string, seriesId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+	userIdVo := valueobject.NewUserId(userId)
+	seriesIdVo := valueobject.NewSeriesId(seriesId)
+
+	// First, find the tracking entry to get its ID
+	existing, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	var body struct {
+		Status        *string                  `json:"status,omitempty"`
+		SeriesRating  *int                     `json:"seriesRating,omitempty"`
+		SeriesReview  *string                  `json:"seriesReview,omitempty"`
+		SeasonRatings []map[string]interface{} `json:"seasonRatings,omitempty"`
+	}
+
+	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body"), nil
+	}
+
+	input := application.UpdateProgressInput{
+		TrackingId: valueobject.NewTrackingId(existing.TrackingId.String()),
+	}
+
+	// Parse optional status
+	if body.Status != nil {
+		status := domain.TrackingStatus(*body.Status)
+		if !status.IsValid() {
+			return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
+		}
+		input.Status = &status
+	}
+
+	// Parse series rating
+	if body.SeriesRating != nil {
+		input.SeriesRating = body.SeriesRating
+	}
+
+	// Parse series review
+	if body.SeriesReview != nil {
+		input.SeriesReview = body.SeriesReview
+	}
+
+	// Parse season ratings
+	for _, sr := range body.SeasonRatings {
+		seasonNum, ok1 := sr["seasonNumber"].(float64)
+		rating, ok2 := sr["rating"].(float64)
+		if ok1 && ok2 {
+			seasonRating, err := valueobject.NewSeasonRating(int(seasonNum), int(rating))
+			if err != nil {
+				return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", err.Error()), nil
+			}
+			input.SeasonRatings = append(input.SeasonRatings, *seasonRating)
+		}
+	}
+
+	output, err := updateProgressUseCase.Execute(ctx, input)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponse(trackingResponseDTO(output.Tracking))
+}
+
+// handleDeleteTracking handles DELETE /tracking/{seriesId}
+func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayProxyResponse, error) {
+	userIdVo := valueobject.NewUserId(userId)
+	seriesIdVo := valueobject.NewSeriesId(seriesId)
+
+	// First, find the tracking entry to get its ID
+	existing, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	// Delete the tracking entry
+	if err := trackingRepo.Delete(ctx, existing.TrackingId); err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponseWithStatus(map[string]string{"message": "deleted"}, http.StatusOK)
+}
+
+// mapErrorToResponse maps domain errors to HTTP responses
+func mapErrorToResponse(err error) events.APIGatewayProxyResponse {
+	if domainErr, ok := err.(*errors.DomainError); ok {
+		switch domainErr.Code {
+		case "NOT_FOUND":
+			return sharedhttp.ErrorResponse(http.StatusNotFound, domainErr.Code, domainErr.Message)
+		case "VALIDATION_ERROR":
+			return sharedhttp.ErrorResponse(http.StatusBadRequest, domainErr.Code, domainErr.Message)
+		case "CONFLICT":
+			return sharedhttp.ErrorResponse(http.StatusConflict, domainErr.Code, domainErr.Message)
+		default:
+			return sharedhttp.ErrorResponse(http.StatusInternalServerError, domainErr.Code, domainErr.Message)
+		}
+	}
+	return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+}
+
+// successResponse returns a successful response with 200 OK
+func successResponse(data interface{}) (events.APIGatewayProxyResponse, error) {
+	return successResponseWithStatus(data, http.StatusOK)
+}
+
+// successResponseWithStatus returns a successful response with specified status
+func successResponseWithStatus(data interface{}, status int) (events.APIGatewayProxyResponse, error) {
+	body, err := json.Marshal(data)
+	if err != nil {
+		return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "failed to marshal response"), nil
+	}
+
+	return events.APIGatewayProxyResponse{
+		StatusCode: status,
+		Body:       string(body),
+		Headers: map[string]string{
+			"Content-Type": "application/json",
+		},
+	}, nil
+}
+
+// trackingResponseDTO converts a TrackedSeries entity to a response DTO
+func trackingResponseDTO(t *entity.TrackedSeries) map[string]interface{} {
+	seasonRatings := make([]map[string]interface{}, len(t.SeasonRatings))
+	for i, sr := range t.SeasonRatings {
+		seasonRatings[i] = map[string]interface{}{
+			"seasonNumber": sr.SeasonNumber,
+			"rating":       sr.Rating,
+			"ratedAt":      sr.RatedAt,
+		}
+	}
+
+	response := map[string]interface{}{
+		"trackingId":    t.TrackingId.String(),
+		"userId":        t.UserId.String(),
+		"seriesId":      t.SeriesId.String(),
+		"status":        string(t.Status),
+		"seriesReview":  t.SeriesReview,
+		"seasonRatings": seasonRatings,
+		"addedAt":       t.AddedAt,
+		"lastUpdated":   t.LastUpdated,
+	}
+
+	if t.SeriesRating != nil {
+		response["seriesRating"] = *t.SeriesRating
+	}
+
+	return response
+}
+
+func main() {
+	lambda.Start(Handler)
+}
