@@ -55,8 +55,12 @@ type CognitoClaims struct {
 // It first tries to validate the JWT token from the Authorization header
 // Falls back to x-user-id header for local development
 func ExtractUserId(request events.APIGatewayProxyRequest) (string, error) {
-	// Check for local development header first
-	if userId := request.Headers["x-user-id"]; userId != "" {
+	// Check for local development header (case-insensitive)
+	userId := request.Headers["x-user-id"]
+	if userId == "" {
+		userId = request.Headers["X-User-Id"]
+	}
+	if userId != "" {
 		return userId, nil
 	}
 

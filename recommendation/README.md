@@ -29,7 +29,7 @@ This service provides personalized series recommendations using SAM CLI for loca
 
 ### Build the Service
 ```bash
-make build-local
+make build
 ```
 
 ### Start Local API Gateway
@@ -56,7 +56,7 @@ curl -H "x-user-id: test-user" http://localhost:3002/recommendation/next
 | Target | Description |
 |--------|-------------|
 | `make build` | Build for deployment |
-| `make build-local` | Build for local testing |
+| `make build` | Build for local testing |
 | `make start-local` | Start local API Gateway |
 | `make start-local-debug` | Start with debug support |
 | `make test-local` | Run local API tests |

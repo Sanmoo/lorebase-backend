@@ -30,7 +30,7 @@ This service manages user series tracking and ratings using SAM CLI for local te
 
 ### Build the Service
 ```bash
-make build-local
+make build
 ```
 
 ### Start Local API Gateway
@@ -73,7 +73,7 @@ curl -X DELETE http://localhost:3001/tracking/12345 \
 | Target | Description |
 |--------|-------------|
 | `make build` | Build for deployment |
-| `make build-local` | Build for local testing |
+| `make build` | Build for local testing |
 | `make start-local` | Start local API Gateway |
 | `make start-local-debug` | Start with debug support |
 | `make test-local` | Run local API tests |

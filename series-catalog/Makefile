@@ -1,13 +1,8 @@
-.PHONY: build build-local start-local test-local clean deps validate-template invoke-local
+.PHONY: build start-local test-local clean deps validate-template invoke-local
 
-# Build targets
+# Build target (used for both deployment and local testing)
 build:
-	@echo "Building series-catalog for deployment..."
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
-	chmod +x bin/bootstrap
-
-build-local:
-	@echo "Building series-catalog for local testing (CGO disabled for Lambda compatibility)..."
+	@echo "Building series-catalog..."
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
@@ -26,15 +21,15 @@ validate-template:
 	@echo "Validating SAM template..."
 	sam validate --lint
 
-start-local: build-local
+start-local: build
 	@echo "Starting local API Gateway..."
 	sam local start-api --env-vars env.json --port 3000
 
-start-local-debug: build-local
+start-local-debug: build
 	@echo "Starting local API Gateway in debug mode..."
 	sam local start-api --env-vars env.json --port 3000 --debug-port 9229 --debugger-path ./.debug
 
-invoke-local: build-local
+invoke-local: build
 	@echo "Invoking function locally..."
 	sam local invoke SeriesCatalogApi --event events/api-event.json --env-vars env.json
 

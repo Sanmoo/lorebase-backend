@@ -708,12 +708,12 @@ cd ../experience-bff
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 ```
 
-Or use the Makefiles (already configured correctly):
+Or use the Makefiles (recommended):
 ```bash
-cd series-catalog && make build-local
-cd user-tracking && make build-local
-cd recommendation && make build-local
-cd experience-bff && make build-local
+cd series-catalog && make build
+cd user-tracking && make build
+cd recommendation && make build
+cd experience-bff && make build
 ```
 
 #### Starting Services Locally

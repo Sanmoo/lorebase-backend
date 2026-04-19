@@ -1,13 +1,8 @@
-.PHONY: build build-local start-local test-local clean deps validate-template invoke-local
+.PHONY: build start-local test-local clean deps validate-template invoke-local
 
 # Build targets
 build:
-	@echo "Building recommendation for deployment..."
-	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
-	chmod +x bin/bootstrap
-
-build-local:
-	@echo "Building recommendation for local testing (CGO disabled for Lambda compatibility)..."
+	@echo "Building recommendation..."
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
@@ -26,15 +21,15 @@ validate-template:
 	@echo "Validating SAM template..."
 	sam validate --lint
 
-start-local: build-local
+start-local: build
 	@echo "Starting local API Gateway on port 3002..."
 	sam local start-api --env-vars env.json --port 3002
 
-start-local-debug: build-local
+start-local-debug: build
 	@echo "Starting local API Gateway in debug mode..."
 	sam local start-api --env-vars env.json --port 3002 --debug-port 9231 --debugger-path ./.debug
 
-invoke-local: build-local
+invoke-local: build
 	@echo "Invoking function locally..."
 	sam local invoke RecommendationApi --event events/api-event.json --env-vars env.json
 
