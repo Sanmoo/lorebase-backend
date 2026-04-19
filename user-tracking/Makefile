@@ -3,12 +3,12 @@
 # Build targets
 build:
 	@echo "Building user-tracking for deployment..."
-	GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
 build-local:
-	@echo "Building user-tracking for local testing..."
-	GOOS=linux GOARCH=amd64 go build -o bin/bootstrap ./cmd/api
+	@echo "Building user-tracking for local testing (CGO disabled for Lambda compatibility)..."
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
 clean:

@@ -126,26 +126,34 @@
    export TMDB_API_KEY=your_tmdb_api_key_here
    ```
 
-4. **Build all Lambda functions**
+4. **Build all Lambda functions** (with CGO disabled for Lambda compatibility)
    ```bash
    # Build series-catalog
    cd series-catalog
-   GOOS=linux GOARCH=amd64 go build -o bin/bootstrap -tags lambda.norpc cmd/api/main.go
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    cd ..
 
    # Build user-tracking
    cd user-tracking
-   GOOS=linux GOARCH=amd64 go build -o bin/bootstrap -tags lambda.norpc cmd/api/main.go
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    cd ..
 
    # Build recommendation
    cd recommendation
-   GOOS=linux GOARCH=amd64 go build -o bin/bootstrap -tags lambda.norpc cmd/api/main.go
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    cd ..
 
    # Build experience-bff
    cd experience-bff
-   GOOS=linux GOARCH=amd64 go build -o bin/bootstrap -tags lambda.norpc cmd/api/main.go
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+   ```
+
+   Or use Makefiles (recommended):
+   ```bash
+   cd series-catalog && make build
+   cd ../user-tracking && make build
+   cd ../recommendation && make build
+   cd ../experience-bff && make build
    zip -j bin/bootstrap.zip bin/bootstrap
    cd ..
    ```
@@ -668,62 +676,167 @@ go test -cover ./...
 go test -run TestSearchSeries ./internal/application/...
 ```
 
-### Local Development with SAM
+### Local Development with SAM CLI
+
+#### Prerequisites
+
+1. **Install SAM CLI**: https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html
+2. **Install Docker**: Required for Lambda runtime containers
+3. **AWS Credentials**: Set up fake credentials for local testing:
+   ```bash
+   export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+   export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+   export AWS_DEFAULT_REGION=us-east-1
+   ```
+
+#### Building for Local Testing
+
+**IMPORTANT**: Build with `CGO_ENABLED=0` to create standalone binaries compatible with Lambda containers:
 
 ```bash
-# Install SAM CLI first
-# https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html
+# Build each service
+cd series-catalog
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 
-# Create template.yaml for local testing
-cat > template.yaml << 'EOF'
-AWSTemplateFormatVersion: '2010-09-09'
-Transform: AWS::Serverless-2016-10-31
+cd ../user-tracking
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 
-Globals:
-  Function:
-    Timeout: 10
-    MemorySize: 512
-    Runtime: provided.al2
+cd ../recommendation
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 
-Resources:
-  SeriesCatalogFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: series-catalog/bin/
-      Handler: bootstrap
-      Environment:
-        Variables:
-          TABLE_NAME: series-catalog-local
-          TMDB_API_KEY: ${TMDB_API_KEY}
-      Events:
-        SearchApi:
-          Type: Api
-          Properties:
-            Path: /search
-            Method: GET
-
-  UserTrackingFunction:
-    Type: AWS::Serverless::Function
-    Properties:
-      CodeUri: user-tracking/bin/
-      Handler: bootstrap
-      Environment:
-        Variables:
-          TABLE_NAME: user-tracking-local
-      Events:
-        TrackingApi:
-          Type: Api
-          Properties:
-            Path: /tracking
-            Method: ANY
-EOF
-
-# Start local API
-sam local start-api
-
-# Test locally
-curl http://localhost:3000/search?q=breaking
+cd ../experience-bff
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 ```
+
+Or use the Makefiles (already configured correctly):
+```bash
+cd series-catalog && make build-local
+cd user-tracking && make build-local
+cd recommendation && make build-local
+cd experience-bff && make build-local
+```
+
+#### Starting Services Locally
+
+Each service runs on a different port. Start them in separate terminals:
+
+**Terminal 1 - Series Catalog (Port 3000):**
+```bash
+cd series-catalog
+export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+sam local start-api --env-vars env.json --port 3000
+```
+
+**Terminal 2 - User Tracking (Port 3001):**
+```bash
+cd user-tracking
+export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+sam local start-api --env-vars env.json --port 3001
+```
+
+**Terminal 3 - Recommendation (Port 3002):**
+```bash
+cd recommendation
+export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+sam local start-api --env-vars env.json --port 3002
+```
+
+**Terminal 4 - Experience BFF (Port 3003):**
+```bash
+cd experience-bff
+export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
+export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+sam local start-api --env-vars env.json --port 3003
+```
+
+#### Testing the API
+
+Use `x-user-id` header for local development (bypasses JWT authentication):
+
+```bash
+# Dashboard (aggregated view)
+curl http://localhost:3003/dashboard \
+  -H "x-user-id: test-user-123"
+
+# Search series
+curl "http://localhost:3003/series?q=stranger+things" \
+  -H "x-user-id: test-user-123"
+
+# List tracking
+curl "http://localhost:3003/tracking?status=WATCHING" \
+  -H "x-user-id: test-user-123"
+
+# Start tracking a series
+curl -X POST http://localhost:3003/tracking \
+  -H "Content-Type: application/json" \
+  -H "x-user-id: test-user-123" \
+  -d '{"seriesId": "12345", "status": "WANT_TO_WATCH"}'
+
+# Get recommendation
+curl http://localhost:3003/recommendation/next \
+  -H "x-user-id: test-user-123"
+```
+
+#### Environment Configuration
+
+Each service has an `env.json` file for local configuration:
+
+**series-catalog/env.json:**
+```json
+{
+  "SeriesCatalogApi": {
+    "TABLE_NAME": "series-catalog-local",
+    "TMDB_API_KEY": "your-tmdb-api-key",
+    "AWS_REGION": "us-east-1"
+  }
+}
+```
+
+**experience-bff/env.json:**
+```json
+{
+  "ExperienceBffApi": {
+    "AWS_REGION": "us-east-1",
+    "COGNITO_USER_POOL_ID": "local-dev-pool",
+    "COGNITO_CLIENT_ID": "local-dev-client",
+    "SERIES_CATALOG_URL": "http://host.docker.internal:3000",
+    "USER_TRACKING_URL": "http://host.docker.internal:3001",
+    "RECOMMENDATION_URL": "http://host.docker.internal:3002"
+  }
+}
+```
+
+Copy from `env.json.example` files and customize as needed.
+
+#### Troubleshooting
+
+**Error: `GLIBC_2.32' not found**
+```
+/var/task/bootstrap: /lib64/libc.so.6: version `GLIBC_2.32' not found
+```
+
+**Solution**: Rebuild with CGO disabled:
+```bash
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
+```
+
+**Error: `missing authorization header`**
+```json
+{"error":{"code":"UNAUTHORIZED","message":"missing authorization header"}}
+```
+
+**Solution**: Add `x-user-id` header to bypass JWT auth in local development:
+```bash
+curl http://localhost:3003/dashboard -H "x-user-id: test-user"
+```
+
+**Error: Containers fail to start**
+- Ensure Docker is running
+- Check port availability (3000-3003 must be free)
+- Clear Docker cache if needed: `docker system prune`
 
 ### Environment Variables
 

@@ -3,12 +3,12 @@
 # Build targets
 build:
 	@echo "Building recommendation for deployment..."
-	GOOS=linux GOARCH=amd64 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
 build-local:
-	@echo "Building recommendation for local testing..."
-	GOOS=linux GOARCH=amd64 go build -o bin/bootstrap ./cmd/api
+	@echo "Building recommendation for local testing (CGO disabled for Lambda compatibility)..."
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 
 clean:

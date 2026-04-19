@@ -7,3 +7,13 @@ bin/
 .worktrees/
 env.json
 .env.json
+# Environment files with secrets
+*/env.json
+!*/env.json.example
+
+# SAM build artifacts
+.aws-sam/
+.debug/
+
+# Local test logs
+*.log
