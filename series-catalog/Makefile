@@ -23,11 +23,11 @@ validate-template:
 
 start-local: build
 	@echo "Starting local API Gateway..."
-	sam local start-api --env-vars env.json --port 3000
+	sam local start-api --env-vars env.json --port 3000 --host 0.0.0.0
 
 start-local-debug: build
 	@echo "Starting local API Gateway in debug mode..."
-	sam local start-api --env-vars env.json --port 3000 --debug-port 9229 --debugger-path ./.debug
+	sam local start-api --env-vars env.json --port 3000 --debug-port 9229 --debugger-path ./.debug --host 0.0.0.0
 
 invoke-local: build
 	@echo "Invoking function locally..."
@@ -66,23 +66,76 @@ test-coverage:
 
 # Local DynamoDB for integration testing
 dynamo-up:
-	@echo "Starting local DynamoDB container..."
-	docker run -d --name dynamodb-local -p 8000:8000 amazon/dynamodb-local:latest || true
+	@echo "Starting local DynamoDB container with persistent storage..."
+	@mkdir -p .dynamodb-data
+	docker run -d \
+		--name dynamodb-local \
+		-p 8000:8000 \
+		-v "$(PWD)/.dynamodb-data:/home/dynamodblocal/data" \
+		amazon/dynamodb-local:latest \
+		-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data \
+		|| true
 
 dynamo-down:
 	@echo "Stopping local DynamoDB container..."
 	docker stop dynamodb-local || true
 	docker rm dynamodb-local || true
 
+dynamo-clean-data:
+	@echo "Removing local DynamoDB data directory..."
+	rm -rf .dynamodb-data
+	@echo "Data removed. Run 'make dynamo-up dynamo-create-table' to start fresh."
+
 dynamo-create-table:
-	@echo "Creating local DynamoDB table..."
+	@echo "Creating local DynamoDB table with GSIs..."
 	aws dynamodb create-table \
 		--table-name series-catalog-local \
-		--attribute-definitions AttributeName=pk,AttributeType=S \
-		--key-schema AttributeName=pk,KeyType=HASH \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
 		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"IndexName=genre-index,KeySchema=[{AttributeName=GSI1PK,KeyType=HASH},{AttributeName=GSI1SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
+			"IndexName=title-index,KeySchema=[{AttributeName=GSI2PK,KeyType=HASH},{AttributeName=GSI2SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
 		--endpoint-url http://localhost:8000 \
 		--region us-east-1 || echo "Table may already exist"
+
+dynamo-delete-table:
+	@echo "Deleting local DynamoDB table..."
+	aws dynamodb delete-table \
+		--table-name series-catalog-local \
+		--endpoint-url http://localhost:8000 \
+		--region us-east-1 || echo "Table may not exist"
+
+dynamo-list:
+	@echo "Listing items in local DynamoDB table..."
+	aws dynamodb scan \
+		--table-name series-catalog-local \
+		--endpoint-url http://localhost:8000 \
+		--region us-east-1 \
+		--output table
+
+dynamo-count:
+	@echo "Counting items in local DynamoDB table..."
+	aws dynamodb scan \
+		--table-name series-catalog-local \
+		--endpoint-url http://localhost:8000 \
+		--region us-east-1 \
+		--select COUNT
+
+dynamo-describe:
+	@echo "Describing local DynamoDB table..."
+	aws dynamodb describe-table \
+		--table-name series-catalog-local \
+		--endpoint-url http://localhost:8000 \
+		--region us-east-1
 
 # Default target
 all: build

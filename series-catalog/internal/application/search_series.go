@@ -26,20 +26,22 @@ func NewSearchSeriesUseCase(tmdb ports.TmdbClient, repo ports.SeriesRepository) 
 }
 
 func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit int) ([]SearchResult, error) {
-	// Search local cache first
-	cachedSeries, err := uc.repository.SearchByTitle(ctx, query, limit)
-	if err != nil {
-		return nil, err
-	}
-
 	// Build result map to avoid duplicates
 	results := make(map[string]SearchResult)
 
-	// Mark cached results
-	for _, series := range cachedSeries {
-		results[series.SeriesId.String()] = SearchResult{
-			Series:  series,
-			InCache: true,
+	// Search local cache first
+	cachedSeries, err := uc.repository.SearchByTitle(ctx, query, limit)
+	if err != nil {
+		// Log error but continue with TMDB-only results
+		// We don't want to fail the search if cache is temporarily unavailable
+		// TODO: add structured logging here
+	} else {
+		// Mark cached results
+		for _, series := range cachedSeries {
+			results[series.SeriesId.String()] = SearchResult{
+				Series:  series,
+				InCache: true,
+			}
 		}
 	}
 

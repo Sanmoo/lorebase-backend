@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
@@ -54,11 +55,45 @@ type tmdbSeriesDetails struct {
 	PosterPath      string `json:"poster_path"`
 }
 
-func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]ports.TmdbSearchResult, error) {
-	url := fmt.Sprintf("%s/search/tv?api_key=%s&query=%s&language=pt-BR",
-		tmdbBaseURL, c.apiKey, query)
+// isJWT detects if the key is a TMDB v4 access token (JWT format)
+func (c *HttpTmdbClient) isJWT() bool {
+	return strings.HasPrefix(c.apiKey, "eyJ")
+}
+
+// newTmdbRequest creates an HTTP request for TMDB, handling both v3 (api_key) and v4 (Bearer token) auth
+func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryParams map[string]string) (*http.Request, error) {
+	var url string
+	if c.isJWT() {
+		// v4 auth: use Bearer token header, no api_key in query
+		url = fmt.Sprintf("%s%s?language=pt-BR", tmdbBaseURL, path)
+		for k, v := range queryParams {
+			url = url + "&" + k + "=" + v
+		}
+	} else {
+		// v3 auth: api_key in query string
+		url = fmt.Sprintf("%s%s?api_key=%s&language=pt-BR", tmdbBaseURL, path, c.apiKey)
+		for k, v := range queryParams {
+			url = url + "&" + k + "=" + v
+		}
+	}
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return nil, err
+	}
+
+	if c.isJWT() {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		req.Header.Set("Content-Type", "application/json;charset=utf-8")
+	}
+
+	return req, nil
+}
+
+func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]ports.TmdbSearchResult, error) {
+	req, err := c.newTmdbRequest(ctx, "/search/tv", map[string]string{
+		"query": query,
+	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
@@ -93,10 +128,7 @@ func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]port
 }
 
 func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*domain.Series, error) {
-	url := fmt.Sprintf("%s/tv/%d?api_key=%s&language=pt-BR",
-		tmdbBaseURL, tmdbId, c.apiKey)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := c.newTmdbRequest(ctx, fmt.Sprintf("/tv/%d", tmdbId), nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}

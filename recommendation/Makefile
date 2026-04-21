@@ -23,11 +23,11 @@ validate-template:
 
 start-local: build
 	@echo "Starting local API Gateway on port 3002..."
-	sam local start-api --env-vars env.json --port 3002
+	sam local start-api --env-vars env.json --port 3002 --host 0.0.0.0
 
 start-local-debug: build
 	@echo "Starting local API Gateway in debug mode..."
-	sam local start-api --env-vars env.json --port 3002 --debug-port 9231 --debugger-path ./.debug
+	sam local start-api --env-vars env.json --port 3002 --debug-port 9231 --debugger-path ./.debug --host 0.0.0.0
 
 invoke-local: build
 	@echo "Invoking function locally..."

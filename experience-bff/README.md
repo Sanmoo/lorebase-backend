@@ -21,9 +21,9 @@ This Backend-for-Frontend service aggregates data from other services using SAM 
    {
      "ExperienceBffApi": {
        "AWS_REGION": "us-east-1",
-       "SERIES_CATALOG_URL": "http://host.docker.internal:3000",
-       "USER_TRACKING_URL": "http://host.docker.internal:3001",
-       "RECOMMENDATION_URL": "http://host.docker.internal:3002"
+       "SERIES_CATALOG_URL": "http://localhost:3000",
+       "USER_TRACKING_URL": "http://localhost:3001",
+       "RECOMMENDATION_URL": "http://localhost:3002"
      }
    }
    ```
@@ -167,10 +167,12 @@ SAM CLI requires Docker to be running for the local Lambda runtime.
 ### Connection refused to backend services
 Ensure all dependent services are running on their correct ports before starting experience-bff.
 
-### Docker networking issues
-The `host.docker.internal` hostname may not work on all Docker configurations. If you encounter issues:
-1. Use your machine's local IP instead of `host.docker.internal`
-2. Or use Docker network mode: `--network host`
+### Docker networking issues (Linux)
+On Linux, Docker doesn't support `host.docker.internal` by default. The Makefile uses `--docker-network host` flag to allow containers to access services running on the host machine via `localhost`.
+
+If you're on Mac/Windows with Docker Desktop, you can optionally revert to `host.docker.internal`:
+1. Update `env.json` to use `http://host.docker.internal:PORT` instead of `http://localhost:PORT`
+2. Remove `--docker-network host` from the Makefile commands
 
 ## Deployment
 

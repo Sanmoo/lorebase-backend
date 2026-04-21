@@ -9,7 +9,9 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
@@ -30,9 +32,34 @@ func init() {
 	ctx := context.Background()
 
 	// Load AWS config
-	cfg, err := config.LoadDefaultConfig(ctx,
-		config.WithRegion(getEnv("AWS_REGION", "us-east-1")),
-	)
+	awsRegion := getEnv("AWS_REGION", "us-east-1")
+	cfgOpts := []func(*config.LoadOptions) error{
+		config.WithRegion(awsRegion),
+	}
+
+	// Support local DynamoDB endpoint for development
+	if dynamoEndpoint := os.Getenv("DYNAMODB_ENDPOINT"); dynamoEndpoint != "" {
+		cfgOpts = append(cfgOpts,
+			config.WithEndpointResolverWithOptions(
+				aws.EndpointResolverWithOptionsFunc(
+					func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+						return aws.Endpoint{
+							URL:           dynamoEndpoint,
+							SigningRegion: awsRegion,
+						}, nil
+					},
+				),
+			),
+			config.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(
+				"dummy", "dummy", "dummy",
+			)),
+		)
+		log.Info("Using local DynamoDB endpoint", map[string]interface{}{
+			"endpoint": dynamoEndpoint,
+		})
+	}
+
+	cfg, err := config.LoadDefaultConfig(ctx, cfgOpts...)
 	if err != nil {
 		log.Error("Failed to load AWS config", err, nil)
 		os.Exit(1)

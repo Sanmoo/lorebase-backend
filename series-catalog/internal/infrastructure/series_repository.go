@@ -37,6 +37,10 @@ type seriesRecord struct {
 	PosterUrl    string    `dynamodbav:"posterUrl"`
 	TmdbId       string    `dynamodbav:"tmdbId"`
 	LastUpdated  time.Time `dynamodbav:"lastUpdated"`
+	GSI1PK       string    `dynamodbav:"GSI1PK"`
+	GSI1SK       string    `dynamodbav:"GSI1SK"`
+	GSI2PK       string    `dynamodbav:"GSI2PK"`
+	GSI2SK       string    `dynamodbav:"GSI2SK"`
 }
 
 func (r *SeriesDynamoRepository) GetById(ctx context.Context, id domain.SeriesId) (*domain.Series, error) {
@@ -69,13 +73,14 @@ func (r *SeriesDynamoRepository) SearchByTitle(ctx context.Context, query string
 		limit = 20
 	}
 
-	// Use begins_with on title for prefix search
+	// Query title-index GSI using GSI2PK = "TITLE" and begins_with on GSI2SK
 	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
 		TableName:              aws.String(r.tableName),
 		IndexName:              aws.String("title-index"),
-		KeyConditionExpression: aws.String("begins_with(TITLE_PREFIX, :prefix)"),
+		KeyConditionExpression: aws.String("GSI2PK = :pk AND begins_with(GSI2SK, :prefix)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
-			":prefix": &types.AttributeValueMemberS{Value: query[:min(3, len(query))]},
+			":pk":     &types.AttributeValueMemberS{Value: "TITLE"},
+			":prefix": &types.AttributeValueMemberS{Value: query},
 		},
 		Limit: aws.Int32(int32(limit)),
 	})
@@ -104,7 +109,7 @@ func (r *SeriesDynamoRepository) SearchByGenre(ctx context.Context, genre domain
 	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
 		TableName:              aws.String(r.tableName),
 		IndexName:              aws.String("genre-index"),
-		KeyConditionExpression: aws.String("PK = :genre"),
+		KeyConditionExpression: aws.String("GSI1PK = :genre"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":genre": &types.AttributeValueMemberS{Value: fmt.Sprintf("GENRE#%s", genre)},
 		},
@@ -164,6 +169,10 @@ func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
 		PosterUrl:    s.PosterUrl,
 		TmdbId:       s.TmdbId,
 		LastUpdated:  s.LastUpdated,
+		GSI1PK:       fmt.Sprintf("GENRE#%s", s.Genre),
+		GSI1SK:       s.SeriesId.String(),
+		GSI2PK:       "TITLE",
+		GSI2SK:       s.Title,
 	}
 }
 

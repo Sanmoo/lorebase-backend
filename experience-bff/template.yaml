@@ -20,9 +20,9 @@ Resources:
       Environment:
         Variables:
           AWS_REGION: us-east-1
-          SERIES_CATALOG_URL: http://host.docker.internal:3000
-          USER_TRACKING_URL: http://host.docker.internal:3001
-          RECOMMENDATION_URL: http://host.docker.internal:3002
+          SERIES_CATALOG_URL: http://localhost:3000
+          USER_TRACKING_URL: http://localhost:3001
+          RECOMMENDATION_URL: http://localhost:3002
       Events:
         ApiEvent:
           Type: Api
