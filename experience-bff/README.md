@@ -8,6 +8,7 @@ This Backend-for-Frontend service aggregates data from other services using SAM 
 - [Go 1.21+](https://golang.org/doc/install)
 - [Docker](https://docs.docker.com/get-docker/) (for local Lambda runtime)
 - Running backend services (series-catalog, user-tracking, recommendation)
+- Local DynamoDB running (for series-catalog cache)
 
 ## Setup
 

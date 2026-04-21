@@ -103,7 +103,8 @@
 - [Go 1.26+](https://golang.org/dl/)
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html)
 - [Terraform 1.5+](https://www.terraform.io/downloads.html)
-- [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html) (optional, for local testing)
+- [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html) (for local testing)
+- [Docker](https://docs.docker.com/get-docker/) (for local DynamoDB and Lambda runtime)
 - TMDB API Key (get from [themoviedb.org](https://www.themoviedb.org/settings/api))
 
 ### Installation
@@ -214,8 +215,10 @@ The system is divided into four bounded contexts following Domain-Driven Design 
    ```
    Client → API Gateway → BFF → Series Catalog → TMDB API
                                                ↓
-                              DynamoDB (cache) ←┘
+                              DynamoDB (cache) ←┘ (auto-populated)
    ```
+   
+   Search results from TMDB are automatically persisted to the local DynamoDB cache as partial records (`TotalSeasons = 1` placeholder). Full enrichment happens via `POST /series` with the TMDB ID.
 
 2. **Tracking Flow**
    ```
@@ -790,7 +793,8 @@ Each service has an `env.json` file for local configuration:
   "SeriesCatalogApi": {
     "TABLE_NAME": "series-catalog-local",
     "TMDB_API_KEY": "your-tmdb-api-key",
-    "AWS_REGION": "us-east-1"
+    "AWS_REGION": "us-east-1",
+    "DYNAMODB_ENDPOINT": "http://172.17.0.1:8000"
   }
 }
 ```
@@ -838,6 +842,18 @@ curl http://localhost:3003/dashboard -H "x-user-id: test-user"
 - Check port availability (3000-3003 must be free)
 - Clear Docker cache if needed: `docker system prune`
 
+**Error: `ResourceNotFoundException: Cannot do operations on a non-existent table`**
+The DynamoDB local table doesn't exist. In the series-catalog directory:
+```bash
+make dynamo-up           # Start DynamoDB local
+make dynamo-create-table # Create table with GSIs
+```
+
+**Error: `Invalid API key: You must be granted a valid key`** (TMDB)
+Your TMDB API key format may be wrong. The app supports:
+- **v3 API Key**: 32-character hex string
+- **v4 Access Token**: JWT token starting with `eyJ`
+
 ### Environment Variables
 
 #### Experience BFF
@@ -856,8 +872,9 @@ curl http://localhost:3003/dashboard -H "x-user-id: test-user"
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `TABLE_NAME` | Yes | DynamoDB table name |
-| `TMDB_API_KEY` | Yes | TMDB API key |
+| `TMDB_API_KEY` | Yes | TMDB API key or v4 access token |
 | `AWS_REGION` | No | AWS Region (default: us-east-1) |
+| `DYNAMODB_ENDPOINT` | No | DynamoDB local endpoint (e.g., `http://172.17.0.1:8000` for local dev) |
 
 #### User Tracking
 

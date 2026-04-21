@@ -22,10 +22,24 @@ This service provides series search and catalog management using SAM CLI for loc
      "SeriesCatalogApi": {
        "TABLE_NAME": "series-catalog-local",
        "TMDB_API_KEY": "your-actual-tmdb-api-key",
-       "AWS_REGION": "us-east-1"
+       "AWS_REGION": "us-east-1",
+       "DYNAMODB_ENDPOINT": "http://172.17.0.1:8000"
      }
    }
    ```
+
+   **TMDB API Key formats:**
+   - **v3 API Key**: A 32-character hex string (e.g., `1a2b3c4d5e6f7g8h9i0j1k2l3m4n5o6p`)
+   - **v4 Access Token**: A JWT token starting with `eyJ` (longer string)
+
+   The code auto-detects the format and uses the appropriate authentication method.
+
+3. (Optional) Start local DynamoDB with persistent storage:
+   ```bash
+   make dynamo-up        # Start container with volume mount
+   make dynamo-create-table  # Create table with GSIs
+   ```
+   Data persists between container restarts in `.dynamodb-data/`.
 
 ## Local Development Commands
 
@@ -74,8 +88,14 @@ curl -X POST http://localhost:3000/series \
 | `make test-coverage` | Run tests with coverage |
 | `make validate-template` | Validate SAM template |
 | `make invoke-local` | Invoke function locally |
-| `make dynamo-up` | Start local DynamoDB |
+| `make dynamo-up` | Start local DynamoDB (with persistent storage) |
 | `make dynamo-down` | Stop local DynamoDB |
+| `make dynamo-create-table` | Create DynamoDB table with GSIs |
+| `make dynamo-delete-table` | Delete DynamoDB table |
+| `make dynamo-list` | List all items in table |
+| `make dynamo-count` | Count items in table |
+| `make dynamo-describe` | Describe table schema |
+| `make dynamo-clean-data` | Remove persisted DynamoDB data |
 | `make clean` | Clean build artifacts |
 
 ## API Endpoints
@@ -118,7 +138,24 @@ chmod +x bin/bootstrap
 ```
 
 ### TMDB API errors
-Verify your TMDB_API_KEY is correctly set in `env.json`.
+Verify your TMDB_API_KEY is correctly set in `env.json`. The key can be either:
+- A v3 API Key (32-character hex string)
+- A v4 Access Token (JWT starting with `eyJ`)
+
+### DynamoDB data lost after restart
+The DynamoDB local container now uses persistent storage via Docker volume mount. Data is stored in `.dynamodb-data/` directory. If data is still lost:
+1. Ensure you used `make dynamo-up` (not manual `docker run`)
+2. Check that `.dynamodb-data/` directory exists and has write permissions
+3. To start completely fresh: `make dynamo-down && make dynamo-clean-data`
+
+### ResourceNotFoundException on search
+The DynamoDB table doesn't exist. Run:
+```bash
+make dynamo-create-table
+```
+
+### "Cannot do operations on a non-existent table"
+Either DynamoDB local is not running (`make dynamo-up`) or the table wasn't created (`make dynamo-create-table`).
 
 ## Deployment
 
