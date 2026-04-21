@@ -8,6 +8,8 @@ import (
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
 )
 
+const placeholderTotalSeasons = 1
+
 type SearchResult struct {
 	Series  *domain.Series
 	TmdbId  int
@@ -40,7 +42,11 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 	} else {
 		// Mark cached results
 		for _, series := range cachedSeries {
-			results[series.SeriesId.String()] = SearchResult{
+			key := series.SeriesId.String()
+			if series.TmdbId != "" {
+				key = series.TmdbId
+			}
+			results[key] = SearchResult{
 				Series:  series,
 				InCache: true,
 			}
@@ -56,36 +62,37 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 		} else {
 			for _, tmdbResult := range tmdbResults {
 				// Build a stable key from the TMDB ID
-				seriesIdStr := fmt.Sprintf("tmdb-%d", tmdbResult.Id)
+				tmdbIdStr := fmt.Sprintf("%d", tmdbResult.Id)
 
-				// Skip if already in cache (checked by SeriesId)
-				if _, exists := results[seriesIdStr]; exists {
+				// Skip if already in cache (checked by TMDB ID)
+				if _, exists := results[tmdbIdStr]; exists {
 					continue
 				}
 
 				// Persist partial result to cache (best-effort)
+				seriesIdStr := fmt.Sprintf("tmdb-%d", tmdbResult.Id)
 				seriesId := domain.NewSeriesId(seriesIdStr)
 				series, err := domain.NewSeries(
 					seriesId,
 					tmdbResult.Title,
 					tmdbResult.Description,
 					domain.Genre(tmdbResult.Genre),
-					1, // placeholder — will be updated by CreateSeriesUseCase later
+					placeholderTotalSeasons,
 					tmdbResult.PosterUrl,
-					fmt.Sprintf("%d", tmdbResult.Id),
+					tmdbIdStr,
 				)
 				if err == nil {
 					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
 						// Log error but continue — cache write failure is non-fatal
 						// TODO: add structured logging here
 					}
-				}
 
-				results[seriesIdStr] = SearchResult{
-					Series:  series,
-					TmdbId:  tmdbResult.Id,
-					Title:   tmdbResult.Title,
-					InCache: false,
+					results[tmdbIdStr] = SearchResult{
+						Series:  series,
+						TmdbId:  tmdbResult.Id,
+						Title:   tmdbResult.Title,
+						InCache: false,
+					}
 				}
 			}
 		}
