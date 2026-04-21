@@ -28,6 +28,7 @@ Resources:
           TABLE_NAME: series-catalog-local
           TMDB_API_KEY: !Ref TmdbApiKey
           AWS_REGION: us-east-1
+          DYNAMODB_ENDPOINT: ""
       Events:
         ApiEvent:
           Type: Api

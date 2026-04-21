@@ -2,15 +2,17 @@ package application
 
 import (
 	"context"
+	"fmt"
+
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
 )
 
 type SearchResult struct {
-	Series   *domain.Series
-	TmdbId   int
-	Title    string
-	InCache  bool
+	Series  *domain.Series
+	TmdbId  int
+	Title   string
+	InCache bool
 }
 
 type SearchSeriesUseCase struct {
@@ -53,10 +55,34 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 			// We don't want to fail the search if TMDB is temporarily unavailable
 		} else {
 			for _, tmdbResult := range tmdbResults {
-				// Skip if already in cache
-				// Use Title as key for TMDB results since we don't have a domain SeriesId yet
-				// The TMDB result is not in our cache yet
-				results[tmdbResult.Title] = SearchResult{
+				// Build a stable key from the TMDB ID
+				seriesIdStr := fmt.Sprintf("tmdb-%d", tmdbResult.Id)
+
+				// Skip if already in cache (checked by SeriesId)
+				if _, exists := results[seriesIdStr]; exists {
+					continue
+				}
+
+				// Persist partial result to cache (best-effort)
+				seriesId := domain.NewSeriesId(seriesIdStr)
+				series, err := domain.NewSeries(
+					seriesId,
+					tmdbResult.Title,
+					tmdbResult.Description,
+					domain.Genre(tmdbResult.Genre),
+					1, // placeholder — will be updated by CreateSeriesUseCase later
+					tmdbResult.PosterUrl,
+					fmt.Sprintf("%d", tmdbResult.Id),
+				)
+				if err == nil {
+					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
+						// Log error but continue — cache write failure is non-fatal
+						// TODO: add structured logging here
+					}
+				}
+
+				results[seriesIdStr] = SearchResult{
+					Series:  series,
 					TmdbId:  tmdbResult.Id,
 					Title:   tmdbResult.Title,
 					InCache: false,
