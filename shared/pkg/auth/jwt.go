@@ -40,11 +40,10 @@ type JWK struct {
 
 // CognitoClaims represents the claims in a Cognito JWT token
 type CognitoClaims struct {
-	Sub      string   `json:"sub"`
-	Email    string   `json:"email"`
-	TokenUse string   `json:"token_use"`
-	ClientID string   `json:"client_id"`
-	Aud      []string `json:"aud"`
+	Sub      string `json:"sub"`
+	Email    string `json:"email"`
+	TokenUse string `json:"token_use"`
+	ClientID string `json:"client_id"`
 	jwt.RegisteredClaims
 }
 
@@ -139,9 +138,9 @@ func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID str
 	}
 
 	if clientID != "" && claims.TokenUse == "id" {
-		if len(claims.Aud) > 0 {
+		if len(claims.RegisteredClaims.Audience) > 0 {
 			found := false
-			for _, aud := range claims.Aud {
+			for _, aud := range claims.RegisteredClaims.Audience {
 				if aud == clientID {
 					found = true
 					break
@@ -151,10 +150,6 @@ func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID str
 				return nil, errors.New("invalid audience")
 			}
 		}
-	}
-
-	if claims.ExpiresAt != nil && claims.ExpiresAt.Time.Before(time.Now()) {
-		return nil, errors.New("token has expired")
 	}
 
 	return claims, nil
@@ -167,6 +162,14 @@ func fetchJWKS(region, userPoolID string) (*JWKS, error) {
 		return jwksCache, nil
 	}
 	jwksCacheMu.RUnlock()
+
+	jwksCacheMu.Lock()
+	defer jwksCacheMu.Unlock()
+
+	// Double-check after acquiring write lock
+	if jwksCache != nil && time.Since(jwksCacheTime) < jwksCacheTTL {
+		return jwksCache, nil
+	}
 
 	jwksURL := fmt.Sprintf("https://cognito-idp.%s.amazonaws.com/%s/.well-known/jwks.json", region, userPoolID)
 
@@ -186,10 +189,8 @@ func fetchJWKS(region, userPoolID string) (*JWKS, error) {
 		return nil, fmt.Errorf("failed to decode JWKS: %w", err)
 	}
 
-	jwksCacheMu.Lock()
 	jwksCache = &jwks
 	jwksCacheTime = time.Now()
-	jwksCacheMu.Unlock()
 
 	return &jwks, nil
 }
