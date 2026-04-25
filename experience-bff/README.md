@@ -51,23 +51,26 @@ make test-local
 Or manually with curl:
 
 ```bash
+# Generate a local dev JWT token
+TOKEN=$(cd ../scripts/dev-auth && go run generate-token.go test-user)
+
 # Dashboard (aggregates tracking + recommendations)
-curl -H "x-user-id: test-user" http://localhost:3003/dashboard
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3003/dashboard
 
 # Search series
-curl -H "x-user-id: test-user" "http://localhost:3003/series?q=breaking+bad"
+curl -H "Authorization: Bearer $TOKEN" "http://localhost:3003/series?q=breaking+bad"
 
 # List tracking
-curl -H "x-user-id: test-user" http://localhost:3003/tracking
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3003/tracking
 
 # Start tracking
 curl -X POST http://localhost:3003/tracking \
   -H "Content-Type: application/json" \
-  -H "x-user-id: test-user" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"seriesId": "12345", "status": "watching"}'
 
 # Get recommendation
-curl -H "x-user-id: test-user" http://localhost:3003/recommendation/next
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3003/recommendation/next
 ```
 
 ## Available Make Targets
@@ -100,7 +103,7 @@ curl -H "x-user-id: test-user" http://localhost:3003/recommendation/next
 | DELETE | /tracking/{id} | Delete tracking |
 | GET | /recommendation/next | Get recommendation |
 
-All endpoints require the `x-user-id` header for local testing (simulates Cognito authorizer).
+All endpoints require an `Authorization: Bearer <token>` header for local testing. Generate a token with `cd ../scripts/dev-auth && go run generate-token.go <user-id>`.
 
 ## Project Structure
 

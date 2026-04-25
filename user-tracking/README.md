@@ -48,24 +48,27 @@ make test-local
 Or manually with curl:
 
 ```bash
-# Test with user ID header
-curl -H "x-user-id: test-user" http://localhost:3001/tracking
+# Generate a local dev JWT token
+TOKEN=$(cd ../scripts/dev-auth && go run generate-token.go test-user)
+
+# Test with Authorization header
+curl -H "Authorization: Bearer $TOKEN" http://localhost:3001/tracking
 
 # Start tracking a series
 curl -X POST http://localhost:3001/tracking \
   -H "Content-Type: application/json" \
-  -H "x-user-id: test-user" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"seriesId": "12345", "status": "watching"}'
 
 # Update progress
 curl -X PUT http://localhost:3001/tracking/12345 \
   -H "Content-Type: application/json" \
-  -H "x-user-id: test-user" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"status": "completed", "seriesRating": 5}'
 
 # Delete tracking
 curl -X DELETE http://localhost:3001/tracking/12345 \
-  -H "x-user-id: test-user"
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 ## Available Make Targets
@@ -95,7 +98,7 @@ curl -X DELETE http://localhost:3001/tracking/12345 \
 | PUT | /tracking/{seriesId} | Update tracking progress |
 | DELETE | /tracking/{seriesId} | Remove tracking |
 
-All endpoints require the `x-user-id` header for local testing (simulates Cognito authorizer).
+All endpoints require an `Authorization: Bearer <token>` header for local testing. Generate a token with `cd ../scripts/dev-auth && go run generate-token.go <user-id>`.
 
 ## Project Structure
 

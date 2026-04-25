@@ -790,30 +790,38 @@ sam local start-api --env-vars env.json --port 3003
 
 #### Testing the API
 
-Use `x-user-id` header for local development (bypasses JWT authentication):
+### Local Development Authentication
 
+Generate a local dev JWT token:
+```bash
+cd scripts/dev-auth
+TOKEN=$(go run generate-token.go test-user-123)
+echo $TOKEN
+```
+
+Use the token in curl commands:
 ```bash
 # Dashboard (aggregated view)
 curl http://localhost:3003/dashboard \
-  -H "x-user-id: test-user-123"
+  -H "Authorization: Bearer $TOKEN"
 
 # Search series
 curl "http://localhost:3003/series?q=stranger+things" \
-  -H "x-user-id: test-user-123"
+  -H "Authorization: Bearer $TOKEN"
 
 # List tracking
 curl "http://localhost:3003/tracking?status=WATCHING" \
-  -H "x-user-id: test-user-123"
+  -H "Authorization: Bearer $TOKEN"
 
 # Start tracking a series
 curl -X POST http://localhost:3003/tracking \
   -H "Content-Type: application/json" \
-  -H "x-user-id: test-user-123" \
+  -H "Authorization: Bearer $TOKEN" \
   -d '{"seriesId": "12345", "status": "WANT_TO_WATCH"}'
 
 # Get recommendation
 curl http://localhost:3003/recommendation/next \
-  -H "x-user-id: test-user-123"
+  -H "Authorization: Bearer $TOKEN"
 ```
 
 #### Environment Configuration
@@ -870,10 +878,11 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 {"error":{"code":"UNAUTHORIZED","message":"missing authorization header"}}
 ```
 
-**Solution**: Add `x-user-id` header to bypass JWT auth in local development:
+**Solution**: Generate a local dev JWT token and use it in the Authorization header:
 
 ```bash
-curl http://localhost:3003/dashboard -H "x-user-id: test-user"
+TOKEN=$(cd scripts/dev-auth && go run generate-token.go test-user)
+curl http://localhost:3003/dashboard -H "Authorization: Bearer $TOKEN"
 ```
 
 **Error: Containers fail to start**

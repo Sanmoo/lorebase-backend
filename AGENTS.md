@@ -17,7 +17,8 @@ cd recommendation      && make start-local  # port 3002
 cd experience-bff      && make start-local  # port 3003
 
 # 3. Test
-curl "http://localhost:3003/series?q=stranger+things" -H "x-user-id: test-user-123"
+TOKEN=$(cd scripts/dev-auth && go run generate-token.go test-user-123)
+curl "http://localhost:3003/series?q=stranger+things" -H "Authorization: Bearer $TOKEN"
 ```
 
 **Prerequisites:** Go 1.21+, Docker, SAM CLI, AWS CLI (with dummy credentials for local).
@@ -173,7 +174,8 @@ cd series-catalog && make build
 # Then restart SAM local (Ctrl+C, then make start-local)
 
 # Test full flow
-curl "http://localhost:3003/series?q=stranger+things" -H "x-user-id: test-user-123"
+TOKEN=$(cd scripts/dev-auth && go run generate-token.go test-user-123)
+curl "http://localhost:3003/series?q=stranger+things" -H "Authorization: Bearer $TOKEN"
 curl -X POST "http://localhost:3000/series" -H "Content-Type: application/json" -d '{"tmdbId":66732}'
 make dynamo-list  # Verify cache
 ```
