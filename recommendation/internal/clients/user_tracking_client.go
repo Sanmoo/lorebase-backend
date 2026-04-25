@@ -32,12 +32,18 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, baseURL string)
 }
 
 // GetWantToWatchList retrieves the list of series IDs the user wants to watch
-func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId string) ([]string, error) {
+func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId string, authToken string) ([]string, error) {
 	// Build URL with query parameters
 	url := fmt.Sprintf("%s/tracking?status=WANT_TO_WATCH&userId=%s", c.baseURL, userId)
 
+	// Forward auth token to user-tracking service
+	headers := map[string]string{}
+	if authToken != "" {
+		headers["Authorization"] = "Bearer " + authToken
+	}
+
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, headers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}

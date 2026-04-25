@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"encoding/json"
+	stderrors "errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
@@ -11,6 +13,7 @@ import (
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	sharedhttp "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
@@ -70,9 +73,9 @@ func init() {
 // Handler is the main Lambda handler
 func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
 	// Extract user ID from request context (provided by Cognito Authorizer)
-	userId := extractUserId(request)
-	if userId == "" {
-		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	userId, err := extractUserId(request)
+	if err != nil {
+		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
 
 	// Route based on HTTP method and path
@@ -106,29 +109,37 @@ func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	return sharedhttp.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "endpoint not found"), nil
 }
 
-// extractUserId extracts the user ID from the request context
-func extractUserId(request events.APIGatewayProxyRequest) string {
-	// Try to get from Cognito authorizer context
+func extractUserId(request events.APIGatewayProxyRequest) (string, error) {
+	authHeader := request.Headers["authorization"]
+	if authHeader == "" {
+		authHeader = request.Headers["Authorization"]
+	}
+
+	if authHeader != "" {
+		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+		tokenString = strings.TrimPrefix(tokenString, "bearer ")
+		claims, err := auth.ValidateToken(tokenString)
+		if err != nil {
+			return "", fmt.Errorf("invalid token: %w", err)
+		}
+		return claims.Sub, nil
+	}
+
+	// In production with API Gateway + Cognito Authorizer, the authorizer context is populated
 	if request.RequestContext.Authorizer != nil {
 		if claims, ok := request.RequestContext.Authorizer["claims"]; ok {
 			if claimMap, ok := claims.(map[string]interface{}); ok {
 				if sub, ok := claimMap["sub"]; ok {
-					return sub.(string)
+					return sub.(string), nil
 				}
 			}
 		}
-		// Try direct principalId
 		if principalId, ok := request.RequestContext.Authorizer["principalId"]; ok {
-			return principalId.(string)
+			return principalId.(string), nil
 		}
 	}
 
-	// Fallback: check headers (for local development/testing)
-	if userId := request.Headers["x-user-id"]; userId != "" {
-		return userId
-	}
-
-	return ""
+	return "", stderrors.New("missing authorization header")
 }
 
 // handleListTracking handles GET /tracking

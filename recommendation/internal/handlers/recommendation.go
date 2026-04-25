@@ -37,10 +37,23 @@ func NewRecommendationHandler(userTrackingClient *clients.UserTrackingClient, lo
 
 // HandleNextRecommendation handles GET /recommendation/next
 func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// Get userId from query parameters
-	userId := request.QueryStringParameters["userId"]
+	// Get userId from authorizer context (set by main handler after JWT validation)
+	userId := ""
+	if request.RequestContext.Authorizer != nil {
+		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
+			userId = uid
+		}
+	}
 	if userId == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "userId query parameter is required"), nil
+		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "userId is required"), nil
+	}
+
+	// Get auth token to forward to user-tracking
+	authToken := ""
+	if request.RequestContext.Authorizer != nil {
+		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
+			authToken = tok
+		}
 	}
 
 	h.log.Info("Getting next recommendation", map[string]interface{}{
@@ -48,7 +61,7 @@ func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, re
 	})
 
 	// Get the user's "Want to Watch" list
-	seriesIds, err := h.userTrackingClient.GetWantToWatchList(ctx, userId)
+	seriesIds, err := h.userTrackingClient.GetWantToWatchList(ctx, userId, authToken)
 	if err != nil {
 		h.log.Error("Failed to get want to watch list", err, map[string]interface{}{
 			"userId": userId,

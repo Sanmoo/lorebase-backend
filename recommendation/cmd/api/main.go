@@ -2,12 +2,16 @@ package main
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
+	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
@@ -68,6 +72,18 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 		"method": request.HTTPMethod,
 	})
 
+	// Extract and validate JWT
+	userId, authToken, err := extractAuth(request)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	}
+
+	// Inject into request context for handlers
+	request.RequestContext.Authorizer = map[string]interface{}{
+		"userId":    userId,
+		"authToken": authToken,
+	}
+
 	// Route handling
 	switch request.HTTPMethod {
 	case "GET":
@@ -78,6 +94,32 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	default:
 		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
 	}
+}
+
+func extractAuth(request events.APIGatewayProxyRequest) (string, string, error) {
+	authHeader := request.Headers["authorization"]
+	if authHeader == "" {
+		authHeader = request.Headers["Authorization"]
+	}
+
+	if authHeader == "" {
+		if request.RequestContext.Authorizer != nil {
+			if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok && uid != "" {
+				return uid, "", nil
+			}
+		}
+		return "", "", errors.New("missing authorization header")
+	}
+
+	tokenString := strings.TrimPrefix(authHeader, "Bearer ")
+	tokenString = strings.TrimPrefix(tokenString, "bearer ")
+
+	claims, err := auth.ValidateToken(tokenString)
+	if err != nil {
+		return "", "", fmt.Errorf("invalid token: %w", err)
+	}
+
+	return claims.Sub, tokenString, nil
 }
 
 func main() {
