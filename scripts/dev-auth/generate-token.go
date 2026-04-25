@@ -12,9 +12,9 @@ import (
 )
 
 func main() {
-	userId := "test-user-123"
+	userID := "test-user-123"
 	if len(os.Args) > 1 {
-		userId = os.Args[1]
+		userID = os.Args[1]
 	}
 
 	privateKeyPath := "local-dev.pem"
@@ -52,8 +52,8 @@ func main() {
 
 	now := time.Now()
 	token := jwt.NewWithClaims(jwt.SigningMethodRS256, jwt.MapClaims{
-		"sub":       userId,
-		"email":     fmt.Sprintf("%s@example.com", userId),
+		"sub":       userID,
+		"email":     fmt.Sprintf("%s@example.com", userID),
 		"token_use": "id",
 		"aud":       []string{"local-dev-client"},
 		"iss":       "local-dev-issuer",
