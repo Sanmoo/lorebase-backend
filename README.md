@@ -107,24 +107,28 @@ flowchart TB
 ### Installation
 
 1. **Clone the repository**
+
    ```bash
    git clone https://github.com/lorebase/lorebase-backend.git
    cd lorebase-backend
    ```
 
 2. **Configure AWS credentials**
+
    ```bash
    aws configure
    # Enter your AWS Access Key ID, Secret Access Key, and default region
    ```
 
 3. **Set up environment variables**
+
    ```bash
    export AWS_REGION=us-east-1
    export TMDB_API_KEY=your_tmdb_api_key_here
    ```
 
 4. **Build all Lambda functions** (with CGO disabled for Lambda compatibility)
+
    ```bash
    # Build series-catalog
    cd series-catalog
@@ -147,6 +151,7 @@ flowchart TB
    ```
 
    Or use Makefiles (recommended):
+
    ```bash
    cd series-catalog && make build
    cd ../user-tracking && make build
@@ -167,32 +172,32 @@ The system is divided into four bounded contexts following Domain-Driven Design 
 │                         Bounded Contexts                                │
 ├─────────────────────────────────────────────────────────────────────────┤
 │                                                                         │
-│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐     │
-│  │  Series Catalog  │  │  User Tracking   │  │  Recommendation  │     │
-│  │                  │  │                  │  │                  │     │
-│  │  Domain: Series  │  │  Domain: User    │  │  Domain: Rec   │     │
-│  │  • Entities      │  │  • Aggregates    │  │  • Strategies  │     │
-│  │  • Value Objects │  │  • Value Objects │  │  • Algorithms  │     │
-│  │  • Repository    │  │  • Repository    │  │  • ML Models   │     │
-│  │                  │  │                  │  │                  │     │
-│  │  API:            │  │  API:            │  │  API:            │     │
-│  │  • /search       │  │  • /tracking     │  │  • /next         │     │
-│  │  • /series/{id}  │  │  • CRUD ops      │  │                  │     │
-│  │                  │  │                  │  │                  │     │
-│  └──────────────────┘  └──────────────────┘  └──────────────────┘     │
-│           │                     │                     │               │
-│           └─────────────────────┴─────────────────────┘               │
-│                                 │                                     │
-│                                 ▼                                     │
-│                    ┌─────────────────────────┐                        │
-│                    │   Experience BFF      │                        │
-│                    │   (Aggregator Layer)    │                        │
-│                    │                         │                        │
-│                    │  • JWT Auth             │                        │
-│                    │  • Request Routing      │                        │
-│                    │  • Response Aggregation │                        │
-│                    │  • Dashboard Builder    │                        │
-│                    └─────────────────────────┘                        │
+│  ┌──────────────────┐  ┌──────────────────┐  ┌──────────────────┐       │
+│  │  Series Catalog  │  │  User Tracking   │  │  Recommendation  │       │
+│  │                  │  │                  │  │                  │       │
+│  │  Domain: Series  │  │  Domain: User    │  │  Domain: Rec     │       │
+│  │  • Entities      │  │  • Aggregates    │  │  • Strategies    │       │
+│  │  • Value Objects │  │  • Value Objects │  │  • Algorithms    │       │
+│  │  • Repository    │  │  • Repository    │  │  • ML Models     │       │
+│  │                  │  │                  │  │                  │       │
+│  │  API:            │  │  API:            │  │  API:            │       │
+│  │  • /search       │  │  • /tracking     │  │  • /next         │       │
+│  │  • /series/{id}  │  │  • CRUD ops      │  │                  │       │
+│  │                  │  │                  │  │                  │       │
+│  └──────────────────┘  └──────────────────┘  └──────────────────┘       │
+│           │                     │                     │                 │
+│           └─────────────────────┴─────────────────────┘                 │
+│                                 │                                       │
+│                                 ▼                                       │
+│                    ┌─────────────────────────┐                          │
+│                    │   Experience BFF        │                          │
+│                    │   (Aggregator Layer)    │                          │
+│                    │                         │                          │
+│                    │  • JWT Auth             │                          │
+│                    │  • Request Routing      │                          │
+│                    │  • Response Aggregation │                          │
+│                    │  • Dashboard Builder    │                          │
+│                    └─────────────────────────┘                          │
 │                                                                         │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -209,15 +214,17 @@ The system is divided into four bounded contexts following Domain-Driven Design 
 ### Data Flow
 
 1. **Search Flow**
+
    ```
    Client → API Gateway → BFF → Series Catalog → TMDB API
                                                ↓
                               DynamoDB (cache) ←┘ (auto-populated)
    ```
-   
+
    Search results from TMDB are automatically persisted to the local DynamoDB cache as partial records (`TotalSeasons = 1` placeholder). Full enrichment happens via `POST /series` with the TMDB ID.
 
 2. **Tracking Flow**
+
    ```
    Client → API Gateway → BFF → User Tracking → DynamoDB
                                       ↓
@@ -225,6 +232,7 @@ The system is divided into four bounded contexts following Domain-Driven Design 
    ```
 
 3. **Dashboard Flow** (Aggregation)
+
    ```
    Client → API Gateway → BFF ──┬──→ User Tracking ──┐
                                 │   (get tracking)   │
@@ -233,6 +241,7 @@ The system is divided into four bounded contexts following Domain-Driven Design 
    ```
 
 4. **Recommendation Flow**
+
    ```
    Client → API Gateway → BFF → Recommendation ──┬──→ User Tracking
                                                │    (get history)
@@ -273,6 +282,7 @@ curl -H "Authorization: Bearer {id_token}" \
 Returns aggregated dashboard data with series organized by status.
 
 **Response:**
+
 ```json
 {
   "watching": {
@@ -304,6 +314,7 @@ Returns aggregated dashboard data with series organized by status.
 ```
 
 **Example:**
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
      https://api.lorebase.com/dashboard
@@ -316,12 +327,14 @@ curl -H "Authorization: Bearer $TOKEN" \
 Search for TV series by title.
 
 **Parameters:**
+
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | q | string | Yes | Search query |
 | limit | integer | No | Max results (default: 10, max: 50) |
 
 **Response:**
+
 ```json
 {
   "items": [
@@ -341,6 +354,7 @@ Search for TV series by title.
 ```
 
 **Example:**
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
      "https://api.lorebase.com/series?q=breaking&limit=10"
@@ -353,6 +367,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 Get detailed information about a specific series.
 
 **Example:**
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
      https://api.lorebase.com/series/550e8400-e29b-41d4-a716-446655440000
@@ -365,6 +380,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 List all tracked series for the authenticated user.
 
 **Parameters:**
+
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | status | string | No | Filter by status: `WANT_TO_WATCH`, `WATCHING`, `COMPLETED`, `DROPPED` |
@@ -372,6 +388,7 @@ List all tracked series for the authenticated user.
 | pageSize | integer | No | Items per page (default: 10) |
 
 **Response:**
+
 ```json
 {
   "items": [
@@ -400,6 +417,7 @@ List all tracked series for the authenticated user.
 ```
 
 **Example:**
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
      "https://api.lorebase.com/tracking?status=WATCHING"
@@ -412,6 +430,7 @@ curl -H "Authorization: Bearer $TOKEN" \
 Add a series to the user's tracking list.
 
 **Request Body:**
+
 ```json
 {
   "seriesId": "550e8400-e29b-41d4-a716-446655440000",
@@ -420,12 +439,14 @@ Add a series to the user's tracking list.
 ```
 
 **Status Values:**
+
 - `WANT_TO_WATCH` - Plan to watch
 - `WATCHING` - Currently watching
 - `COMPLETED` - Finished watching
 - `DROPPED` - Stopped watching
 
 **Example:**
+
 ```bash
 curl -X POST \
   -H "Authorization: Bearer $TOKEN" \
@@ -441,6 +462,7 @@ curl -X POST \
 Update tracking progress, rating, or review.
 
 **Request Body:**
+
 ```json
 {
   "status": "COMPLETED",
@@ -460,6 +482,7 @@ Update tracking progress, rating, or review.
 ```
 
 **Example:**
+
 ```bash
 curl -X PUT \
   -H "Authorization: Bearer $TOKEN" \
@@ -475,6 +498,7 @@ curl -X PUT \
 Remove a series from the user's tracking list.
 
 **Example:**
+
 ```bash
 curl -X DELETE \
   -H "Authorization: Bearer $TOKEN" \
@@ -488,6 +512,7 @@ curl -X DELETE \
 Get the next series recommendation based on user's tracking history.
 
 **Response:**
+
 ```json
 {
   "seriesId": "770e8400-e29b-41d4-a716-446655440002",
@@ -505,6 +530,7 @@ Get the next series recommendation based on user's tracking history.
 ```
 
 **Example:**
+
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
      https://api.lorebase.com/recommendation/next
@@ -524,6 +550,7 @@ All errors follow a consistent format:
 ```
 
 **Common HTTP Status Codes:**
+
 | Code | Meaning | When |
 |------|---------|------|
 | 200 | OK | Successful GET/PUT |
@@ -556,6 +583,7 @@ All errors follow a consistent format:
 #### 1. Deploy Domain Contexts First
 
 **Series Catalog:**
+
 ```bash
 cd series-catalog/terraform
 terraform init
@@ -566,6 +594,7 @@ cd ../..
 ```
 
 **User Tracking:**
+
 ```bash
 cd user-tracking/terraform
 terraform init
@@ -576,6 +605,7 @@ cd ../..
 ```
 
 **Recommendation:**
+
 ```bash
 cd recommendation/terraform
 terraform init
@@ -680,9 +710,10 @@ go test -run TestSearchSeries ./internal/application/...
 
 #### Prerequisites
 
-1. **Install SAM CLI**: https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html
+1. **Install SAM CLI**: <https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html>
 2. **Install Docker**: Required for Lambda runtime containers
 3. **AWS Credentials**: Set up fake credentials for local testing:
+
    ```bash
    export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
    export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
@@ -709,6 +740,7 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 ```
 
 Or use the Makefiles (recommended):
+
 ```bash
 cd series-catalog && make build
 cd user-tracking && make build
@@ -721,6 +753,7 @@ cd experience-bff && make build
 Each service runs on a different port. Start them in separate terminals:
 
 **Terminal 1 - Series Catalog (Port 3000):**
+
 ```bash
 cd series-catalog
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
@@ -729,6 +762,7 @@ sam local start-api --env-vars env.json --port 3000
 ```
 
 **Terminal 2 - User Tracking (Port 3001):**
+
 ```bash
 cd user-tracking
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
@@ -737,6 +771,7 @@ sam local start-api --env-vars env.json --port 3001
 ```
 
 **Terminal 3 - Recommendation (Port 3002):**
+
 ```bash
 cd recommendation
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
@@ -745,6 +780,7 @@ sam local start-api --env-vars env.json --port 3002
 ```
 
 **Terminal 4 - Experience BFF (Port 3003):**
+
 ```bash
 cd experience-bff
 export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
@@ -785,6 +821,7 @@ curl http://localhost:3003/recommendation/next \
 Each service has an `env.json` file for local configuration:
 
 **series-catalog/env.json:**
+
 ```json
 {
   "SeriesCatalogApi": {
@@ -797,6 +834,7 @@ Each service has an `env.json` file for local configuration:
 ```
 
 **experience-bff/env.json:**
+
 ```json
 {
   "ExperienceBffApi": {
@@ -815,32 +853,38 @@ Copy from `env.json.example` files and customize as needed.
 #### Troubleshooting
 
 **Error: `GLIBC_2.32' not found**
+
 ```
 /var/task/bootstrap: /lib64/libc.so.6: version `GLIBC_2.32' not found
 ```
 
 **Solution**: Rebuild with CGO disabled:
+
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 ```
 
 **Error: `missing authorization header`**
+
 ```json
 {"error":{"code":"UNAUTHORIZED","message":"missing authorization header"}}
 ```
 
 **Solution**: Add `x-user-id` header to bypass JWT auth in local development:
+
 ```bash
 curl http://localhost:3003/dashboard -H "x-user-id: test-user"
 ```
 
 **Error: Containers fail to start**
+
 - Ensure Docker is running
 - Check port availability (3000-3003 must be free)
 - Clear Docker cache if needed: `docker system prune`
 
 **Error: `ResourceNotFoundException: Cannot do operations on a non-existent table`**
 The DynamoDB local table doesn't exist. In the series-catalog directory:
+
 ```bash
 make dynamo-up           # Start DynamoDB local
 make dynamo-create-table # Create table with GSIs
@@ -848,6 +892,7 @@ make dynamo-create-table # Create table with GSIs
 
 **Error: `Invalid API key: You must be granted a valid key`** (TMDB)
 Your TMDB API key format may be wrong. The app supports:
+
 - **v3 API Key**: 32-character hex string
 - **v4 Access Token**: JWT token starting with `eyJ`
 
@@ -1037,6 +1082,7 @@ lorebase-backend/
 ```
 
 **Types:**
+
 - `feat`: New feature
 - `fix`: Bug fix
 - `docs`: Documentation only
@@ -1045,6 +1091,7 @@ lorebase-backend/
 - `chore`: Build/tooling changes
 
 **Example:**
+
 ```
 feat: add season rating to tracking update
 
