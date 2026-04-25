@@ -24,7 +24,7 @@ func NewTrackingHandler(client *clients.UserTrackingClient) *TrackingHandler {
 
 // HandleList handles GET /tracking?status={status} requests
 func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
@@ -44,7 +44,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 		}
 	}
 
-	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize)
+	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}
@@ -69,7 +69,7 @@ type CreateTrackingRequest struct {
 
 // HandleCreate handles POST /tracking requests
 func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
@@ -86,7 +86,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		req.Status = "WANT_TO_WATCH"
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status)
+	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}
@@ -113,7 +113,7 @@ type UpdateTrackingRequest struct {
 
 // HandleUpdate handles PUT /tracking/{id} requests
 func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
@@ -135,7 +135,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 		SeasonRatings: req.SeasonRatings,
 	}
 
-	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq)
+	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}
@@ -154,7 +154,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 // HandleDelete handles DELETE /tracking/{id} requests
 func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
@@ -164,7 +164,7 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
 	}
 
-	if err := h.client.DeleteTracking(ctx, userID, seriesID); err != nil {
+	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken); err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}
 

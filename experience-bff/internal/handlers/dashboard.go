@@ -23,12 +23,12 @@ func NewDashboardHandler(builder *aggregator.DashboardBuilder) *DashboardHandler
 
 // Handle handles GET /dashboard requests
 func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
 
-	dashboard, err := h.builder.Build(ctx, userID, 10)
+	dashboard, err := h.builder.Build(ctx, userID, 10, authToken)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}

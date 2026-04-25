@@ -94,14 +94,15 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	})
 
 	// Extract and validate JWT token
-	userId, err := middleware.ExtractUserId(request)
+	userId, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
 
-	// Add userId to request context for downstream handlers
+	// Add userId and auth token to request context for downstream handlers
 	request.RequestContext.Authorizer = map[string]interface{}{
-		"userId": userId,
+		"userId":    userId,
+		"authToken": authToken,
 	}
 
 	// Route handling based on path and method

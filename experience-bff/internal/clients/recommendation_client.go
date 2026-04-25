@@ -37,7 +37,7 @@ func NewRecommendationClient(lambdaClient *sharedaws.LambdaClient, baseURL strin
 }
 
 // GetNextRecommendation gets the next series recommendation for a user
-func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID string) (*Recommendation, error) {
+func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID string, authToken string) (*Recommendation, error) {
 	// Build URL with query parameters
 	u, err := url.Parse(c.baseURL + "/recommendation/next")
 	if err != nil {
@@ -48,8 +48,13 @@ func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID
 	q.Set("userId", userID)
 	u.RawQuery = q.Encode()
 
+	headers := map[string]string{}
+	if authToken != "" {
+		headers["Authorization"] = "Bearer " + authToken
+	}
+
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, headers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call recommendation service: %w", err)
 	}
@@ -64,10 +69,10 @@ func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID
 }
 
 // GetRecommendations gets multiple recommendations for a user
-func (c *RecommendationClient) GetRecommendations(ctx context.Context, userID string, count int) ([]Recommendation, error) {
+func (c *RecommendationClient) GetRecommendations(ctx context.Context, userID string, count int, authToken string) ([]Recommendation, error) {
 	// The recommendation service currently only supports one at a time
 	// In the future, this could be extended to support batch recommendations
-	recommendation, err := c.GetNextRecommendation(ctx, userID)
+	recommendation, err := c.GetNextRecommendation(ctx, userID, authToken)
 	if err != nil {
 		return nil, err
 	}
@@ -76,9 +81,9 @@ func (c *RecommendationClient) GetRecommendations(ctx context.Context, userID st
 }
 
 // GetRecommendationWithDetails gets a recommendation along with series details
-func (c *RecommendationClient) GetRecommendationWithDetails(ctx context.Context, userID string, seriesCatalogClient *SeriesCatalogClient) (*Recommendation, *Series, error) {
+func (c *RecommendationClient) GetRecommendationWithDetails(ctx context.Context, userID string, seriesCatalogClient *SeriesCatalogClient, authToken string) (*Recommendation, *Series, error) {
 	// Get the recommendation
-	recommendation, err := c.GetNextRecommendation(ctx, userID)
+	recommendation, err := c.GetNextRecommendation(ctx, userID, authToken)
 	if err != nil {
 		return nil, nil, err
 	}

@@ -35,12 +35,12 @@ func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalo
 
 // Handle handles GET /recommendation/next requests
 func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, err := middleware.ExtractUserId(request)
+	userID, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
 	}
 
-	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient)
+	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient, authToken)
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
 	}

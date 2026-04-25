@@ -45,7 +45,7 @@ func NewDashboardBuilder(
 
 // Build constructs a DashboardResponse by making parallel calls to fetch
 // different tracking lists and stats. It continues even if individual calls fail.
-func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize int) (*dto.DashboardResponse, error) {
+func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string) (*dto.DashboardResponse, error) {
 	if pageSize <= 0 {
 		pageSize = 10 // Default pagination size
 	}
@@ -62,7 +62,7 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		wg.Add(1)
 		go func(s string) {
 			defer wg.Done()
-			section, err := b.fetchSection(ctx, userID, s, 1, pageSize)
+			section, err := b.fetchSection(ctx, userID, s, 1, pageSize, authToken)
 			sectionChan <- sectionResult{status: s, section: section, err: err}
 		}(status)
 	}
@@ -71,7 +71,7 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 	wg.Add(1)
 	go func() {
 		defer wg.Done()
-		stats, err := b.fetchStats(ctx, userID)
+		stats, err := b.fetchStats(ctx, userID, authToken)
 		statsChan <- statsResult{stats: stats, err: err}
 	}()
 
@@ -120,7 +120,7 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 }
 
 // fetchSection retrieves a list of tracked series for a specific status
-func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status string, page, pageSize int) (dto.ListSection, error) {
+func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status string, page, pageSize int, authToken string) (dto.ListSection, error) {
 	section := dto.ListSection{
 		Items:   make([]dto.SeriesSummary, 0),
 		Total:   0,
@@ -128,7 +128,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 	}
 
 	// Fetch tracking entries from User Tracking service
-	trackingResponse, err := b.userTrackingClient.ListTracking(ctx, userID, status, page, pageSize)
+	trackingResponse, err := b.userTrackingClient.ListTracking(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
 		return section, fmt.Errorf("failed to fetch tracking list for status %s: %w", status, err)
 	}
@@ -176,7 +176,7 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 }
 
 // fetchStats retrieves statistics for all tracking statuses
-func (b *DashboardBuilder) fetchStats(ctx context.Context, userID string) (dto.DashboardStats, error) {
+func (b *DashboardBuilder) fetchStats(ctx context.Context, userID string, authToken string) (dto.DashboardStats, error) {
 	stats := dto.DashboardStats{}
 
 	// Fetch counts for each status
@@ -189,9 +189,9 @@ func (b *DashboardBuilder) fetchStats(ctx context.Context, userID string) (dto.D
 		wg.Add(1)
 		go func(s string) {
 			defer wg.Done()
-			
+
 			// Fetch with minimal page size to get total count
-			response, err := b.userTrackingClient.ListTracking(ctx, userID, s, 1, 1)
+			response, err := b.userTrackingClient.ListTracking(ctx, userID, s, 1, 1, authToken)
 			if err != nil {
 				errChan <- fmt.Errorf("failed to fetch count for status %s: %w", s, err)
 				return
@@ -250,7 +250,7 @@ func (b *DashboardBuilder) calculateApproximateStats(dashboard *dto.DashboardRes
 }
 
 // BuildPaginated builds a dashboard with pagination for a specific section
-func (b *DashboardBuilder) BuildPaginated(ctx context.Context, userID string, status string, page, pageSize int) (*dto.ListSection, error) {
+func (b *DashboardBuilder) BuildPaginated(ctx context.Context, userID string, status string, page, pageSize int, authToken string) (*dto.ListSection, error) {
 	if pageSize <= 0 {
 		pageSize = 10
 	}
@@ -258,7 +258,7 @@ func (b *DashboardBuilder) BuildPaginated(ctx context.Context, userID string, st
 		page = 1
 	}
 
-	section, err := b.fetchSection(ctx, userID, status, page, pageSize)
+	section, err := b.fetchSection(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
 		return nil, err
 	}
