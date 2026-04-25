@@ -80,7 +80,7 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 	u.RawQuery = q.Encode()
 
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call series catalog service: %w", err)
 	}
@@ -98,7 +98,7 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string) (*Series, error) {
 	url := fmt.Sprintf("%s/%s", c.baseURL, seriesID)
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get series: %w", err)
 	}
@@ -122,7 +122,7 @@ func (c *SeriesCatalogClient) Create(ctx context.Context, tmdbID int) (*Series, 
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPost, body)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPost, body, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create series: %w", err)
 	}

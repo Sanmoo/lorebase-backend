@@ -49,7 +49,7 @@ func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID
 	u.RawQuery = q.Encode()
 
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call recommendation service: %w", err)
 	}

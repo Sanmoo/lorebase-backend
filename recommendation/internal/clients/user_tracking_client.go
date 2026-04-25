@@ -37,7 +37,7 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId stri
 	url := fmt.Sprintf("%s/tracking?status=WANT_TO_WATCH&userId=%s", c.baseURL, userId)
 
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}

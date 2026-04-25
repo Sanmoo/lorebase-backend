@@ -88,7 +88,7 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	u.RawQuery = q.Encode()
 
 	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}
@@ -106,7 +106,7 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID string) (*TrackedSeries, error) {
 	url := fmt.Sprintf("%s/tracking/%s", c.baseURL, seriesID)
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracking: %w", err)
 	}
@@ -133,7 +133,7 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPost, body)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPost, body, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start tracking: %w", err)
 	}
@@ -156,7 +156,7 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPut, body)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPut, body, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update progress: %w", err)
 	}
@@ -174,7 +174,7 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesID string) error {
 	url := fmt.Sprintf("%s/tracking/%s", c.baseURL, seriesID)
 
-	_, err := c.lambdaClient.Invoke(ctx, url, http.MethodDelete, nil)
+	_, err := c.lambdaClient.Invoke(ctx, url, http.MethodDelete, nil, nil)
 	if err != nil {
 		return fmt.Errorf("failed to delete tracking: %w", err)
 	}

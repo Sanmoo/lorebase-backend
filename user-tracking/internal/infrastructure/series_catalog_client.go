@@ -55,7 +55,7 @@ func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID strin
 
 	url := fmt.Sprintf("%s/%s", c.baseURL, seriesID)
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
 	if err != nil {
 		// Check if it's a "not found" error (404)
 		if domainErr, ok := err.(*errors.DomainError); ok {

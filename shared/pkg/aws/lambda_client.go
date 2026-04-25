@@ -32,7 +32,7 @@ func NewLambdaClient(cfg aws.Config) *LambdaClient {
 	}
 }
 
-func (c *LambdaClient) Invoke(ctx context.Context, url string, method string, body []byte) ([]byte, error) {
+func (c *LambdaClient) Invoke(ctx context.Context, url string, method string, body []byte, headers map[string]string) ([]byte, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		bodyReader = bytes.NewReader(body)
@@ -45,6 +45,10 @@ func (c *LambdaClient) Invoke(ctx context.Context, url string, method string, bo
 
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
+	}
+
+	for k, v := range headers {
+		req.Header.Set(k, v)
 	}
 
 	// Compute SHA256 hash of the body (or empty string if no body)
