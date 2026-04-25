@@ -3,7 +3,7 @@ module github.com/lorebase/lorebase-backend/experience-bff
 go 1.26.1
 
 require (
-	github.com/aws/aws-lambda-go v1.47.0
+	github.com/aws/aws-lambda-go v1.54.0
 	github.com/aws/aws-sdk-go-v2/config v1.32.16
 	github.com/golang-jwt/jwt/v5 v5.2.1
 	github.com/lorebase/lorebase-backend/shared v0.0.0

@@ -59,7 +59,7 @@ func createLocalDynamoClient() *dynamodb.Client {
 func createSeriesTable(t *testing.T, client *dynamodb.Client, tableName string) {
 	ctx := context.Background()
 
-	// Define table schema
+	// Define table schema (must match Makefile dynamo-create-table and Terraform)
 	input := &dynamodb.CreateTableInput{
 		TableName: aws.String(tableName),
 		AttributeDefinitions: []types.AttributeDefinition{
@@ -72,11 +72,19 @@ func createSeriesTable(t *testing.T, client *dynamodb.Client, tableName string) 
 				AttributeType: types.ScalarAttributeTypeS,
 			},
 			{
-				AttributeName: aws.String("genre"),
+				AttributeName: aws.String("GSI1PK"),
 				AttributeType: types.ScalarAttributeTypeS,
 			},
 			{
-				AttributeName: aws.String("title"),
+				AttributeName: aws.String("GSI1SK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI2PK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI2SK"),
 				AttributeType: types.ScalarAttributeTypeS,
 			},
 		},
@@ -96,8 +104,12 @@ func createSeriesTable(t *testing.T, client *dynamodb.Client, tableName string) 
 				IndexName: aws.String("genre-index"),
 				KeySchema: []types.KeySchemaElement{
 					{
-						AttributeName: aws.String("PK"),
+						AttributeName: aws.String("GSI1PK"),
 						KeyType:       types.KeyTypeHash,
+					},
+					{
+						AttributeName: aws.String("GSI1SK"),
+						KeyType:       types.KeyTypeRange,
 					},
 				},
 				Projection: &types.Projection{
@@ -108,8 +120,12 @@ func createSeriesTable(t *testing.T, client *dynamodb.Client, tableName string) 
 				IndexName: aws.String("title-index"),
 				KeySchema: []types.KeySchemaElement{
 					{
-						AttributeName: aws.String("title"),
+						AttributeName: aws.String("GSI2PK"),
 						KeyType:       types.KeyTypeHash,
+					},
+					{
+						AttributeName: aws.String("GSI2SK"),
+						KeyType:       types.KeyTypeRange,
 					},
 				},
 				Projection: &types.Projection{
