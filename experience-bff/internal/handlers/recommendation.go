@@ -7,7 +7,6 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
-	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 )
 
@@ -35,9 +34,18 @@ func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalo
 
 // Handle handles GET /recommendation/next requests
 func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	userID, authToken, err := middleware.ExtractAuth(request)
-	if err != nil {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+	userID := ""
+	authToken := ""
+	if request.RequestContext.Authorizer != nil {
+		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
+			userID = uid
+		}
+		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
+			authToken = tok
+		}
+	}
+	if userID == "" {
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient, authToken)
