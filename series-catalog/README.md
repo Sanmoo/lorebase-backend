@@ -5,7 +5,7 @@ This service provides series search and catalog management using SAM CLI for loc
 ## Prerequisites
 
 - [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-- [Go 1.21+](https://golang.org/doc/install)
+- [Go 1.26.1+](https://golang.org/doc/install)
 - [Docker](https://docs.docker.com/get-docker/) (for local Lambda runtime)
 - TMDB API Key ([Get one here](https://www.themoviedb.org/settings/api))
 

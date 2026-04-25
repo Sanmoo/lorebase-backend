@@ -21,7 +21,7 @@ TOKEN=$(cd scripts/dev-auth && go run generate-token.go test-user-123)
 curl "http://localhost:3003/series?q=stranger+things" -H "Authorization: Bearer $TOKEN"
 ```
 
-**Prerequisites:** Go 1.21+, Docker, SAM CLI, AWS CLI (with dummy credentials for local).
+**Prerequisites:** Go 1.26.1+, Docker, SAM CLI, AWS CLI (with dummy credentials for local).
 
 ---
 

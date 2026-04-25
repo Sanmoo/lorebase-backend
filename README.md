@@ -97,7 +97,7 @@ flowchart TB
 
 ### Prerequisites
 
-- [Go 1.26+](https://golang.org/dl/)
+- [Go 1.26.1+](https://golang.org/dl/)
 - [AWS CLI v2](https://docs.aws.amazon.com/cli/latest/userguide/install-cliv2.html)
 - [Terraform 1.5+](https://www.terraform.io/downloads.html)
 - [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html) (for local testing)
@@ -588,8 +588,9 @@ All errors follow a consistent format:
 cd series-catalog/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -var="tmdb_api_key=$TMDB_API_KEY"
-terraform apply -var="tmdb_api_key=$TMDB_API_KEY"
+terraform plan -out=tfplan -var="tmdb_api_key=$TMDB_API_KEY"
+terraform apply tfplan
+rm tfplan
 cd ../..
 ```
 
@@ -599,8 +600,9 @@ cd ../..
 cd user-tracking/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -var="series_catalog_url=$(cd ../../series-catalog/terraform && terraform output -raw lambda_function_url)"
-terraform apply -var="series_catalog_url=$(cd ../../series-catalog/terraform && terraform output -raw lambda_function_url)"
+terraform plan -out=tfplan -var="series_catalog_url=$(cd ../../series-catalog/terraform && terraform output -raw lambda_function_url)"
+terraform apply tfplan
+rm tfplan
 cd ../..
 ```
 
@@ -610,8 +612,9 @@ cd ../..
 cd recommendation/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -var="user_tracking_url=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)"
-terraform apply -var="user_tracking_url=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)"
+terraform plan -out=tfplan -var="user_tracking_url=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)"
+terraform apply tfplan
+rm tfplan
 cd ../..
 ```
 
@@ -627,15 +630,13 @@ SERIES_URL=$(cd ../../series-catalog/terraform && terraform output -raw lambda_f
 TRACKING_URL=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)
 REC_URL=$(cd ../../recommendation/terraform && terraform output -raw lambda_function_url)
 
-terraform plan \
+terraform plan -out=tfplan \
   -var="series_catalog_url=$SERIES_URL" \
   -var="user_tracking_url=$TRACKING_URL" \
   -var="recommendation_url=$REC_URL"
 
-terraform apply \
-  -var="series_catalog_url=$SERIES_URL" \
-  -var="user_tracking_url=$TRACKING_URL" \
-  -var="recommendation_url=$REC_URL"
+terraform apply tfplan
+rm tfplan
 ```
 
 #### 3. Configure Cognito (First Time Only)

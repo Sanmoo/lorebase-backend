@@ -5,7 +5,7 @@ This service manages user series tracking and ratings using SAM CLI for local te
 ## Prerequisites
 
 - [AWS SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/install-sam-cli.html)
-- [Go 1.21+](https://golang.org/doc/install)
+- [Go 1.26.1+](https://golang.org/doc/install)
 - [Docker](https://docs.docker.com/get-docker/) (for local Lambda runtime)
 
 ## Setup
