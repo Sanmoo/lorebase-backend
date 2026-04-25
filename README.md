@@ -18,69 +18,66 @@
 
 ### Architecture Overview
 
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                              AWS Cloud                                        │
-│                                                                              │
-│  ┌──────────────────────────────────────────────────────────────────────┐   │
-│  │                        API Gateway (HTTP API)                        │   │
-│  │                         experience-bff-api                           │   │
-│  └───────────────────────────────┬──────────────────────────────────────────┘   │
-│                                  │                                          │
-│  ┌───────────────────────────────▼──────────────────────────────────────────┐   │
-│  │                     Experience BFF (Lambda)                            │   │
-│  │              ┌─────────────────────────────────────┐                   │   │
-│  │              │  • JWT Authentication (Cognito)   │                   │   │
-│  │              │  • Request Aggregation              │                   │   │
-│  │              │  • API Gateway Integration          │                   │   │
-│  │              └──────────────────┬──────────────────┘                   │   │
-│  └─────────────────────────────────┼──────────────────────────────────────┘   │
-│                                    │                                         │
-│     ┌──────────────┬───────────────┼───────────────┬──────────────┐          │
-│     │              │               │               │              │          │
-│     ▼              ▼               ▼               ▼              ▼          │
-│  ┌──────┐    ┌────────┐    ┌────────────┐  ┌──────────┐  ┌──────────┐       │
-│  │/dash-│    │/series │    │  /tracking │  │/recom-   │  │  Auth    │       │
-│  │board  │    │(search)│    │ (CRUD)   │  │mendation │  │(Cognito) │       │
-│  └────┬──┘    └───┬────┘    └─────┬──────┘  └────┬─────┘  └────┬─────┘       │
-│       │           │               │               │             │            │
-│       └───────────┴───────┬───────┴───────────────┘             │            │
-│                           │                                     │            │
-│                           ▼                                     │            │
-│  ┌──────────────────────────────────────────────────────────────┐         │
-│  │                    Lambda-to-Lambda Invocation                 │         │
-│  │                   (AWS Signature V4 Signed Requests)             │         │
-│  └──────────────────────┬─────────────────┬─────────────────────┘         │
-│                         │                 │                                 │
-│            ┌────────────┴────────┐ ┌──────┴────────┐                       │
-│            ▼                     ▼ ▼             │                       │
-│  ┌─────────────────────┐  ┌─────────────────────┐                       │
-│  │  Series Catalog     │  │  User Tracking      │                       │
-│  │     Context         │  │     Context         │                       │
-│  │  ┌───────────────┐  │  │  ┌───────────────┐  │                       │
-│  │  │ /search       │  │  │  │ /tracking     │  │                       │
-│  │  │ /series/{id}  │  │  │  │ GET/POST/PUT/ │  │                       │
-│  │  └───────────────┘  │  │  │ DELETE        │  │                       │
-│  │                     │  │  └───────────────┘  │                       │
-│  │  DDD Architecture:  │  │  DDD Architecture:  │                       │
-│  │  • Domain Layer     │  │  • Aggregate Root   │                       │
-│  │  • Application Layer│  │  • Value Objects    │                       │
-│  │  • Infrastructure   │  │  • Domain Events    │                       │
-│  │                     │  │                     │                       │
-│  │  Data: DynamoDB     │  │  Data: DynamoDB     │                       │
-│  │  External: TMDB API │  │  External: Series   │                       │
-│  └─────────────────────┘  │        Catalog      │                       │
-│                           └─────────────────────┘                       │
-│                                    │                                     │
-│                                    ▼                                     │
-│                           ┌─────────────────┐                           │
-│                           │ Recommendation  │                           │
-│                           │    Context      │                           │
-│                           │  ┌───────────┐  │                           │
-│                           │  │ /next     │  │                           │
-│                           │  └───────────┘  │                           │
-│                           └─────────────────┘                           │
-└─────────────────────────────────────────────────────────────────────────────┘
+```mermaid
+flowchart TB
+    subgraph AWS["AWS Cloud"]
+        APIGW["API Gateway<br/>experience-bff-api"]
+
+        subgraph BFF["Experience BFF (Lambda)"]
+            JWT["JWT Authentication<br/>(Cognito)"]
+            AGG["Request Aggregation"]
+            API["API Gateway Integration"]
+        end
+
+        subgraph Endpoints["BFF Endpoints"]
+            DASH["/dashboard"]
+            SER["/series"]
+            TRK["/tracking"]
+            REC["/recommendation/next"]
+            AUTH["Auth (Cognito)"]
+        end
+
+        LambdaInvoke["Lambda-to-Lambda Invocation<br/>(AWS Signature V4)"]
+
+        subgraph SeriesCtx["Series Catalog Context"]
+            SER_API["/search<br/>/series/{id}"]
+            SER_DDD["DDD: Domain • Application • Infrastructure"]
+            SER_DATA["DynamoDB"]
+            SER_EXT["TMDB API"]
+        end
+
+        subgraph TrackingCtx["User Tracking Context"]
+            TRK_API["/tracking<br/>GET/POST/PUT/DELETE"]
+            TRK_DDD["DDD: Aggregate • Value Objects • Domain Events"]
+            TRK_DATA["DynamoDB"]
+            TRK_EXT["Series Catalog"]
+        end
+
+        subgraph RecCtx["Recommendation Context"]
+            REC_API["/next"]
+        end
+    end
+
+    Client["Client"] -->|HTTP| APIGW
+    APIGW --> BFF
+    BFF --> Endpoints
+
+    DASH --> LambdaInvoke
+    SER --> LambdaInvoke
+    TRK --> LambdaInvoke
+    REC --> LambdaInvoke
+
+    LambdaInvoke --> SeriesCtx
+    LambdaInvoke --> TrackingCtx
+    LambdaInvoke --> RecCtx
+
+    SER_EXT -->|HTTPS REST| TMDB["TMDB API"]
+
+    style AWS fill:#f5f5f5,stroke:#333
+    style BFF fill:#e1f5fe,stroke:#01579b
+    style SeriesCtx fill:#e8f5e9,stroke:#2e7d32
+    style TrackingCtx fill:#fff3e0,stroke:#ef6c00
+    style RecCtx fill:#fce4ec,stroke:#c2185b
 ```
 
 ## Tech Stack
