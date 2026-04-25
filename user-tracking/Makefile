@@ -1,4 +1,4 @@
-.PHONY: build start-local test-local clean deps validate-template invoke-local
+.PHONY: build start-local start-local-bg test-local clean deps validate-template invoke-local
 
 # Build targets
 build:
@@ -25,6 +25,10 @@ start-local: build
 	@echo "Starting local API Gateway on port 3001..."
 	sam local start-api --env-vars env.json --port 3001 --host 0.0.0.0
 
+start-local-bg: build
+	@echo "Starting local API Gateway in background on port 3001..."
+	@sam local start-api --env-vars env.json --port 3001 --host 0.0.0.0 &
+
 start-local-debug: build
 	@echo "Starting local API Gateway in debug mode..."
 	sam local start-api --env-vars env.json --port 3001 --debug-port 9230 --debugger-path ./.debug --host 0.0.0.0
@@ -37,7 +41,8 @@ test-local: start-local-bg
 	@echo "Running local tests..."
 	@sleep 2
 	@echo "Testing tracking list..."
-	curl -s -H "x-user-id: test-user" http://localhost:3001/tracking || echo "List test failed"
+	@TOKEN="$$(cd ../scripts/dev-auth && go run generate-token.go test-user)"; \
+	curl -s -H "Authorization: Bearer $$TOKEN" http://localhost:3001/tracking || echo "List test failed"
 
 stop-local:
 	@echo "Stopping local API Gateway..."
