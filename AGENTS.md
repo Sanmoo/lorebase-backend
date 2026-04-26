@@ -51,7 +51,7 @@ The app auto-detects TMDB key format:
 
 ### Lambda Client (BFF → Services)
 
-`shared/pkg/aws/lambda_client.go` signs HTTP requests with AWS Signature V4. For local development, it uses dummy credentials when `DYNAMODB_ENDPOINT` is set.
+`shared/pkg/aws/lambda_client.go` uses direct Lambda SDK invocation (`lambda.Invoke`) in AWS, or plain HTTP in local development. Auto-detects the environment via the `AWS_LAMBDA_FUNCTION_NAME` env var — when running in Lambda, it calls the target function via the SDK; when running locally (SAM), it makes plain HTTP calls to `_LOCAL_URL` endpoints without SigV4 signing.
 
 ### Series Catalog Cache Behavior
 

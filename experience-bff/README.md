@@ -22,9 +22,9 @@ This Backend-for-Frontend service aggregates data from other services using SAM 
    {
      "ExperienceBffApi": {
        "AWS_REGION": "us-east-1",
-       "SERIES_CATALOG_URL": "http://localhost:3000",
-       "USER_TRACKING_URL": "http://localhost:3001",
-       "RECOMMENDATION_URL": "http://localhost:3002"
+        "SERIES_CATALOG_LOCAL_URL": "http://localhost:3000",
+        "USER_TRACKING_LOCAL_URL": "http://localhost:3001",
+        "RECOMMENDATION_LOCAL_URL": "http://localhost:3002"
      }
    }
    ```
