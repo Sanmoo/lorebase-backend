@@ -82,11 +82,11 @@ resource "aws_lambda_function" "experience_bff_api" {
 
   environment {
     variables = {
-      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
-      SERIES_CATALOG_URL   = var.series_catalog_url
-      USER_TRACKING_URL    = var.user_tracking_url
-      RECOMMENDATION_URL   = var.recommendation_url
+      COGNITO_USER_POOL_ID          = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID             = var.frontend_cognito_client_id
+      SERIES_CATALOG_FUNCTION_NAME  = var.series_catalog_function_name
+      USER_TRACKING_FUNCTION_NAME   = var.user_tracking_function_name
+      RECOMMENDATION_FUNCTION_NAME  = var.recommendation_function_name
     }
   }
 

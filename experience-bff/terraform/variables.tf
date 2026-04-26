@@ -4,18 +4,18 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "series_catalog_url" {
-  description = "URL for series-catalog Lambda function"
+variable "series_catalog_function_name" {
+  description = "Lambda function name for series-catalog"
   type        = string
 }
 
-variable "user_tracking_url" {
-  description = "URL for user-tracking Lambda function"
+variable "user_tracking_function_name" {
+  description = "Lambda function name for user-tracking"
   type        = string
 }
 
-variable "recommendation_url" {
-  description = "URL for recommendation Lambda function"
+variable "recommendation_function_name" {
+  description = "Lambda function name for recommendation"
   type        = string
 }
 

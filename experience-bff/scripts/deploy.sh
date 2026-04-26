@@ -10,9 +10,9 @@ echo "Deploying to AWS..."
 cd terraform
 terraform init
 terraform apply -auto-approve \
-  -var="series_catalog_url=$SERIES_CATALOG_URL" \
-  -var="user_tracking_url=$USER_TRACKING_URL" \
-  -var="recommendation_url=$RECOMMENDATION_URL"
+  -var="series_catalog_function_name=$SERIES_CATALOG_FUNCTION_NAME" \
+  -var="user_tracking_function_name=$USER_TRACKING_FUNCTION_NAME" \
+  -var="recommendation_function_name=$RECOMMENDATION_FUNCTION_NAME"
 
 echo "Done!"
 echo "API Gateway Endpoint: $(terraform output -raw api_gateway_endpoint)"
