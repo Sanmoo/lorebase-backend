@@ -25,7 +25,7 @@ data "terraform_remote_state" "series_catalog" {
   backend = "s3"
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
-    key    = "env:/${terraform.workspace}/series-catalog/terraform.tfstate"
+    key    = "series-catalog/terraform.tfstate"
     region = "us-east-1"
   }
 }
