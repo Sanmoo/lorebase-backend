@@ -26,6 +26,7 @@ echo "Running Terraform apply..."
 
 # Run terraform
 cd "$PROJECT_DIR/terraform"
+terraform init
 terraform apply
 
 echo ""

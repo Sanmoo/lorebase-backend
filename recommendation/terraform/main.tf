@@ -7,6 +7,14 @@ terraform {
       version = "~> 5.0"
     }
   }
+
+  backend "s3" {
+    bucket  = "lorebase-terraform-state-<aws-account-id>"
+    key     = "recommendation/terraform.tfstate"
+    region  = "us-east-1"
+    encrypt = true
+    use_lockfile = true
+  }
 }
 
 provider "aws" {
