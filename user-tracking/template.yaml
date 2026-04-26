@@ -22,7 +22,7 @@ Resources:
           TABLE_NAME: user-tracking-local
           AWS_REGION: us-east-1
           COGNITO_USER_POOL_ID: local-dev-pool
-          SERIES_CATALOG_URL: http://host.docker.internal:3000
+          SERIES_CATALOG_LOCAL_URL: http://host.docker.internal:3000
       Events:
         ApiEvent:
           Type: Api
