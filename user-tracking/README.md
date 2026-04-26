@@ -21,7 +21,7 @@ This service manages user series tracking and ratings using SAM CLI for local te
      "UserTrackingApi": {
        "TABLE_NAME": "user-tracking-local",
        "AWS_REGION": "us-east-1",
-       "SERIES_CATALOG_URL": "http://host.docker.internal:3000"
+        "SERIES_CATALOG_LOCAL_URL": "http://host.docker.internal:3000"
      }
    }
    ```
@@ -123,7 +123,7 @@ user-tracking/
 To test with series-catalog integration:
 1. Start series-catalog first: `cd ../series-catalog && make start-local`
 2. Start user-tracking: `make start-local`
-3. The SERIES_CATALOG_URL uses Docker host networking
+3. The SERIES_CATALOG_LOCAL_URL uses Docker host networking
 
 ## Troubleshooting
 
