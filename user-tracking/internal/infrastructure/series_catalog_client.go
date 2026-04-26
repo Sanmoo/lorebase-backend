@@ -31,9 +31,6 @@ type SeriesResponse struct {
 func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
 	functionName := os.Getenv("SERIES_CATALOG_FUNCTION_NAME")
 	localURL := os.Getenv("SERIES_CATALOG_LOCAL_URL")
-	if localURL == "" {
-		localURL = os.Getenv("SERIES_CATALOG_URL")
-	}
 	if functionName == "" && localURL == "" {
 		return nil, fmt.Errorf("SERIES_CATALOG_FUNCTION_NAME or SERIES_CATALOG_LOCAL_URL environment variable is required")
 	}
