@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 )
@@ -13,7 +12,8 @@ import (
 // RecommendationClient provides access to the Recommendation service
 type RecommendationClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	baseURL      string
+	functionName string
+	localURL     string
 }
 
 // Recommendation represents a series recommendation
@@ -29,37 +29,30 @@ type NextRecommendationRequest struct {
 }
 
 // NewRecommendationClient creates a new RecommendationClient
-func NewRecommendationClient(lambdaClient *sharedaws.LambdaClient, baseURL string) *RecommendationClient {
+func NewRecommendationClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *RecommendationClient {
 	return &RecommendationClient{
 		lambdaClient: lambdaClient,
-		baseURL:      baseURL,
+		functionName: functionName,
+		localURL:     localURL,
 	}
 }
 
 // GetNextRecommendation gets the next series recommendation for a user
 func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID string, authToken string) (*Recommendation, error) {
-	// Build URL with query parameters
-	u, err := url.Parse(c.baseURL + "/recommendation/next")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse URL: %w", err)
+	queryParams := map[string]string{
+		"userId": userID,
 	}
 
-	q := u.Query()
-	q.Set("userId", userID)
-	u.RawQuery = q.Encode()
-
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/recommendation/next", queryParams, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call recommendation service: %w", err)
 	}
 
-	// Parse response
 	var recommendation Recommendation
 	if err := json.Unmarshal(responseBody, &recommendation); err != nil {
 		return nil, fmt.Errorf("failed to parse recommendation response: %w", err)
@@ -70,8 +63,6 @@ func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID
 
 // GetRecommendations gets multiple recommendations for a user
 func (c *RecommendationClient) GetRecommendations(ctx context.Context, userID string, count int, authToken string) ([]Recommendation, error) {
-	// The recommendation service currently only supports one at a time
-	// In the future, this could be extended to support batch recommendations
 	recommendation, err := c.GetNextRecommendation(ctx, userID, authToken)
 	if err != nil {
 		return nil, err
@@ -82,16 +73,13 @@ func (c *RecommendationClient) GetRecommendations(ctx context.Context, userID st
 
 // GetRecommendationWithDetails gets a recommendation along with series details
 func (c *RecommendationClient) GetRecommendationWithDetails(ctx context.Context, userID string, seriesCatalogClient *SeriesCatalogClient, authToken string) (*Recommendation, *Series, error) {
-	// Get the recommendation
 	recommendation, err := c.GetNextRecommendation(ctx, userID, authToken)
 	if err != nil {
 		return nil, nil, err
 	}
 
-	// Get the series details
 	series, err := seriesCatalogClient.Get(ctx, recommendation.SeriesID)
 	if err != nil {
-		// Return recommendation even if series details fail
 		return recommendation, nil, nil
 	}
 
