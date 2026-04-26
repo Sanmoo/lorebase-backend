@@ -41,9 +41,6 @@ func init() {
 	// Get UserTracking Lambda function name and local URL
 	userTrackingFn := os.Getenv("USER_TRACKING_FUNCTION_NAME")
 	userTrackingLocalURL := os.Getenv("USER_TRACKING_LOCAL_URL")
-	if userTrackingLocalURL == "" {
-		userTrackingLocalURL = os.Getenv("USER_TRACKING_URL")
-	}
 	if userTrackingFn == "" && userTrackingLocalURL == "" {
 		log.Error("USER_TRACKING_FUNCTION_NAME or USER_TRACKING_LOCAL_URL environment variable is required", nil, nil)
 		os.Exit(1)
