@@ -13,10 +13,11 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
-// SeriesCatalogClient is a client for calling the SeriesCatalog service via Lambda Function URL
+// SeriesCatalogClient is a client for calling the SeriesCatalog service
 type SeriesCatalogClient struct {
 	lambdaClient *aws.LambdaClient
-	baseURL      string
+	functionName string
+	localURL     string
 }
 
 // SeriesResponse represents a minimal series response for validation
@@ -26,11 +27,15 @@ type SeriesResponse struct {
 }
 
 // NewSeriesCatalogClient creates a new SeriesCatalogClient
-// It reads SERIES_CATALOG_URL from environment variables
+// It reads SERIES_CATALOG_FUNCTION_NAME and SERIES_CATALOG_LOCAL_URL from environment variables
 func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
-	baseURL := os.Getenv("SERIES_CATALOG_URL")
-	if baseURL == "" {
-		return nil, fmt.Errorf("SERIES_CATALOG_URL environment variable is required")
+	functionName := os.Getenv("SERIES_CATALOG_FUNCTION_NAME")
+	localURL := os.Getenv("SERIES_CATALOG_LOCAL_URL")
+	if localURL == "" {
+		localURL = os.Getenv("SERIES_CATALOG_URL")
+	}
+	if functionName == "" && localURL == "" {
+		return nil, fmt.Errorf("SERIES_CATALOG_FUNCTION_NAME or SERIES_CATALOG_LOCAL_URL environment variable is required")
 	}
 
 	ctx := context.Background()
@@ -39,9 +44,15 @@ func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
 		return nil, fmt.Errorf("failed to load AWS config: %w", err)
 	}
 
+	lambdaClient, err := aws.NewLambdaClient(cfg)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create lambda client: %w", err)
+	}
+
 	return &SeriesCatalogClient{
-		lambdaClient: aws.NewLambdaClient(cfg),
-		baseURL:      baseURL,
+		lambdaClient: lambdaClient,
+		functionName: functionName,
+		localURL:     localURL,
 	}, nil
 }
 
@@ -53,34 +64,21 @@ func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID strin
 		return false, errors.NewValidation("seriesID", "cannot be empty")
 	}
 
-	url := fmt.Sprintf("%s/%s", c.baseURL, seriesID)
-
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
 	if err != nil {
-		// Check if it's a "not found" error (404)
 		if domainErr, ok := err.(*errors.DomainError); ok {
-			// Lambda client returns LAMBDA_ERROR for 4xx/5xx status codes
-			// For 404 Not Found, we should interpret this as series not existing
 			if domainErr.Code == "LAMBDA_ERROR" {
-				// Try to parse the response to determine if it's a 404
-				// The response body might contain status code information
-				// For now, we assume any LAMBDA_ERROR could be a 404
-				// In a real implementation, we'd want more specific error handling
 				return false, nil
 			}
 		}
 		return false, fmt.Errorf("failed to validate series: %w", err)
 	}
 
-	// Try to parse the response to ensure it's valid JSON
 	var series SeriesResponse
 	if err := json.Unmarshal(responseBody, &series); err != nil {
-		// If we can't parse, the series might exist but have a different format
-		// We'll consider it as existing if we got a valid response
 		return true, nil
 	}
 
-	// Series exists if we got a valid response with a series ID
 	return series.SeriesID != "", nil
 }
 

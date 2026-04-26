@@ -38,24 +38,32 @@ func init() {
 		os.Exit(1)
 	}
 
-	// Get UserTracking URL
-	userTrackingURL := os.Getenv("USER_TRACKING_URL")
-	if userTrackingURL == "" {
-		log.Error("USER_TRACKING_URL environment variable is required", nil, nil)
+	// Get UserTracking Lambda function name and local URL
+	userTrackingFn := os.Getenv("USER_TRACKING_FUNCTION_NAME")
+	userTrackingLocalURL := os.Getenv("USER_TRACKING_LOCAL_URL")
+	if userTrackingLocalURL == "" {
+		userTrackingLocalURL = os.Getenv("USER_TRACKING_URL")
+	}
+	if userTrackingFn == "" && userTrackingLocalURL == "" {
+		log.Error("USER_TRACKING_FUNCTION_NAME or USER_TRACKING_LOCAL_URL environment variable is required", nil, nil)
 		os.Exit(1)
 	}
 
 	// Initialize Lambda client
-	lambdaClient := sharedaws.NewLambdaClient(cfg)
+	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
+	if err != nil {
+		log.Error("Failed to create Lambda client", err, nil)
+		os.Exit(1)
+	}
 
 	// Initialize UserTracking client
-	userTrackingClient := clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
+	userTrackingClient := clients.NewUserTrackingClient(lambdaClient, userTrackingFn, userTrackingLocalURL)
 
 	// Initialize recommendation handler
 	recommendationHandler = handlers.NewRecommendationHandler(userTrackingClient, log)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
-		"userTrackingURL": userTrackingURL,
+		"userTrackingOK": userTrackingClient != nil,
 	})
 }
 

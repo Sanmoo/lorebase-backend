@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -25,9 +27,12 @@ type LambdaClient struct {
 // NewLambdaClient creates a LambdaClient. In AWS Lambda environment (detected via
 // AWS_LAMBDA_FUNCTION_NAME env var), it uses direct lambda.Invoke SDK calls.
 // In local/dev mode, it makes plain HTTP calls without SigV4 signing.
-func NewLambdaClient(cfg aws.Config) *LambdaClient {
+func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
 	var lambdaClient *lambda.Client
 	if os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" {
+		if cfg.Region == "" {
+			return nil, fmt.Errorf("AWS region is required when running in Lambda")
+		}
 		lambdaClient = lambda.NewFromConfig(cfg)
 	}
 	return &LambdaClient{
@@ -36,7 +41,7 @@ func NewLambdaClient(cfg aws.Config) *LambdaClient {
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
-	}
+	}, nil
 }
 
 // Invoke calls a Lambda function. In AWS, it uses direct SDK invocation with the
@@ -102,17 +107,17 @@ func (c *LambdaClient) invokeAWS(ctx context.Context, functionName string, metho
 
 // invokeLocal makes a plain HTTP request (no SigV4) for local SAM development.
 func (c *LambdaClient) invokeLocal(ctx context.Context, localURL string, method string, path string, queryParams map[string]string, body []byte, headers map[string]string) ([]byte, error) {
-	fullURL := localURL + path
+	parsedURL, err := url.Parse(strings.TrimRight(localURL, "/") + path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse URL: %w", err)
+	}
+
 	if len(queryParams) > 0 {
-		fullURL += "?"
-		first := true
+		q := parsedURL.Query()
 		for k, v := range queryParams {
-			if !first {
-				fullURL += "&"
-			}
-			fullURL += k + "=" + v
-			first = false
+			q.Set(k, v)
 		}
+		parsedURL.RawQuery = q.Encode()
 	}
 
 	var bodyReader io.Reader
@@ -120,9 +125,9 @@ func (c *LambdaClient) invokeLocal(ctx context.Context, localURL string, method 
 		bodyReader = bytes.NewReader(body)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, parsedURL.String(), bodyReader)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
 	if body != nil {
@@ -135,13 +140,13 @@ func (c *LambdaClient) invokeLocal(ctx context.Context, localURL string, method 
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
 	defer resp.Body.Close()
 
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
 	if resp.StatusCode >= 400 {
