@@ -21,6 +21,33 @@ provider "aws" {
   region = var.aws_region
 }
 
+data "terraform_remote_state" "series_catalog" {
+  backend = "s3"
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "series-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
+data "terraform_remote_state" "user_tracking" {
+  backend = "s3"
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "user-tracking/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
+data "terraform_remote_state" "recommendation" {
+  backend = "s3"
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "recommendation/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "experience-bff-lambda-execution-role"
@@ -92,9 +119,9 @@ resource "aws_lambda_function" "experience_bff_api" {
     variables = {
       COGNITO_USER_POOL_ID          = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID             = var.frontend_cognito_client_id
-      SERIES_CATALOG_FUNCTION_NAME  = var.series_catalog_function_name
-      USER_TRACKING_FUNCTION_NAME   = var.user_tracking_function_name
-      RECOMMENDATION_FUNCTION_NAME  = var.recommendation_function_name
+      SERIES_CATALOG_FUNCTION_NAME  = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
+      USER_TRACKING_FUNCTION_NAME   = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
+      RECOMMENDATION_FUNCTION_NAME  = data.terraform_remote_state.recommendation.outputs.lambda_function_name
     }
   }
 
@@ -125,7 +152,7 @@ resource "aws_apigatewayv2_api" "experience_bff" {
   protocol_type = "HTTP"
 
   cors_configuration {
-    allow_origins  = var.cors_allowed_origins
+    allow_origins  = ["*"]
     allow_methods  = ["GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"]
     allow_headers  = ["authorization", "content-type", "x-request-id"]
     expose_headers = ["x-request-id"]
