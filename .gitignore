@@ -18,3 +18,4 @@ env.json
 # Local test logs
 *.log
 scripts/dev-auth/*.pem
+tfplan
