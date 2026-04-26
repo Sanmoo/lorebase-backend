@@ -644,7 +644,7 @@ rm tfplan
 ```bash
 # Get Cognito outputs
 POOL_ID=$(terraform output -raw cognito_user_pool_id)
-CLIENT_ID=$(terraform output -raw cognito_user_pool_client_id)
+CLIENT_ID=$(terraform output -raw cognito_client_id)
 
 # Create a test user
 aws cognito-idp sign-up \
@@ -662,7 +662,7 @@ aws cognito-idp admin-confirm-sign-up \
 
 ```bash
 # Get API Gateway URL
-API_URL=$(terraform output -raw api_gateway_url)
+API_URL=$(terraform output -raw api_gateway_endpoint)
 echo "API URL: $API_URL"
 
 # Test search endpoint
