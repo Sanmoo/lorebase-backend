@@ -3,42 +3,124 @@ package aws
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"time"
 
+	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-sdk-go-v2/aws"
-	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	"github.com/aws/aws-sdk-go-v2/service/lambda"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 type LambdaClient struct {
-	signer *v4.Signer
-	creds  aws.CredentialsProvider
-	region string
-	client *http.Client
+	lambdaClient *lambda.Client
+	region       string
+	httpClient   *http.Client
 }
 
+// NewLambdaClient creates a LambdaClient. In AWS Lambda environment (detected via
+// AWS_LAMBDA_FUNCTION_NAME env var), it uses direct lambda.Invoke SDK calls.
+// In local/dev mode, it makes plain HTTP calls without SigV4 signing.
 func NewLambdaClient(cfg aws.Config) *LambdaClient {
+	var lambdaClient *lambda.Client
+	if os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" {
+		lambdaClient = lambda.NewFromConfig(cfg)
+	}
 	return &LambdaClient{
-		signer: v4.NewSigner(),
-		creds:  cfg.Credentials,
-		region: cfg.Region,
-		client: &http.Client{
+		lambdaClient: lambdaClient,
+		region:       cfg.Region,
+		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
 	}
 }
 
-func (c *LambdaClient) Invoke(ctx context.Context, url string, method string, body []byte, headers map[string]string) ([]byte, error) {
+// Invoke calls a Lambda function. In AWS, it uses direct SDK invocation with the
+// given functionName. In local dev, it makes a plain HTTP request to localURL.
+// The request is marshaled as an APIGatewayProxyRequest, and the response body
+// is extracted from the resulting APIGatewayProxyResponse.
+func (c *LambdaClient) Invoke(ctx context.Context, functionName string, localURL string, method string, path string, queryParams map[string]string, body []byte, headers map[string]string) ([]byte, error) {
+	if c.lambdaClient != nil {
+		return c.invokeAWS(ctx, functionName, method, path, queryParams, body, headers)
+	}
+	return c.invokeLocal(ctx, localURL, method, path, queryParams, body, headers)
+}
+
+// invokeAWS calls the Lambda function directly via the SDK.
+func (c *LambdaClient) invokeAWS(ctx context.Context, functionName string, method string, path string, queryParams map[string]string, body []byte, headers map[string]string) ([]byte, error) {
+	if body == nil {
+		body = []byte{}
+	}
+
+	request := events.APIGatewayProxyRequest{
+		HTTPMethod:            method,
+		Path:                  path,
+		QueryStringParameters: queryParams,
+		Body:                  string(body),
+		Headers:               headers,
+	}
+
+	payload, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal request: %w", err)
+	}
+
+	result, err := c.lambdaClient.Invoke(ctx, &lambda.InvokeInput{
+		FunctionName:   aws.String(functionName),
+		InvocationType: "RequestResponse",
+		Payload:        payload,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to invoke lambda: %w", err)
+	}
+
+	if result.FunctionError != nil {
+		return nil, &errors.DomainError{
+			Code:    "LAMBDA_ERROR",
+			Message: string(result.Payload),
+		}
+	}
+
+	var response events.APIGatewayProxyResponse
+	if err := json.Unmarshal(result.Payload, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse lambda response: %w", err)
+	}
+
+	if response.StatusCode >= 400 {
+		return nil, &errors.DomainError{
+			Code:    "LAMBDA_ERROR",
+			Message: response.Body,
+		}
+	}
+
+	return []byte(response.Body), nil
+}
+
+// invokeLocal makes a plain HTTP request (no SigV4) for local SAM development.
+func (c *LambdaClient) invokeLocal(ctx context.Context, localURL string, method string, path string, queryParams map[string]string, body []byte, headers map[string]string) ([]byte, error) {
+	fullURL := localURL + path
+	if len(queryParams) > 0 {
+		fullURL += "?"
+		first := true
+		for k, v := range queryParams {
+			if !first {
+				fullURL += "&"
+			}
+			fullURL += k + "=" + v
+			first = false
+		}
+	}
+
 	var bodyReader io.Reader
 	if body != nil {
 		bodyReader = bytes.NewReader(body)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, method, url, bodyReader)
+	req, err := http.NewRequestWithContext(ctx, method, fullURL, bodyReader)
 	if err != nil {
 		return nil, err
 	}
@@ -51,28 +133,7 @@ func (c *LambdaClient) Invoke(ctx context.Context, url string, method string, bo
 		req.Header.Set(k, v)
 	}
 
-	// Compute SHA256 hash of the body (or empty string if no body)
-	var payloadHash string
-	if body != nil {
-		hash := sha256.Sum256(body)
-		payloadHash = hex.EncodeToString(hash[:])
-	} else {
-		// SHA256 of empty string
-		payloadHash = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-	}
-
-	// Sign request with AWS credentials
-	creds, err := c.creds.Retrieve(ctx)
-	if err != nil {
-		return nil, err
-	}
-
-	err = c.signer.SignHTTP(ctx, creds, req, payloadHash, "lambda", c.region, time.Now())
-	if err != nil {
-		return nil, err
-	}
-
-	resp, err := c.client.Do(req)
+	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, err
 	}
