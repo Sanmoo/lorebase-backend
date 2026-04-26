@@ -148,7 +148,7 @@ resource "aws_lambda_function" "user_tracking_api" {
   environment {
     variables = {
       TABLE_NAME         = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_URL = var.series_catalog_url
+      SERIES_CATALOG_FUNCTION_NAME = var.series_catalog_function_name
     }
   }
 

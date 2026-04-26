@@ -4,7 +4,7 @@ variable "aws_region" {
   default     = "us-east-1"
 }
 
-variable "series_catalog_url" {
-  description = "URL for the series-catalog service"
+variable "series_catalog_function_name" {
+  description = "Lambda function name for the series-catalog service"
   type        = string
 }
