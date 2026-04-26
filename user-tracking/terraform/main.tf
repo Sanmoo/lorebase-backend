@@ -21,6 +21,15 @@ provider "aws" {
   region = var.aws_region
 }
 
+data "terraform_remote_state" "series_catalog" {
+  backend = "s3"
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "env:/${terraform.workspace}/series-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
   name         = "user-tracking"
@@ -156,7 +165,7 @@ resource "aws_lambda_function" "user_tracking_api" {
   environment {
     variables = {
       TABLE_NAME         = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_FUNCTION_NAME = var.series_catalog_function_name
+      SERIES_CATALOG_FUNCTION_NAME = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
     }
   }
 
