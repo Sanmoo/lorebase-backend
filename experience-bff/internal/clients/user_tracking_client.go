@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
-	"net/url"
 	"strconv"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
@@ -14,20 +13,21 @@ import (
 // UserTrackingClient provides access to the User Tracking service
 type UserTrackingClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	baseURL      string
+	functionName string
+	localURL     string
 }
 
 // TrackedSeries represents a user's tracking entry for a series
 type TrackedSeries struct {
-	TrackingID    string          `json:"trackingId"`
-	UserID        string          `json:"userId"`
-	SeriesID      string          `json:"seriesId"`
-	Status        string          `json:"status"`
-	SeriesRating  *int            `json:"seriesRating,omitempty"`
-	SeriesReview  string          `json:"seriesReview,omitempty"`
-	SeasonRatings []SeasonRating  `json:"seasonRatings,omitempty"`
-	AddedAt       string          `json:"addedAt"`
-	LastUpdated   string          `json:"lastUpdated"`
+	TrackingID     string         `json:"trackingId"`
+	UserID         string         `json:"userId"`
+	SeriesID       string         `json:"seriesId"`
+	Status         string         `json:"status"`
+	SeriesRating   *int           `json:"seriesRating,omitempty"`
+	SeriesReview   string         `json:"seriesReview,omitempty"`
+	SeasonRatings  []SeasonRating `json:"seasonRatings,omitempty"`
+	AddedAt        string         `json:"addedAt"`
+	LastUpdated    string         `json:"lastUpdated"`
 }
 
 // SeasonRating represents a rating for a specific season
@@ -60,45 +60,37 @@ type UpdateProgressRequest struct {
 }
 
 // NewUserTrackingClient creates a new UserTrackingClient
-func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, baseURL string) *UserTrackingClient {
+func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *UserTrackingClient {
 	return &UserTrackingClient{
 		lambdaClient: lambdaClient,
-		baseURL:      baseURL,
+		functionName: functionName,
+		localURL:     localURL,
 	}
 }
 
 // ListTracking retrieves all tracking entries for a user
 func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string) (*ListTrackingResponse, error) {
-	// Build URL with query parameters
-	u, err := url.Parse(c.baseURL + "/tracking")
-	if err != nil {
-		return nil, fmt.Errorf("failed to parse URL: %w", err)
-	}
-
-	q := u.Query()
+	queryParams := map[string]string{}
 	if status != "" {
-		q.Set("status", status)
+		queryParams["status"] = status
 	}
 	if page > 0 {
-		q.Set("page", strconv.Itoa(page))
+		queryParams["page"] = strconv.Itoa(page)
 	}
 	if pageSize > 0 {
-		q.Set("pageSize", strconv.Itoa(pageSize))
+		queryParams["pageSize"] = strconv.Itoa(pageSize)
 	}
-	u.RawQuery = q.Encode()
 
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	// Make the request using LambdaClient (handles IAM auth)
-	responseBody, err := c.lambdaClient.Invoke(ctx, u.String(), http.MethodGet, nil, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/tracking", queryParams, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}
 
-	// Parse response
 	var response ListTrackingResponse
 	if err := json.Unmarshal(responseBody, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse user tracking response: %w", err)
@@ -109,19 +101,16 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 
 // GetTracking retrieves a specific tracking entry by user and series ID
 func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID string, authToken string) (*TrackedSeries, error) {
-	url := fmt.Sprintf("%s/tracking/%s", c.baseURL, seriesID)
-
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodGet, nil, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/tracking/"+seriesID, nil, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracking: %w", err)
 	}
 
-	// Parse response
 	var tracking TrackedSeries
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
@@ -132,8 +121,6 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 
 // StartTracking starts tracking a series for a user
 func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID, status string, authToken string) (*TrackedSeries, error) {
-	url := c.baseURL + "/tracking"
-
 	reqBody := StartTrackingRequest{
 		SeriesID: seriesID,
 		Status:   status,
@@ -143,17 +130,16 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPost, body, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodPost, "/tracking", nil, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start tracking: %w", err)
 	}
 
-	// Parse response
 	var tracking TrackedSeries
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
@@ -164,24 +150,21 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 
 // UpdateProgress updates the progress of a tracked series
 func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string) (*TrackedSeries, error) {
-	url := fmt.Sprintf("%s/tracking/%s", c.baseURL, seriesID)
-
 	body, err := json.Marshal(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, url, http.MethodPut, body, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodPut, "/tracking/"+seriesID, nil, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update progress: %w", err)
 	}
 
-	// Parse response
 	var tracking TrackedSeries
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
@@ -192,14 +175,12 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 
 // DeleteTracking removes a tracking entry
 func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesID string, authToken string) error {
-	url := fmt.Sprintf("%s/tracking/%s", c.baseURL, seriesID)
-
-	headers := map[string]string{}
+	hdrs := map[string]string{}
 	if authToken != "" {
-		headers["Authorization"] = "Bearer " + authToken
+		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	_, err := c.lambdaClient.Invoke(ctx, url, http.MethodDelete, nil, headers)
+	_, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodDelete, "/tracking/"+seriesID, nil, nil, hdrs)
 	if err != nil {
 		return fmt.Errorf("failed to delete tracking: %w", err)
 	}
@@ -232,13 +213,11 @@ func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, seriesID st
 
 // RateSeason rates a specific season of a series
 func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID string, seasonNumber, rating int, authToken string) (*TrackedSeries, error) {
-	// First get existing tracking to preserve other season ratings
 	existing, err := c.GetTracking(ctx, userID, seriesID, authToken)
 	if err != nil {
 		return nil, err
 	}
 
-	// Build new season ratings list
 	seasonRatings := make([]SeasonRating, 0)
 	found := false
 	for _, sr := range existing.SeasonRatings {
