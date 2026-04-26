@@ -81,7 +81,7 @@ resource "aws_lambda_function" "recommendation_api" {
 
   environment {
     variables = {
-      USER_TRACKING_URL = var.user_tracking_url
+      USER_TRACKING_FUNCTION_NAME = var.user_tracking_function_name
     }
   }
 
