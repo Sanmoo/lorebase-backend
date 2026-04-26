@@ -46,22 +46,30 @@ func init() {
 	}
 
 	// Initialize Lambda client for service-to-service calls
-	lambdaClient := sharedaws.NewLambdaClient(cfg)
+	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
+	if err != nil {
+		log.Error("Failed to create Lambda client", err, nil)
+		os.Exit(1)
+	}
 
-	// Get service URLs from environment
-	seriesCatalogURL := os.Getenv("SERIES_CATALOG_URL")
-	userTrackingURL := os.Getenv("USER_TRACKING_URL")
-	recommendationURL := os.Getenv("RECOMMENDATION_URL")
+	// Get function names (AWS) and local URLs (dev) from environment
+	seriesCatalogFn := os.Getenv("SERIES_CATALOG_FUNCTION_NAME")
+	userTrackingFn := os.Getenv("USER_TRACKING_FUNCTION_NAME")
+	recommendationFn := os.Getenv("RECOMMENDATION_FUNCTION_NAME")
+
+	seriesCatalogLocalURL := os.Getenv("SERIES_CATALOG_LOCAL_URL")
+	userTrackingLocalURL := os.Getenv("USER_TRACKING_LOCAL_URL")
+	recommendationLocalURL := os.Getenv("RECOMMENDATION_LOCAL_URL")
 
 	// Initialize clients
-	if seriesCatalogURL != "" {
-		seriesCatalogClient = clients.NewSeriesCatalogClient(lambdaClient, seriesCatalogURL)
+	if seriesCatalogFn != "" || seriesCatalogLocalURL != "" {
+		seriesCatalogClient = clients.NewSeriesCatalogClient(lambdaClient, seriesCatalogFn, seriesCatalogLocalURL)
 	}
-	if userTrackingURL != "" {
-		userTrackingClient = clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
+	if userTrackingFn != "" || userTrackingLocalURL != "" {
+		userTrackingClient = clients.NewUserTrackingClient(lambdaClient, userTrackingFn, userTrackingLocalURL)
 	}
-	if recommendationURL != "" {
-		recommendationClient = clients.NewRecommendationClient(lambdaClient, recommendationURL)
+	if recommendationFn != "" || recommendationLocalURL != "" {
+		recommendationClient = clients.NewRecommendationClient(lambdaClient, recommendationFn, recommendationLocalURL)
 	}
 
 	// Initialize aggregator
@@ -74,9 +82,9 @@ func init() {
 	recommendationHandler = handlers.NewRecommendationHandler(recommendationClient, seriesCatalogClient)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
-		"seriesCatalogURL":  seriesCatalogURL != "",
-		"userTrackingURL":   userTrackingURL != "",
-		"recommendationURL": recommendationURL != "",
+		"seriesCatalogOK":  seriesCatalogClient != nil,
+		"userTrackingOK":   userTrackingClient != nil,
+		"recommendationOK": recommendationClient != nil,
 	})
 }
 
