@@ -21,6 +21,15 @@ provider "aws" {
   region = var.aws_region
 }
 
+data "terraform_remote_state" "user_tracking" {
+  backend = "s3"
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "user-tracking/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "recommendation-lambda-execution-role"
@@ -89,7 +98,7 @@ resource "aws_lambda_function" "recommendation_api" {
 
   environment {
     variables = {
-      USER_TRACKING_FUNCTION_NAME = var.user_tracking_function_name
+      USER_TRACKING_FUNCTION_NAME = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
     }
   }
 
