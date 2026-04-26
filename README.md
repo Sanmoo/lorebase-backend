@@ -643,30 +643,45 @@ rm tfplan
 
 ```bash
 # Get Cognito outputs
-POOL_ID=$(terraform output -raw cognito_user_pool_id)
-CLIENT_ID=$(terraform output -raw cognito_client_id)
+export POOL_ID=$(terraform output -raw cognito_user_pool_id)
+export CLIENT_ID=$(terraform output -raw cognito_client_id)
 
 # Create a test user
 aws cognito-idp sign-up \
   --client-id $CLIENT_ID \
   --username test@example.com \
-  --password TestPassword123!
+  --password TestPassword123! \
+  --region us-east-1
 
 # Confirm user
 aws cognito-idp admin-confirm-sign-up \
   --user-pool-id $POOL_ID \
-  --username test@example.com
+  --username test@example.com \
+  --region us-east-1
 ```
 
-#### 4. Verify Deployment
+#### 4. Authenticate and Get Token
+
+```bash
+export ID_TOKEN=$(aws cognito-idp initiate-auth \
+  --client-id $CLIENT_ID \
+  --auth-flow USER_PASSWORD_AUTH \
+  --auth-parameters USERNAME=test@example.com,PASSWORD=TestPassword123! \
+  --region us-east-1 \
+  --query 'AuthenticationResult.IdToken' \
+  --output text)
+```
+
+#### 5. Verify Deployment
 
 ```bash
 # Get API Gateway URL
-API_URL=$(terraform output -raw api_gateway_endpoint)
+export API_URL=$(terraform output -raw api_gateway_endpoint)
 echo "API URL: $API_URL"
 
 # Test search endpoint
-curl "https://$API_URL/series?q=breaking"
+curl -H "Authorization: Bearer $ID_TOKEN" \
+  "https://$API_URL/series?q=breaking"
 ```
 
 ### Environment Workspaces
@@ -794,6 +809,7 @@ sam local start-api --env-vars env.json --port 3003
 ### Local Development Authentication
 
 Generate a local dev JWT token:
+
 ```bash
 cd scripts/dev-auth
 TOKEN=$(go run generate-token.go test-user-123)
@@ -801,6 +817,7 @@ echo $TOKEN
 ```
 
 Use the token in curl commands:
+
 ```bash
 # Dashboard (aggregated view)
 curl http://localhost:3003/dashboard \

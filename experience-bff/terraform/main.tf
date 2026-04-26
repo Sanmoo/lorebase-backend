@@ -13,55 +13,6 @@ provider "aws" {
   region = var.aws_region
 }
 
-# Cognito User Pool for Authentication
-resource "aws_cognito_user_pool" "experience_bff" {
-  name = "experience-bff-user-pool"
-
-  password_policy {
-    minimum_length                   = 8
-    require_lowercase                = true
-    require_numbers                  = true
-    require_symbols                  = false
-    require_uppercase                = true
-    temporary_password_validity_days = 7
-  }
-
-  auto_verified_attributes = ["email"]
-
-  account_recovery_setting {
-    recovery_mechanism {
-      name     = "verified_email"
-      priority = 1
-    }
-  }
-
-  email_configuration {
-    email_sending_account = "COGNITO_DEFAULT"
-  }
-
-  tags = {
-    Name        = "experience-bff-user-pool"
-    Environment = "production"
-    Project     = "lorebase"
-  }
-}
-
-# Cognito User Pool Client
-resource "aws_cognito_user_pool_client" "experience_bff" {
-  name                                 = "experience-bff-client"
-  user_pool_id                         = aws_cognito_user_pool.experience_bff.id
-  generate_secret                      = false
-  explicit_auth_flows                  = ["ALLOW_USER_SRP_AUTH", "ALLOW_REFRESH_TOKEN_AUTH", "ALLOW_USER_PASSWORD_AUTH"]
-  prevent_user_existence_errors        = "ENABLED"
-  enable_token_revocation              = true
-  allowed_oauth_flows                  = ["code", "implicit"]
-  allowed_oauth_scopes                 = ["openid", "email", "profile"]
-  callback_urls                        = var.cognito_callback_urls
-  logout_urls                          = var.cognito_logout_urls
-  supported_identity_providers         = ["COGNITO"]
-  allowed_oauth_flows_user_pool_client = true
-}
-
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "experience-bff-lambda-execution-role"
@@ -131,8 +82,8 @@ resource "aws_lambda_function" "experience_bff_api" {
 
   environment {
     variables = {
-      COGNITO_USER_POOL_ID = aws_cognito_user_pool.experience_bff.id
-      COGNITO_CLIENT_ID    = aws_cognito_user_pool_client.experience_bff.id
+      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
       SERIES_CATALOG_URL   = var.series_catalog_url
       USER_TRACKING_URL    = var.user_tracking_url
       RECOMMENDATION_URL   = var.recommendation_url
@@ -207,7 +158,7 @@ resource "aws_apigatewayv2_integration" "experience_bff" {
   integration_type       = "AWS_PROXY"
   integration_uri        = aws_lambda_function.experience_bff_api.invoke_arn
   integration_method     = "POST"
-  payload_format_version = "2.0"
+  payload_format_version = "1.0"
   timeout_milliseconds   = 10000
 }
 

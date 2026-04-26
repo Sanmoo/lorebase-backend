@@ -14,7 +14,13 @@ func loadLocalPublicKey() (*rsa.PublicKey, error) {
 		// Default relative to repo root when running via SAM
 		path = "../../scripts/dev-auth/local-dev.pub"
 		if _, err := os.Stat(path); os.IsNotExist(err) {
+			path = "../scripts/dev-auth/local-dev.pub"
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) {
 			path = "scripts/dev-auth/local-dev.pub"
+		}
+		if _, err := os.Stat(path); os.IsNotExist(err) {
+			path = "local-dev.pub"
 		}
 	}
 

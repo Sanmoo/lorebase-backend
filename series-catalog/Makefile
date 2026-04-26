@@ -7,6 +7,7 @@ build:
 	chmod +x bin/bootstrap
 	@echo "Creating bootstrap.zip for Lambda deployment..."
 	cd bin && zip bootstrap.zip bootstrap
+	cp ../scripts/dev-auth/local-dev.pub bin/
 
 clean:
 	@echo "Cleaning build artifacts..."

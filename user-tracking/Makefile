@@ -6,6 +6,7 @@ build:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 	cd bin && zip bootstrap.zip bootstrap
+	cp ../scripts/dev-auth/local-dev.pub bin/
 
 clean:
 	@echo "Cleaning build artifacts..."

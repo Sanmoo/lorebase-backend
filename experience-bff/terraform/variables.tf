@@ -25,14 +25,12 @@ variable "cors_allowed_origins" {
   default     = ["*"]
 }
 
-variable "cognito_callback_urls" {
-  description = "List of allowed callback URLs for Cognito"
-  type        = list(string)
-  default     = ["http://localhost:3000/callback"]
+variable "frontend_cognito_user_pool_id" {
+  description = "Cognito User Pool ID from the Amplify frontend"
+  type        = string
 }
 
-variable "cognito_logout_urls" {
-  description = "List of allowed logout URLs for Cognito"
-  type        = list(string)
-  default     = ["http://localhost:3000/"]
+variable "frontend_cognito_client_id" {
+  description = "Cognito App Client ID from the Amplify frontend"
+  type        = string
 }
