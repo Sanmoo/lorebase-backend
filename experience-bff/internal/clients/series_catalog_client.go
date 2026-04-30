@@ -50,11 +50,6 @@ type SearchResponse struct {
 	Count int            `json:"count"`
 }
 
-// CreateSeriesRequest represents a request to create a series
-type CreateSeriesRequest struct {
-	TmdbID int `json:"tmdbId"`
-}
-
 // NewSeriesCatalogClient creates a new SeriesCatalogClient
 func NewSeriesCatalogClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *SeriesCatalogClient {
 	return &SeriesCatalogClient{
@@ -90,27 +85,6 @@ func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string) (*Series
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get series: %w", err)
-	}
-
-	var series Series
-	if err := json.Unmarshal(responseBody, &series); err != nil {
-		return nil, fmt.Errorf("failed to parse series response: %w", err)
-	}
-
-	return &series, nil
-}
-
-// Create creates a new series from TMDB
-func (c *SeriesCatalogClient) Create(ctx context.Context, tmdbID int) (*Series, error) {
-	reqBody := CreateSeriesRequest{TmdbID: tmdbID}
-	body, err := json.Marshal(reqBody)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
-
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/", nil, body, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create series: %w", err)
 	}
 
 	var series Series
