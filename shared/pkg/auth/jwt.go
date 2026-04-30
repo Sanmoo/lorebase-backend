@@ -47,23 +47,13 @@ type CognitoClaims struct {
 	jwt.RegisteredClaims
 }
 
-// IsLocalDev returns true when running in local dev mode
-func IsLocalDev() bool {
-	poolID := os.Getenv("COGNITO_USER_POOL_ID")
-	return poolID == "" || poolID == "local-dev-pool"
-}
-
-// ValidateToken validates a JWT token from Cognito or local dev key
+// ValidateToken validates a JWT token from Cognito
 func ValidateToken(tokenString string) (*CognitoClaims, error) {
 	userPoolID := os.Getenv("COGNITO_USER_POOL_ID")
 	clientID := os.Getenv("COGNITO_CLIENT_ID")
 	region := os.Getenv("AWS_REGION")
 	if region == "" {
 		region = "us-east-1"
-	}
-
-	if IsLocalDev() {
-		return validateWithLocalKey(tokenString)
 	}
 
 	if userPoolID == "" {
@@ -106,14 +96,6 @@ func ValidateToken(tokenString string) (*CognitoClaims, error) {
 	}
 
 	return parseAndValidate(tokenString, publicKey, clientID)
-}
-
-func validateWithLocalKey(tokenString string) (*CognitoClaims, error) {
-	publicKey, err := loadLocalPublicKey()
-	if err != nil {
-		return nil, fmt.Errorf("local dev key not available: %w", err)
-	}
-	return parseAndValidate(tokenString, publicKey, "")
 }
 
 func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID string) (*CognitoClaims, error) {
