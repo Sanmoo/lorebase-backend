@@ -146,6 +146,31 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
+# IAM Policy for invoking SeriesCatalog Lambda Function URL
+resource "aws_iam_policy" "series_catalog_invoke" {
+  name        = "user-tracking-series-catalog-invoke"
+  description = "Policy for user-tracking Lambda to invoke SeriesCatalog Function URL"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "lambda:InvokeFunctionUrl"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+# Attach policy to Lambda role
+resource "aws_iam_role_policy_attachment" "series_catalog_invoke" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.series_catalog_invoke.arn
+}
+
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "user_tracking" {
   name              = "/aws/lambda/user-tracking-api"
@@ -165,8 +190,8 @@ resource "aws_lambda_function" "user_tracking_api" {
 
   environment {
     variables = {
-      TABLE_NAME                   = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_FUNCTION_NAME = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
+      TABLE_NAME         = aws_dynamodb_table.user_tracking.name
+      SERIES_CATALOG_URL = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
     }
   }
 

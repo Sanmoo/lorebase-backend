@@ -99,7 +99,7 @@ resource "aws_lambda_function" "recommendation_api" {
 
   environment {
     variables = {
-      USER_TRACKING_FUNCTION_NAME = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
+      USER_TRACKING_URL = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
     }
   }
 

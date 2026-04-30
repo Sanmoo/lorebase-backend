@@ -69,10 +69,10 @@ resource "aws_iam_role" "lambda_execution" {
   })
 }
 
-# IAM Policy for invoking domain context Lambda functions
-resource "aws_iam_policy" "lambda_invoke" {
-  name        = "experience-bff-lambda-invoke"
-  description = "Policy for experience-bff Lambda to invoke domain context Lambdas"
+# IAM Policy for invoking domain context Lambda Function URLs
+resource "aws_iam_policy" "lambda_invoke_url" {
+  name        = "experience-bff-lambda-invoke-url"
+  description = "Policy for experience-bff Lambda to invoke domain context Lambda Function URLs"
 
   policy = jsonencode({
     Version = "2012-10-17"
@@ -80,7 +80,6 @@ resource "aws_iam_policy" "lambda_invoke" {
       {
         Effect = "Allow"
         Action = [
-          "lambda:InvokeFunction",
           "lambda:InvokeFunctionUrl"
         ]
         Resource = "*"
@@ -90,9 +89,9 @@ resource "aws_iam_policy" "lambda_invoke" {
 }
 
 # Attach Lambda invoke policy to Lambda role
-resource "aws_iam_role_policy_attachment" "lambda_invoke" {
+resource "aws_iam_role_policy_attachment" "lambda_invoke_url" {
   role       = aws_iam_role.lambda_execution.name
-  policy_arn = aws_iam_policy.lambda_invoke.arn
+  policy_arn = aws_iam_policy.lambda_invoke_url.arn
 }
 
 # Attach basic Lambda execution policy (CloudWatch logs)
@@ -120,11 +119,11 @@ resource "aws_lambda_function" "experience_bff_api" {
 
   environment {
     variables = {
-      COGNITO_USER_POOL_ID         = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID            = var.frontend_cognito_client_id
-      SERIES_CATALOG_FUNCTION_NAME = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
-      USER_TRACKING_FUNCTION_NAME  = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
-      RECOMMENDATION_FUNCTION_NAME = data.terraform_remote_state.recommendation.outputs.lambda_function_name
+      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
+      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
+      RECOMMENDATION_URL   = data.terraform_remote_state.recommendation.outputs.lambda_function_url
     }
   }
 
