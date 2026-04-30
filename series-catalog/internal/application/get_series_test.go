@@ -1,0 +1,227 @@
+package application
+
+import (
+	"context"
+	"errors"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
+)
+
+func TestGetSeriesUseCase_CompleteAndFresh(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	freshSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Fresh Series",
+		Description:  "Fresh description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: 5,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+		LastUpdated:  time.Now().UTC(),
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(freshSeries, nil)
+
+	result, err := uc.Execute(ctx, id)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	mockTmdb.AssertNotCalled(t, "GetSeriesDetails", mock.Anything, mock.Anything)
+}
+
+func TestGetSeriesUseCase_CompleteAndStale(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	staleSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Stale Series",
+		Description:  "Stale description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: 5,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+		LastUpdated:  time.Now().UTC().AddDate(0, 0, -31),
+	}
+
+	updatedSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Updated Series",
+		Description:  "Updated description",
+		Genre:        domain.GenreAction,
+		TotalSeasons: 6,
+		PosterUrl:    "http://new-poster.jpg",
+		TmdbId:       id,
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(staleSeries, nil).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(updatedSeries, nil)
+
+	result, err := uc.Execute(ctx, id)
+	time.Sleep(100 * time.Millisecond)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	mockTmdb.AssertCalled(t, "GetSeriesDetails", mock.Anything, 123)
+}
+
+func TestGetSeriesUseCase_PartialRecord(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	partialSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Partial Series",
+		Description:  "Partial description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: placeholderTotalSeasons,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+		LastUpdated:  time.Now().UTC().AddDate(0, 0, -31),
+	}
+
+	enrichedSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Enriched Series",
+		Description:  "Enriched description",
+		Genre:        domain.GenreAction,
+		TotalSeasons: 5,
+		PosterUrl:    "http://new-poster.jpg",
+		TmdbId:       id,
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(partialSeries, nil).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(enrichedSeries, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.Execute(ctx, id)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, 5, result.TotalSeasons)
+	assert.Equal(t, "Enriched Series", result.Title)
+}
+
+func TestGetSeriesUseCase_NotInCache(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	newSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "New Series",
+		Description:  "New description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: 5,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(nil, errors.New("not found")).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(newSeries, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.Execute(ctx, id)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "New Series", result.Title)
+}
+
+func TestGetSeriesUseCase_NotInCacheTmdbFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(nil, errors.New("not found"))
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(nil, errors.New("tmdb API error"))
+
+	result, err := uc.Execute(ctx, id)
+
+	assert.Error(t, err)
+	assert.Nil(t, result)
+	assert.Contains(t, err.Error(), "tmdb API error")
+}
+
+func TestGetSeriesUseCase_PartialTmdbFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	partialSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Partial Series",
+		Description:  "Partial description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: placeholderTotalSeasons,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(partialSeries, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(nil, errors.New("tmdb API error"))
+
+	result, err := uc.Execute(ctx, id)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, placeholderTotalSeasons, result.TotalSeasons)
+}
+
+func TestGetSeriesUseCase_StaleBackgroundRefreshFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	staleSeries := &domain.Series{
+		SeriesId:     domain.NewSeriesId(id),
+		Title:        "Stale Series",
+		Description:  "Stale description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: 5,
+		PosterUrl:    "http://poster.jpg",
+		TmdbId:       id,
+		LastUpdated:  time.Now().UTC().AddDate(0, 0, -31),
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(staleSeries, nil).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123).Return(nil, errors.New("tmdb API error"))
+
+	result, err := uc.Execute(ctx, id)
+	time.Sleep(100 * time.Millisecond)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	mockTmdb.AssertCalled(t, "GetSeriesDetails", mock.Anything, 123)
+}
