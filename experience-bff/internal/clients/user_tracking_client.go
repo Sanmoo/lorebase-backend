@@ -13,8 +13,7 @@ import (
 // UserTrackingClient provides access to the User Tracking service
 type UserTrackingClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	functionName string
-	localURL     string
+	serviceURL   string
 }
 
 // TrackedSeries represents a user's tracking entry for a series
@@ -60,11 +59,10 @@ type UpdateProgressRequest struct {
 }
 
 // NewUserTrackingClient creates a new UserTrackingClient
-func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *UserTrackingClient {
+func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *UserTrackingClient {
 	return &UserTrackingClient{
 		lambdaClient: lambdaClient,
-		functionName: functionName,
-		localURL:     localURL,
+		serviceURL:   serviceURL,
 	}
 }
 
@@ -86,7 +84,7 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/tracking", queryParams, nil, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking", queryParams, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}
@@ -106,7 +104,7 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/tracking/"+seriesID, nil, nil, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking/"+seriesID, nil, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracking: %w", err)
 	}
@@ -135,7 +133,7 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodPost, "/tracking", nil, body, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/tracking", nil, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to start tracking: %w", err)
 	}
@@ -160,7 +158,7 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodPut, "/tracking/"+seriesID, nil, body, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/tracking/"+seriesID, nil, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update progress: %w", err)
 	}
@@ -180,7 +178,7 @@ func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesI
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	_, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodDelete, "/tracking/"+seriesID, nil, nil, hdrs)
+	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/tracking/"+seriesID, nil, nil, hdrs)
 	if err != nil {
 		return fmt.Errorf("failed to delete tracking: %w", err)
 	}

@@ -13,8 +13,7 @@ import (
 // SeriesCatalogClient provides access to the Series Catalog service
 type SeriesCatalogClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	functionName string
-	localURL     string
+	serviceURL   string
 }
 
 // Series represents a series in the catalog
@@ -57,11 +56,10 @@ type CreateSeriesRequest struct {
 }
 
 // NewSeriesCatalogClient creates a new SeriesCatalogClient
-func NewSeriesCatalogClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *SeriesCatalogClient {
+func NewSeriesCatalogClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *SeriesCatalogClient {
 	return &SeriesCatalogClient{
 		lambdaClient: lambdaClient,
-		functionName: functionName,
-		localURL:     localURL,
+		serviceURL:   serviceURL,
 	}
 }
 
@@ -74,7 +72,7 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 		queryParams["limit"] = strconv.Itoa(limit)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/search", queryParams, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/search", queryParams, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call series catalog service: %w", err)
 	}
@@ -89,7 +87,7 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 
 // Get retrieves a series by its ID
 func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string) (*Series, error) {
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get series: %w", err)
 	}
@@ -110,7 +108,7 @@ func (c *SeriesCatalogClient) Create(ctx context.Context, tmdbID int) (*Series, 
 		return nil, fmt.Errorf("failed to marshal request: %w", err)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodPost, "/", nil, body, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/", nil, body, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create series: %w", err)
 	}

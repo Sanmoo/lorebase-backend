@@ -12,8 +12,7 @@ import (
 // RecommendationClient provides access to the Recommendation service
 type RecommendationClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	functionName string
-	localURL     string
+	serviceURL   string
 }
 
 // Recommendation represents a series recommendation
@@ -29,11 +28,10 @@ type NextRecommendationRequest struct {
 }
 
 // NewRecommendationClient creates a new RecommendationClient
-func NewRecommendationClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *RecommendationClient {
+func NewRecommendationClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *RecommendationClient {
 	return &RecommendationClient{
 		lambdaClient: lambdaClient,
-		functionName: functionName,
-		localURL:     localURL,
+		serviceURL:   serviceURL,
 	}
 }
 
@@ -48,7 +46,7 @@ func (c *RecommendationClient) GetNextRecommendation(ctx context.Context, userID
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/recommendation/next", queryParams, nil, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/recommendation/next", queryParams, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call recommendation service: %w", err)
 	}
