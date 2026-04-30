@@ -38,11 +38,10 @@ func init() {
 		os.Exit(1)
 	}
 
-	// Get UserTracking Lambda function name and local URL
-	userTrackingFn := os.Getenv("USER_TRACKING_FUNCTION_NAME")
-	userTrackingLocalURL := os.Getenv("USER_TRACKING_LOCAL_URL")
-	if userTrackingFn == "" && userTrackingLocalURL == "" {
-		log.Error("USER_TRACKING_FUNCTION_NAME or USER_TRACKING_LOCAL_URL environment variable is required", nil, nil)
+	// Get UserTracking service URL
+	userTrackingURL := os.Getenv("USER_TRACKING_URL")
+	if userTrackingURL == "" {
+		log.Error("USER_TRACKING_URL environment variable is required", nil, nil)
 		os.Exit(1)
 	}
 
@@ -54,7 +53,7 @@ func init() {
 	}
 
 	// Initialize UserTracking client
-	userTrackingClient := clients.NewUserTrackingClient(lambdaClient, userTrackingFn, userTrackingLocalURL)
+	userTrackingClient := clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
 
 	// Initialize recommendation handler
 	recommendationHandler = handlers.NewRecommendationHandler(userTrackingClient, log)

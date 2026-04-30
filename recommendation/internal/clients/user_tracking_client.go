@@ -12,8 +12,7 @@ import (
 // UserTrackingClient provides access to the User Tracking service
 type UserTrackingClient struct {
 	lambdaClient *sharedaws.LambdaClient
-	functionName string
-	localURL     string
+	serviceURL   string
 }
 
 // TrackingEntry represents a user tracking entry
@@ -25,11 +24,10 @@ type TrackingEntry struct {
 }
 
 // NewUserTrackingClient creates a new UserTrackingClient
-func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, functionName string, localURL string) *UserTrackingClient {
+func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *UserTrackingClient {
 	return &UserTrackingClient{
 		lambdaClient: lambdaClient,
-		functionName: functionName,
-		localURL:     localURL,
+		serviceURL:   serviceURL,
 	}
 }
 
@@ -45,7 +43,7 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId stri
 		"userId": userId,
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/tracking", queryParams, nil, headers)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking", queryParams, nil, headers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to call user tracking service: %w", err)
 	}
