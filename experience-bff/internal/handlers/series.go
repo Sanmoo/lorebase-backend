@@ -13,11 +13,12 @@ import (
 // SeriesHandler handles series-related requests
 type SeriesHandler struct {
 	client *clients.SeriesCatalogClient
+	log    httputil.Logger
 }
 
 // NewSeriesHandler creates a new SeriesHandler
-func NewSeriesHandler(client *clients.SeriesCatalogClient) *SeriesHandler {
-	return &SeriesHandler{client: client}
+func NewSeriesHandler(client *clients.SeriesCatalogClient, log httputil.Logger) *SeriesHandler {
+	return &SeriesHandler{client: client, log: log}
 }
 
 // HandleSearch handles GET /series?q={query} requests
@@ -36,12 +37,12 @@ func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGate
 
 	result, err := h.client.Search(ctx, query, limit)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("search series failed", err), nil
 	}
 
 	body, err := json.Marshal(result)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal search response failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -60,12 +61,12 @@ func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGateway
 
 	series, err := h.client.Get(ctx, seriesID)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", err.Error()), nil
+		return h.internalError("get series failed", err), nil
 	}
 
 	body, err := json.Marshal(series)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal series response failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -73,4 +74,8 @@ func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGateway
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
+}
+
+func (h *SeriesHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.InternalErrorResponse(h.log, msg, err)
 }

@@ -14,6 +14,7 @@ import (
 type RecommendationHandler struct {
 	client              *clients.RecommendationClient
 	seriesCatalogClient *clients.SeriesCatalogClient
+	log                 httputil.Logger
 }
 
 // RecommendationResponse represents a recommendation with series details
@@ -25,10 +26,11 @@ type RecommendationResponse struct {
 }
 
 // NewRecommendationHandler creates a new RecommendationHandler
-func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalogClient *clients.SeriesCatalogClient) *RecommendationHandler {
+func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalogClient *clients.SeriesCatalogClient, log httputil.Logger) *RecommendationHandler {
 	return &RecommendationHandler{
 		client:              client,
 		seriesCatalogClient: seriesCatalogClient,
+		log:                 log,
 	}
 }
 
@@ -50,7 +52,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 
 	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient, authToken)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("get recommendation failed", err), nil
 	}
 
 	response := RecommendationResponse{
@@ -62,7 +64,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 
 	body, err := json.Marshal(response)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal recommendation failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -70,4 +72,8 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
+}
+
+func (h *RecommendationHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.InternalErrorResponse(h.log, msg, err)
 }

@@ -13,11 +13,12 @@ import (
 // DashboardHandler handles dashboard-related requests
 type DashboardHandler struct {
 	builder *aggregator.DashboardBuilder
+	log     httputil.Logger
 }
 
 // NewDashboardHandler creates a new DashboardHandler
-func NewDashboardHandler(builder *aggregator.DashboardBuilder) *DashboardHandler {
-	return &DashboardHandler{builder: builder}
+func NewDashboardHandler(builder *aggregator.DashboardBuilder, log httputil.Logger) *DashboardHandler {
+	return &DashboardHandler{builder: builder, log: log}
 }
 
 // Handle handles GET /dashboard requests
@@ -38,12 +39,12 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 
 	dashboard, err := h.builder.Build(ctx, userID, 10, authToken)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("build dashboard failed", err), nil
 	}
 
 	body, err := json.Marshal(dashboard)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal dashboard failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -51,4 +52,8 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
+}
+
+func (h *DashboardHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.InternalErrorResponse(h.log, msg, err)
 }

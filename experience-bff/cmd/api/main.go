@@ -72,10 +72,10 @@ func init() {
 	dashboardBuilder := aggregator.NewDashboardBuilder(seriesCatalogClient, userTrackingClient, recommendationClient)
 
 	// Initialize handlers
-	dashboardHandler = handlers.NewDashboardHandler(dashboardBuilder)
-	seriesHandler = handlers.NewSeriesHandler(seriesCatalogClient)
-	trackingHandler = handlers.NewTrackingHandler(userTrackingClient)
-	recommendationHandler = handlers.NewRecommendationHandler(recommendationClient, seriesCatalogClient)
+	dashboardHandler = handlers.NewDashboardHandler(dashboardBuilder, log)
+	seriesHandler = handlers.NewSeriesHandler(seriesCatalogClient, log)
+	trackingHandler = handlers.NewTrackingHandler(userTrackingClient, log)
+	recommendationHandler = handlers.NewRecommendationHandler(recommendationClient, seriesCatalogClient, log)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"seriesCatalogOK":  seriesCatalogClient != nil,
@@ -100,7 +100,8 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Extract and validate JWT token
 	userId, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+		log.Error("auth failed", err, nil)
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Add userId and auth token to request context for downstream handlers

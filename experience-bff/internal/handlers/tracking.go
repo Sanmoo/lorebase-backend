@@ -14,11 +14,12 @@ import (
 // TrackingHandler handles tracking-related requests
 type TrackingHandler struct {
 	client *clients.UserTrackingClient
+	log    httputil.Logger
 }
 
 // NewTrackingHandler creates a new TrackingHandler
-func NewTrackingHandler(client *clients.UserTrackingClient) *TrackingHandler {
-	return &TrackingHandler{client: client}
+func NewTrackingHandler(client *clients.UserTrackingClient, log httputil.Logger) *TrackingHandler {
+	return &TrackingHandler{client: client, log: log}
 }
 
 // HandleList handles GET /tracking?status={status} requests
@@ -54,12 +55,12 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 
 	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("list tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(result)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal tracking list failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -93,7 +94,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 	var req CreateTrackingRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error()), nil
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
 	if req.SeriesID == "" {
@@ -105,12 +106,12 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("start tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(tracking)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal tracking failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -151,7 +152,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 	var req UpdateTrackingRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "invalid JSON: "+err.Error()), nil
+		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
 	updateReq := clients.UpdateProgressRequest{
@@ -163,12 +164,12 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("update tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(tracking)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("marshal updated tracking failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -200,11 +201,15 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 	}
 
 	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken); err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error()), nil
+		return h.internalError("delete tracking failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusNoContent,
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
+}
+
+func (h *TrackingHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.InternalErrorResponse(h.log, msg, err)
 }
