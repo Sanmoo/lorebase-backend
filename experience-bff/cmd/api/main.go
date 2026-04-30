@@ -52,24 +52,20 @@ func init() {
 		os.Exit(1)
 	}
 
-	// Get function names (AWS) and local URLs (dev) from environment
-	seriesCatalogFn := os.Getenv("SERIES_CATALOG_FUNCTION_NAME")
-	userTrackingFn := os.Getenv("USER_TRACKING_FUNCTION_NAME")
-	recommendationFn := os.Getenv("RECOMMENDATION_FUNCTION_NAME")
-
-	seriesCatalogLocalURL := os.Getenv("SERIES_CATALOG_LOCAL_URL")
-	userTrackingLocalURL := os.Getenv("USER_TRACKING_LOCAL_URL")
-	recommendationLocalURL := os.Getenv("RECOMMENDATION_LOCAL_URL")
+	// Get service URLs from environment
+	seriesCatalogURL := os.Getenv("SERIES_CATALOG_URL")
+	userTrackingURL := os.Getenv("USER_TRACKING_URL")
+	recommendationURL := os.Getenv("RECOMMENDATION_URL")
 
 	// Initialize clients
-	if seriesCatalogFn != "" || seriesCatalogLocalURL != "" {
-		seriesCatalogClient = clients.NewSeriesCatalogClient(lambdaClient, seriesCatalogFn, seriesCatalogLocalURL)
+	if seriesCatalogURL != "" {
+		seriesCatalogClient = clients.NewSeriesCatalogClient(lambdaClient, seriesCatalogURL)
 	}
-	if userTrackingFn != "" || userTrackingLocalURL != "" {
-		userTrackingClient = clients.NewUserTrackingClient(lambdaClient, userTrackingFn, userTrackingLocalURL)
+	if userTrackingURL != "" {
+		userTrackingClient = clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
 	}
-	if recommendationFn != "" || recommendationLocalURL != "" {
-		recommendationClient = clients.NewRecommendationClient(lambdaClient, recommendationFn, recommendationLocalURL)
+	if recommendationURL != "" {
+		recommendationClient = clients.NewRecommendationClient(lambdaClient, recommendationURL)
 	}
 
 	// Initialize aggregator
