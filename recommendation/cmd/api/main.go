@@ -79,7 +79,8 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Extract and validate JWT
 	userId, authToken, err := extractAuth(request)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+		log.Error("auth failed", err, nil)
+		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Inject into request context for handlers
