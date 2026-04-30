@@ -37,7 +37,7 @@ func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGate
 
 	result, err := h.client.Search(ctx, query, limit)
 	if err != nil {
-		return h.internalError("search series failed", err), nil
+		return h.serviceError("search series failed", err), nil
 	}
 
 	body, err := json.Marshal(result)
@@ -61,7 +61,7 @@ func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGateway
 
 	series, err := h.client.Get(ctx, seriesID)
 	if err != nil {
-		return h.internalError("get series failed", err), nil
+		return h.serviceError("get series failed", err), nil
 	}
 
 	body, err := json.Marshal(series)
@@ -78,4 +78,8 @@ func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGateway
 
 func (h *SeriesHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
 	return httputil.InternalErrorResponse(h.log, msg, err)
+}
+
+func (h *SeriesHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.ServiceErrorResponse(h.log, msg, err)
 }

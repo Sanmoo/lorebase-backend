@@ -52,7 +52,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 
 	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient, authToken)
 	if err != nil {
-		return h.internalError("get recommendation failed", err), nil
+		return h.serviceError("get recommendation failed", err), nil
 	}
 
 	response := RecommendationResponse{
@@ -76,4 +76,8 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 
 func (h *RecommendationHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
 	return httputil.InternalErrorResponse(h.log, msg, err)
+}
+
+func (h *RecommendationHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.ServiceErrorResponse(h.log, msg, err)
 }

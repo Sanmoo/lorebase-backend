@@ -39,7 +39,7 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 
 	dashboard, err := h.builder.Build(ctx, userID, 10, authToken)
 	if err != nil {
-		return h.internalError("build dashboard failed", err), nil
+		return h.serviceError("build dashboard failed", err), nil
 	}
 
 	body, err := json.Marshal(dashboard)
@@ -56,4 +56,8 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 
 func (h *DashboardHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
 	return httputil.InternalErrorResponse(h.log, msg, err)
+}
+
+func (h *DashboardHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.ServiceErrorResponse(h.log, msg, err)
 }

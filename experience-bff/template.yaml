@@ -20,6 +20,8 @@ Resources:
       Environment:
         Variables:
           AWS_REGION: us-east-1
+          COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
+          COGNITO_CLIENT_ID: 7fe09t6psk19bdc0n11gkmup14
           SERIES_CATALOG_URL: http://localhost:3000
           USER_TRACKING_URL: http://localhost:3001
           RECOMMENDATION_URL: http://localhost:3002

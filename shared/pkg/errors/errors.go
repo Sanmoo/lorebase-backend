@@ -3,8 +3,9 @@ package errors
 import "fmt"
 
 type DomainError struct {
-	Code    string
-	Message string
+	Code       string
+	Message    string
+	StatusCode int // HTTP status code from downstream service (0 if not applicable)
 }
 
 func (e *DomainError) Error() string {

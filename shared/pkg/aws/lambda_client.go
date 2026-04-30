@@ -98,8 +98,9 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 
 	if resp.StatusCode >= 400 {
 		return nil, &errors.DomainError{
-			Code:    "LAMBDA_ERROR",
-			Message: string(responseBody),
+			Code:       "LAMBDA_ERROR",
+			Message:    string(responseBody),
+			StatusCode: resp.StatusCode,
 		}
 	}
 

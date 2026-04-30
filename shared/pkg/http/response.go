@@ -2,9 +2,11 @@ package http
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 
 	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 type Response struct {
@@ -47,6 +49,55 @@ func ErrorResponse(status int, code, message string) events.APIGatewayProxyRespo
 
 type Logger interface {
 	Error(msg string, err error, fields map[string]interface{})
+}
+
+// ServiceErrorResponse handles errors from downstream service calls.
+// If the error chain contains a DomainError with a 4xx StatusCode, it returns
+// the matching HTTP status with a generic message. Otherwise, it logs and masks as 500.
+func ServiceErrorResponse(logger Logger, msg string, err error) events.APIGatewayProxyResponse {
+	if de := findDomainError(err); de != nil && de.StatusCode >= 400 && de.StatusCode < 500 {
+		return clientErrorResponse(de)
+	}
+	return InternalErrorResponse(logger, msg, err)
+}
+
+func findDomainError(err error) *errors.DomainError {
+	for {
+		if de, ok := err.(*errors.DomainError); ok {
+			return de
+		}
+		unwrapper, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			return nil
+		}
+		err = unwrapper.Unwrap()
+	}
+}
+
+func clientErrorResponse(de *errors.DomainError) events.APIGatewayProxyResponse {
+	message := de.Message
+	switch de.StatusCode {
+	case http.StatusNotFound:
+		message = "Resource not found"
+	case http.StatusBadRequest:
+		message = "Invalid request"
+	case http.StatusConflict:
+		message = "Resource conflict"
+	default:
+		if message == "" {
+			message = fmt.Sprintf("Downstream error: %d", de.StatusCode)
+		}
+	}
+	body, _ := json.Marshal(map[string]interface{}{
+		"error": map[string]string{
+			"code":    de.Code,
+			"message": message,
+		},
+	})
+	return events.APIGatewayProxyResponse{
+		StatusCode: de.StatusCode,
+		Body:       string(body),
+	}
 }
 
 func InternalErrorResponse(logger Logger, msg string, err error) events.APIGatewayProxyResponse {

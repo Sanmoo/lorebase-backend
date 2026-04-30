@@ -55,7 +55,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 
 	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
-		return h.internalError("list tracking failed", err), nil
+		return h.serviceError("list tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(result)
@@ -106,7 +106,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken)
 	if err != nil {
-		return h.internalError("start tracking failed", err), nil
+		return h.serviceError("start tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(tracking)
@@ -164,7 +164,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken)
 	if err != nil {
-		return h.internalError("update tracking failed", err), nil
+		return h.serviceError("update tracking failed", err), nil
 	}
 
 	body, err := json.Marshal(tracking)
@@ -201,7 +201,7 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 	}
 
 	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken); err != nil {
-		return h.internalError("delete tracking failed", err), nil
+		return h.serviceError("delete tracking failed", err), nil
 	}
 
 	return events.APIGatewayProxyResponse{
@@ -212,4 +212,8 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 
 func (h *TrackingHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
 	return httputil.InternalErrorResponse(h.log, msg, err)
+}
+
+func (h *TrackingHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
+	return httputil.ServiceErrorResponse(h.log, msg, err)
 }
