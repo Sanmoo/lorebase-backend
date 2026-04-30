@@ -1,4 +1,4 @@
-.PHONY: build start-local test-local clean deps validate-template invoke-local
+.PHONY: build start-local clean deps validate-template invoke-local
 
 # Build target (used for both deployment and local testing)
 build:
@@ -7,7 +7,6 @@ build:
 	chmod +x bin/bootstrap
 	@echo "Creating bootstrap.zip for Lambda deployment..."
 	cd bin && zip bootstrap.zip bootstrap
-	cp ../scripts/dev-auth/local-dev.pub bin/
 
 clean:
 	@echo "Cleaning build artifacts..."

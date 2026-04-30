@@ -1,4 +1,4 @@
-.PHONY: build start-local start-local-bg test-local clean deps validate-template invoke-local
+.PHONY: build start-local start-local-bg clean deps validate-template invoke-local
 
 # Build targets
 build:
@@ -7,7 +7,6 @@ build:
 	chmod +x bin/bootstrap
 	@echo "Creating bootstrap.zip for Lambda deployment..."
 	cd bin && zip bootstrap.zip bootstrap
-	cp ../scripts/dev-auth/local-dev.pub bin/
 
 clean:
 	@echo "Cleaning build artifacts..."
@@ -39,13 +38,6 @@ start-local-debug: build
 invoke-local: build
 	@echo "Invoking function locally..."
 	sam local invoke RecommendationApi --event events/api-event.json --env-vars env.json
-
-test-local: start-local-bg
-	@echo "Running local tests..."
-	@sleep 2
-	@echo "Testing next recommendation..."
-	@TOKEN="$$(cd ../scripts/dev-auth && go run generate-token.go test-user)"; \
-	curl -s -H "Authorization: Bearer $$TOKEN" "http://localhost:3002/recommendation/next" || echo "Recommendation test failed"
 
 stop-local:
 	@echo "Stopping local API Gateway..."

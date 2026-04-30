@@ -1,4 +1,4 @@
-.PHONY: build start-local start-local-bg test-local clean deps validate-template invoke-local start-all
+.PHONY: build start-local start-local-bg clean deps validate-template invoke-local start-all
 
 # Build targets
 build:
@@ -6,7 +6,6 @@ build:
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
 	cd bin && zip bootstrap.zip bootstrap
-	cp ../scripts/dev-auth/local-dev.pub bin/
 
 clean:
 	@echo "Cleaning build artifacts..."
@@ -38,13 +37,6 @@ start-local-debug: build
 invoke-local: build
 	@echo "Invoking function locally..."
 	sam local invoke ExperienceBffApi --event events/api-event.json --env-vars env.json
-
-test-local: start-local-bg
-	@echo "Running local tests..."
-	@sleep 2
-	@echo "Testing dashboard..."
-	@TOKEN="$$(cd ../scripts/dev-auth && go run generate-token.go test-user)"; \
-	curl -s -H "Authorization: Bearer $$TOKEN" http://localhost:3003/dashboard || echo "Dashboard test failed"
 
 stop-local:
 	@echo "Stopping local API Gateway..."
