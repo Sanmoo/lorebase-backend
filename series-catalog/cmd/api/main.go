@@ -19,6 +19,7 @@ import (
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/dto"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/infrastructure"
 )
 
@@ -157,11 +158,26 @@ func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (e
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to search series"), nil
 	}
 
-	// Build response
-	response := map[string]interface{}{
-		"items": results,
-		"query": query,
-		"count": len(results),
+	// Build response using DTO
+	items := make([]dto.SearchResultResponse, len(results))
+	for i, r := range results {
+		tmdbID, _ := strconv.Atoi(r.Series.TmdbId)
+		genres := []string{}
+		if r.Series.Genre != "" {
+			genres = []string{string(r.Series.Genre)}
+		}
+		items[i] = dto.SearchResultResponse{
+			TmdbID:     tmdbID,
+			Title:      r.Title,
+			Overview:   r.Series.Description,
+			PosterPath: r.Series.PosterUrl,
+			Genres:     genres,
+		}
+	}
+	response := dto.SearchResponse{
+		Items: items,
+		Query: query,
+		Count: len(results),
 	}
 
 	body, err := json.Marshal(response)
@@ -190,7 +206,7 @@ func handleGetSeries(ctx context.Context, request events.APIGatewayProxyRequest)
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get series"), nil
 	}
 
-	body, err := json.Marshal(series)
+	body, err := json.Marshal(dto.FromDomain(series))
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
 	}
@@ -226,7 +242,7 @@ func handleCreateSeries(ctx context.Context, request events.APIGatewayProxyReque
 	}
 
 	// Build response
-	body, err := json.Marshal(series)
+	body, err := json.Marshal(dto.FromDomain(series))
 	if err != nil {
 		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
 	}
