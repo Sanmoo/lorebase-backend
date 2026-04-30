@@ -16,8 +16,7 @@ import (
 // SeriesCatalogClient is a client for calling the SeriesCatalog service
 type SeriesCatalogClient struct {
 	lambdaClient *aws.LambdaClient
-	functionName string
-	localURL     string
+	serviceURL   string
 }
 
 // SeriesResponse represents a minimal series response for validation
@@ -27,12 +26,11 @@ type SeriesResponse struct {
 }
 
 // NewSeriesCatalogClient creates a new SeriesCatalogClient
-// It reads SERIES_CATALOG_FUNCTION_NAME and SERIES_CATALOG_LOCAL_URL from environment variables
+// It reads SERIES_CATALOG_URL from environment variables
 func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
-	functionName := os.Getenv("SERIES_CATALOG_FUNCTION_NAME")
-	localURL := os.Getenv("SERIES_CATALOG_LOCAL_URL")
-	if functionName == "" && localURL == "" {
-		return nil, fmt.Errorf("SERIES_CATALOG_FUNCTION_NAME or SERIES_CATALOG_LOCAL_URL environment variable is required")
+	serviceURL := os.Getenv("SERIES_CATALOG_URL")
+	if serviceURL == "" {
+		return nil, fmt.Errorf("SERIES_CATALOG_URL environment variable is required")
 	}
 
 	ctx := context.Background()
@@ -48,8 +46,7 @@ func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
 
 	return &SeriesCatalogClient{
 		lambdaClient: lambdaClient,
-		functionName: functionName,
-		localURL:     localURL,
+		serviceURL:   serviceURL,
 	}, nil
 }
 
@@ -61,7 +58,7 @@ func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID strin
 		return false, errors.NewValidation("seriesID", "cannot be empty")
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.functionName, c.localURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
 	if err != nil {
 		if domainErr, ok := err.(*errors.DomainError); ok {
 			if domainErr.Code == "LAMBDA_ERROR" {
