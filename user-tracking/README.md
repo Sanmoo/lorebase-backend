@@ -48,11 +48,8 @@ make test-local
 Or manually with curl:
 
 ```bash
-# Generate a local dev JWT token
-TOKEN=$(cd ../scripts/dev-auth && go run generate-token.go test-user)
-
-# Test with Authorization header
-curl -H "Authorization: Bearer $TOKEN" http://localhost:3001/tracking
+# Requires a valid Cognito ID token
+curl -H "Authorization: Bearer <cognito-id-token>" http://localhost:3001/tracking
 
 # Start tracking a series
 curl -X POST http://localhost:3001/tracking \
@@ -98,7 +95,7 @@ curl -X DELETE http://localhost:3001/tracking/12345 \
 | PUT | /tracking/{seriesId} | Update tracking progress |
 | DELETE | /tracking/{seriesId} | Remove tracking |
 
-All endpoints require an `Authorization: Bearer <token>` header for local testing. Generate a token with `cd ../scripts/dev-auth && go run generate-token.go <user-id>`.
+All endpoints require an `Authorization: Bearer <token>` header with a valid Cognito ID token.
 
 ## Project Structure
 

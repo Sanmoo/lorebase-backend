@@ -47,11 +47,8 @@ make test-local
 Or manually with curl:
 
 ```bash
-# Generate a local dev JWT token
-TOKEN=$(cd ../scripts/dev-auth && go run generate-token.go test-user)
-
-# Get next recommendation
-curl -H "Authorization: Bearer $TOKEN" http://localhost:3002/recommendation/next
+# Requires a valid Cognito ID token
+curl -H "Authorization: Bearer <cognito-id-token>" http://localhost:3002/recommendation/next
 ```
 
 ## Available Make Targets
@@ -75,7 +72,7 @@ curl -H "Authorization: Bearer $TOKEN" http://localhost:3002/recommendation/next
 |--------|------|-------------|
 | GET | /recommendation/next | Get next series recommendation |
 
-Requires an `Authorization: Bearer <token>` header for local testing. Generate a token with `cd ../scripts/dev-auth && go run generate-token.go <user-id>`.
+Requires an `Authorization: Bearer <token>` header with a valid Cognito ID token.
 
 ## Project Structure
 
