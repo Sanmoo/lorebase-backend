@@ -24,10 +24,9 @@ import (
 )
 
 var (
-	log                 *logger.Logger
-	searchUseCase       *application.SearchSeriesUseCase
-	createSeriesUseCase *application.CreateSeriesUseCase
-	getSeriesUseCase    *application.GetSeriesUseCase
+	log              *logger.Logger
+	searchUseCase    *application.SearchSeriesUseCase
+	getSeriesUseCase *application.GetSeriesUseCase
 )
 
 func init() {
@@ -97,9 +96,8 @@ func init() {
 
 	// Initialize use cases
 	searchUseCase = application.NewSearchSeriesUseCase(tmdbClient, repository)
-	createSeriesUseCase = application.NewCreateSeriesUseCase(tmdbClient, repository)
-	cacheTTLDays, _ := strconv.Atoi(getEnv("CACHE_TTL_DAYS", "30"))
-	getSeriesUseCase = application.NewGetSeriesUseCase(tmdbClient, repository, cacheTTLDays)
+	ttlDays := sharedaws.LoadCacheTTLDays()
+	getSeriesUseCase = application.NewGetSeriesUseCase(tmdbClient, repository, ttlDays)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"tableName": tableName,
@@ -126,8 +124,6 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 			return handleSearch(ctx, request)
 		}
 		return handleGetSeries(ctx, request)
-	case "POST":
-		return handleCreateSeries(ctx, request)
 	default:
 		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
 	}
@@ -214,42 +210,6 @@ func handleGetSeries(ctx context.Context, request events.APIGatewayProxyRequest)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,
-		Body:       string(body),
-	}, nil
-}
-
-type createSeriesRequest struct {
-	TmdbId int `json:"tmdbId"`
-}
-
-func handleCreateSeries(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// Parse request body
-	var req createSeriesRequest
-	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid JSON body: "+err.Error()), nil
-	}
-
-	if req.TmdbId == 0 {
-		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "tmdbId is required"), nil
-	}
-
-	// Execute create series use case
-	series, err := createSeriesUseCase.Execute(ctx, req.TmdbId)
-	if err != nil {
-		log.Error("Create series failed", err, map[string]interface{}{
-			"tmdbId": req.TmdbId,
-		})
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to create series: "+err.Error()), nil
-	}
-
-	// Build response
-	body, err := json.Marshal(dto.FromDomain(series))
-	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
-	}
-
-	return events.APIGatewayProxyResponse{
-		StatusCode: http.StatusCreated,
 		Body:       string(body),
 	}, nil
 }
