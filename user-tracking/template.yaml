@@ -21,7 +21,7 @@ Resources:
         Variables:
           TABLE_NAME: user-tracking-local
           AWS_REGION: us-east-1
-          SERIES_CATALOG_LOCAL_URL: http://host.docker.internal:3000
+          SERIES_CATALOG_URL: http://host.docker.internal:3000
       Events:
         ApiEvent:
           Type: Api
