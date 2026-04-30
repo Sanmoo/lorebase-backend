@@ -153,7 +153,7 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*dom
 		genre = c.mapGenreName(details.Genres[0].Name)
 	}
 
-	seriesId := domain.NewSeriesId(fmt.Sprintf("tmdb-%d", details.Id))
+	seriesId := domain.NewSeriesId(fmt.Sprintf("%d", details.Id))
 	posterUrl := c.buildPosterUrl(details.PosterPath)
 	tmdbIdStr := fmt.Sprintf("%d", details.Id)
 

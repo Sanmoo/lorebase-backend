@@ -70,7 +70,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 				}
 
 				// Persist partial result to cache (best-effort)
-				seriesIdStr := fmt.Sprintf("tmdb-%d", tmdbResult.Id)
+				seriesIdStr := fmt.Sprintf("%d", tmdbResult.Id)
 				seriesId := domain.NewSeriesId(seriesIdStr)
 				series, err := domain.NewSeries(
 					seriesId,
