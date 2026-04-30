@@ -22,8 +22,8 @@ Resources:
           TABLE_NAME: user-tracking-local
           AWS_REGION: us-east-1
           COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
-          DYNAMODB_ENDPOINT: ""
-          SERIES_CATALOG_URL: http://host.docker.internal:3000
+          DYNAMODB_ENDPOINT: "http://172.17.0.1:8000"
+          SERIES_CATALOG_URL: http://172.17.0.1:3000
       Events:
         ApiEvent:
           Type: Api
