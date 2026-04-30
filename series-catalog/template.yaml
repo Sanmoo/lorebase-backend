@@ -29,6 +29,7 @@ Resources:
           TMDB_API_KEY: !Ref TmdbApiKey
           AWS_REGION: us-east-1
           DYNAMODB_ENDPOINT: ""
+          SERIES_CACHE_TTL_DAYS: "30"
       Events:
         ApiEvent:
           Type: Api
