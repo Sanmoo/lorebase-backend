@@ -98,7 +98,8 @@ func init() {
 	// Initialize use cases
 	searchUseCase = application.NewSearchSeriesUseCase(tmdbClient, repository)
 	createSeriesUseCase = application.NewCreateSeriesUseCase(tmdbClient, repository)
-	getSeriesUseCase = application.NewGetSeriesUseCase(repository)
+	cacheTTLDays, _ := strconv.Atoi(getEnv("CACHE_TTL_DAYS", "30"))
+	getSeriesUseCase = application.NewGetSeriesUseCase(tmdbClient, repository, cacheTTLDays)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"tableName": tableName,
