@@ -75,8 +75,16 @@ dynamo-create-table:
 	@echo "Creating local DynamoDB table..."
 	aws dynamodb create-table \
 		--table-name user-tracking-local \
-		--attribute-definitions AttributeName=pk,AttributeType=S \
-		--key-schema AttributeName=pk,KeyType=HASH \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--global-secondary-indexes \
+			"IndexName=status-index,KeySchema=[{AttributeName=GSI2PK,KeyType=HASH},{AttributeName=GSI2SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
 		--billing-mode PAY_PER_REQUEST \
 		--endpoint-url http://localhost:8000 \
 		--region us-east-1 || echo "Table may already exist"
