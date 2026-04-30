@@ -9,10 +9,10 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "lorebase-terraform-state-<aws-account-id>"
-    key     = "user-tracking/terraform.tfstate"
-    region  = "us-east-1"
-    encrypt = true
+    bucket       = "lorebase-terraform-state-<aws-account-id>"
+    key          = "user-tracking/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
     use_lockfile = true
   }
 }
@@ -22,7 +22,8 @@ provider "aws" {
 }
 
 data "terraform_remote_state" "series_catalog" {
-  backend = "s3"
+  backend   = "s3"
+  workspace = terraform.workspace
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
     key    = "series-catalog/terraform.tfstate"
@@ -164,7 +165,7 @@ resource "aws_lambda_function" "user_tracking_api" {
 
   environment {
     variables = {
-      TABLE_NAME         = aws_dynamodb_table.user_tracking.name
+      TABLE_NAME                   = aws_dynamodb_table.user_tracking.name
       SERIES_CATALOG_FUNCTION_NAME = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
     }
   }

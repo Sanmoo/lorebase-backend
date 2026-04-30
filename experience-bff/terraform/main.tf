@@ -9,10 +9,10 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "lorebase-terraform-state-<aws-account-id>"
-    key     = "experience-bff/terraform.tfstate"
-    region  = "us-east-1"
-    encrypt = true
+    bucket       = "lorebase-terraform-state-<aws-account-id>"
+    key          = "experience-bff/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
     use_lockfile = true
   }
 }
@@ -22,7 +22,8 @@ provider "aws" {
 }
 
 data "terraform_remote_state" "series_catalog" {
-  backend = "s3"
+  backend   = "s3"
+  workspace = terraform.workspace
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
     key    = "series-catalog/terraform.tfstate"
@@ -31,7 +32,8 @@ data "terraform_remote_state" "series_catalog" {
 }
 
 data "terraform_remote_state" "user_tracking" {
-  backend = "s3"
+  backend   = "s3"
+  workspace = terraform.workspace
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
     key    = "user-tracking/terraform.tfstate"
@@ -40,7 +42,8 @@ data "terraform_remote_state" "user_tracking" {
 }
 
 data "terraform_remote_state" "recommendation" {
-  backend = "s3"
+  backend   = "s3"
+  workspace = terraform.workspace
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
     key    = "recommendation/terraform.tfstate"
@@ -117,11 +120,11 @@ resource "aws_lambda_function" "experience_bff_api" {
 
   environment {
     variables = {
-      COGNITO_USER_POOL_ID          = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID             = var.frontend_cognito_client_id
-      SERIES_CATALOG_FUNCTION_NAME  = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
-      USER_TRACKING_FUNCTION_NAME   = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
-      RECOMMENDATION_FUNCTION_NAME  = data.terraform_remote_state.recommendation.outputs.lambda_function_name
+      COGNITO_USER_POOL_ID         = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID            = var.frontend_cognito_client_id
+      SERIES_CATALOG_FUNCTION_NAME = data.terraform_remote_state.series_catalog.outputs.lambda_function_name
+      USER_TRACKING_FUNCTION_NAME  = data.terraform_remote_state.user_tracking.outputs.lambda_function_name
+      RECOMMENDATION_FUNCTION_NAME = data.terraform_remote_state.recommendation.outputs.lambda_function_name
     }
   }
 

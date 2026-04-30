@@ -9,10 +9,10 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "lorebase-terraform-state-<aws-account-id>"
-    key     = "recommendation/terraform.tfstate"
-    region  = "us-east-1"
-    encrypt = true
+    bucket       = "lorebase-terraform-state-<aws-account-id>"
+    key          = "recommendation/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
     use_lockfile = true
   }
 }
@@ -22,7 +22,8 @@ provider "aws" {
 }
 
 data "terraform_remote_state" "user_tracking" {
-  backend = "s3"
+  backend   = "s3"
+  workspace = terraform.workspace
   config = {
     bucket = "lorebase-terraform-state-<aws-account-id>"
     key    = "user-tracking/terraform.tfstate"
