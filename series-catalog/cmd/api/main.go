@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -14,6 +15,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
@@ -24,6 +26,7 @@ var (
 	log                 *logger.Logger
 	searchUseCase       *application.SearchSeriesUseCase
 	createSeriesUseCase *application.CreateSeriesUseCase
+	getSeriesUseCase    *application.GetSeriesUseCase
 )
 
 func init() {
@@ -94,6 +97,7 @@ func init() {
 	// Initialize use cases
 	searchUseCase = application.NewSearchSeriesUseCase(tmdbClient, repository)
 	createSeriesUseCase = application.NewCreateSeriesUseCase(tmdbClient, repository)
+	getSeriesUseCase = application.NewGetSeriesUseCase(repository)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"tableName": tableName,
@@ -172,11 +176,28 @@ func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (e
 }
 
 func handleGetSeries(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	// TODO: Implement get series by ID
-	// This will be implemented in a future task
+	id := strings.TrimPrefix(request.Path, "/")
+	if id == "" {
+		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "series ID is required"), nil
+	}
+
+	series, err := getSeriesUseCase.Execute(ctx, id)
+	if err != nil {
+		if errors.IsNotFound(err) {
+			return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "Series not found"), nil
+		}
+		log.Error("Get series failed", err, nil)
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get series"), nil
+	}
+
+	body, err := json.Marshal(series)
+	if err != nil {
+		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+	}
+
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,
-		Body:       `{"seriesId": "test", "message": "Get series not yet implemented"}`,
+		Body:       string(body),
 	}, nil
 }
 
