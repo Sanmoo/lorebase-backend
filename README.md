@@ -808,44 +808,6 @@ export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
 sam local start-api --env-vars env.json --port 3003
 ```
 
-#### Testing the API
-
-### Local Development Authentication
-
-Generate a local dev JWT token:
-
-```bash
-cd scripts/dev-auth
-TOKEN=$(go run generate-token.go test-user-123)
-echo $TOKEN
-```
-
-Use the token in curl commands:
-
-```bash
-# Dashboard (aggregated view)
-curl http://localhost:3003/dashboard \
-  -H "Authorization: Bearer $TOKEN"
-
-# Search series
-curl "http://localhost:3003/series?q=stranger+things" \
-  -H "Authorization: Bearer $TOKEN"
-
-# List tracking
-curl "http://localhost:3003/tracking?status=WATCHING" \
-  -H "Authorization: Bearer $TOKEN"
-
-# Start tracking a series
-curl -X POST http://localhost:3003/tracking \
-  -H "Content-Type: application/json" \
-  -H "Authorization: Bearer $TOKEN" \
-  -d '{"seriesId": "12345", "status": "WANT_TO_WATCH"}'
-
-# Get recommendation
-curl http://localhost:3003/recommendation/next \
-  -H "Authorization: Bearer $TOKEN"
-```
-
 #### Environment Configuration
 
 Each service has an `env.json` file for local configuration:
@@ -869,8 +831,8 @@ Each service has an `env.json` file for local configuration:
 {
   "ExperienceBffApi": {
     "AWS_REGION": "us-east-1",
-    "COGNITO_USER_POOL_ID": "local-dev-pool",
-    "COGNITO_CLIENT_ID": "local-dev-client",
+    "COGNITO_USER_POOL_ID": "us-east-1_xxxxxxxxx",
+    "COGNITO_CLIENT_ID": "xxxxxxxxxxxxxxxxxxxxx",
     "SERIES_CATALOG_LOCAL_URL": "http://host.docker.internal:3000",
     "USER_TRACKING_URL": "http://host.docker.internal:3001",
     "RECOMMENDATION_URL": "http://host.docker.internal:3002"
@@ -892,19 +854,6 @@ Copy from `env.json.example` files and customize as needed.
 
 ```bash
 GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
-```
-
-**Error: `missing authorization header`**
-
-```json
-{"error":{"code":"UNAUTHORIZED","message":"missing authorization header"}}
-```
-
-**Solution**: Generate a local dev JWT token and use it in the Authorization header:
-
-```bash
-TOKEN=$(cd scripts/dev-auth && go run generate-token.go test-user)
-curl http://localhost:3003/dashboard -H "Authorization: Bearer $TOKEN"
 ```
 
 **Error: Containers fail to start**
