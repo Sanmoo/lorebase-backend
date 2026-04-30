@@ -20,7 +20,6 @@ Resources:
       Environment:
         Variables:
           AWS_REGION: us-east-1
-          COGNITO_USER_POOL_ID: local-dev-pool
           USER_TRACKING_LOCAL_URL: http://host.docker.internal:3001
       Events:
         ApiEvent:

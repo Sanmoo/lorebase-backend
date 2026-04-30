@@ -20,8 +20,6 @@ Resources:
       Environment:
         Variables:
           AWS_REGION: us-east-1
-          COGNITO_USER_POOL_ID: local-dev-pool
-          COGNITO_CLIENT_ID: local-dev-client
           SERIES_CATALOG_LOCAL_URL: http://localhost:3000
           USER_TRACKING_LOCAL_URL: http://localhost:3001
           RECOMMENDATION_LOCAL_URL: http://localhost:3002
