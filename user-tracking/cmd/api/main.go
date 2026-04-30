@@ -16,6 +16,7 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	sharedhttp "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
@@ -32,9 +33,12 @@ var (
 	listTrackingUseCase   *application.ListTrackingUseCase
 	trackingRepo          ports.TrackingRepository
 	seriesCatalogClient   ports.SeriesCatalogClient
+	log                   *logger.Logger
 )
 
 func init() {
+	log = logger.New("user-tracking")
+
 	ctx := context.Background()
 
 	// Load AWS config
@@ -75,7 +79,8 @@ func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 	// Extract user ID from request context (provided by Cognito Authorizer)
 	userId, err := extractUserId(request)
 	if err != nil {
-		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", err.Error()), nil
+		log.Error("auth failed", err, nil)
+		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Route based on HTTP method and path
@@ -205,7 +210,7 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body"), nil
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
 	}
 
 	if body.SeriesId == "" {
@@ -250,7 +255,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid JSON body"), nil
+		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
 	}
 
 	input := application.UpdateProgressInput{
@@ -283,7 +288,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 		if ok1 && ok2 {
 			seasonRating, err := valueobject.NewSeasonRating(int(seasonNum), int(rating))
 			if err != nil {
-				return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", err.Error()), nil
+				return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid season rating"), nil
 			}
 			input.SeasonRatings = append(input.SeasonRatings, *seasonRating)
 		}
@@ -330,7 +335,8 @@ func mapErrorToResponse(err error) events.APIGatewayProxyResponse {
 			return sharedhttp.ErrorResponse(http.StatusInternalServerError, domainErr.Code, domainErr.Message)
 		}
 	}
-	return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", err.Error())
+	log.Error("internal error", err, nil)
+	return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
 }
 
 // successResponse returns a successful response with 200 OK
