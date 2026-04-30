@@ -3,6 +3,7 @@ package aws
 import (
 	"context"
 	"os"
+	"strconv"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
@@ -35,4 +36,16 @@ func LoadTableName() string {
 		return "default-table"
 	}
 	return tableName
+}
+
+func LoadCacheTTLDays() int {
+	daysStr := os.Getenv("SERIES_CACHE_TTL_DAYS")
+	if daysStr == "" {
+		return 30
+	}
+	days, err := strconv.Atoi(daysStr)
+	if err != nil || days < 1 {
+		return 30
+	}
+	return days
 }
