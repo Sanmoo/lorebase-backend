@@ -72,6 +72,7 @@ dynamo-up:
 	@mkdir -p .dynamodb-data
 	docker run -d \
 		--name dynamodb-local \
+		--rm \
 		-p 8000:8000 \
 		-v "$(PWD)/.dynamodb-data:/home/dynamodblocal/data" \
 		amazon/dynamodb-local:latest \
