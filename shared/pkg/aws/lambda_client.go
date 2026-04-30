@@ -19,10 +19,11 @@ import (
 )
 
 type LambdaClient struct {
-	httpClient *http.Client
-	signer     *v4.Signer
-	region     string
-	useSigV4   bool
+	httpClient  *http.Client
+	creds       aws.CredentialsProvider
+	signer      *v4.Signer
+	region      string
+	useSigV4    bool
 }
 
 func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
@@ -35,6 +36,7 @@ func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
+		creds:    cfg.Credentials,
 		signer:   signer,
 		region:   cfg.Region,
 		useSigV4: useSigV4,
@@ -74,10 +76,9 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 	}
 
 	if c.useSigV4 && c.signer != nil {
-		creds := aws.Credentials{
-			AccessKeyID:     os.Getenv("AWS_ACCESS_KEY_ID"),
-			SecretAccessKey: os.Getenv("AWS_SECRET_ACCESS_KEY"),
-			SessionToken:    os.Getenv("AWS_SESSION_TOKEN"),
+		creds, err := c.creds.Retrieve(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("failed to retrieve credentials for SigV4: %w", err)
 		}
 		if err := c.signer.SignHTTP(ctx, creds, req, sha256Hex(body), "lambda", c.region, time.Now()); err != nil {
 			return nil, fmt.Errorf("failed to sign request: %w", err)
