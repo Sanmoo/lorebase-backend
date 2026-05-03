@@ -629,19 +629,9 @@ cd experience-bff/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
 
-# Get URLs from domain contexts
-export SERIES_URL=$(cd ../../series-catalog/terraform && terraform output -raw lambda_function_url)
-export TRACKING_URL=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)
-export REC_URL=$(cd ../../recommendation/terraform && terraform output -raw lambda_function_url)
-export FRONTEND_COGNITO_USER_POOL_ID="us-east-1_NSpmTBhly"
-export FRONTEND_COGNITO_CLIENT_ID="frontend_cognito_client_id=4d8iqdtjs0umff820uq635p991"
-
 terraform plan -out=tfplan \
-  -var="series_catalog_url=$SERIES_URL" \
-  -var="user_tracking_url=$TRACKING_URL" \
-  -var="recommendation_url=$REC_URL" \
-  -var "frontend_cognito_user_pool_id=$FRONTEND_COGNITO_USER_POOL_ID" \
-  -var "frontend_cognito_client_id=$FRONTEND_COGNITO_CLIENT_ID"
+  -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
+  -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
 
 terraform apply tfplan
 rm tfplan
