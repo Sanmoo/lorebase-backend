@@ -827,7 +827,7 @@ Each service has an `env.json` file for local configuration:
     "AWS_REGION": "us-east-1",
     "COGNITO_USER_POOL_ID": "us-east-1_xxxxxxxxx",
     "COGNITO_CLIENT_ID": "xxxxxxxxxxxxxxxxxxxxx",
-    "SERIES_CATALOG_LOCAL_URL": "http://host.docker.internal:3000",
+    "SERIES_CATALOG_URL": "http://host.docker.internal:3000",
     "USER_TRACKING_URL": "http://host.docker.internal:3001",
     "RECOMMENDATION_URL": "http://host.docker.internal:3002"
   }
