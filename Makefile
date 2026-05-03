@@ -87,6 +87,61 @@ deps:
 	@which goreman >/dev/null 2>&1 || go install github.com/mattn/goreman@latest
 	@echo "=== All dependencies installed ==="
 
+# ── Local Dev: DynamoDB ───────────────────────────────────
+dynamo-start:
+	@echo "=== Starting DynamoDB Local ==="
+	@docker rm -f $(DYNAMODB_CONTAINER) 2>/dev/null || true
+	@mkdir -p $(DYNAMODB_DATA_DIR)
+	@docker run --rm -d \
+		--name $(DYNAMODB_CONTAINER) \
+		-p $(DYNAMODB_PORT):8000 \
+		-v $$(pwd)/$(DYNAMODB_DATA_DIR):/home/dynamodblocal/data \
+		amazon/dynamodb-local:latest \
+		-jar DynamoDBLocal.jar -sharedDb -dbPath /home/dynamodblocal/data
+	@bash scripts/wait-for-dynamodb.sh $(DYNAMODB_ENDPOINT)
+	@echo "=== DynamoDB Local ready on port $(DYNAMODB_PORT) ==="
+
+dynamo-create-tables: dynamo-start
+	@echo "=== Creating series-catalog-local table ==="
+	@aws dynamodb create-table --table-name series-catalog-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"genre-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== Creating user-tracking-local table ==="
+	@aws dynamodb create-table --table-name user-tracking-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== Both tables ready ==="
+
+dynamo-stop:
+	@echo "=== Stopping DynamoDB Local ==="
+	@docker rm -f $(DYNAMODB_CONTAINER) 2>/dev/null || true
+
+dynamo-clean: dynamo-stop
+	@echo "=== Removing DynamoDB data ==="
+	@rm -rf $(DYNAMODB_DATA_DIR)
+
 # Deploy all services to AWS using Terraform
 TF_WORKSPACE ?= dev
 
