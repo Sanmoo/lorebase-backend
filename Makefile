@@ -1,83 +1,55 @@
-.PHONY: build test clean deps
-.PHONY: build/series-catalog build/user-tracking build/recommendation build/experience-bff
-.PHONY: test/series-catalog test/user-tracking test/recommendation test/experience-bff test/shared
+.PHONY: test test-unit test-integration test-coverage test/series-catalog test/user-tracking test/recommendation test/experience-bff test/shared build deps
 
-# Services with Lambda binaries
-SERVICES := series-catalog user-tracking recommendation experience-bff
+# Run all unit tests (coverage gate applies)
+test-unit:
+	@echo "=== Running shared unit tests ==="
+	cd shared && $(MAKE) test-unit
+	@echo "=== Running series-catalog unit tests ==="
+	cd series-catalog && $(MAKE) test-unit
+	@echo "=== Running user-tracking unit tests ==="
+	cd user-tracking && $(MAKE) test-unit
+	@echo "=== Running recommendation unit tests ==="
+	cd recommendation && $(MAKE) test-unit
+	@echo "=== Running experience-bff unit tests ==="
+	cd experience-bff && $(MAKE) test-unit
 
-# All Go modules including shared library
-ALL_MODULES := $(SERVICES) shared
+# Run integration tests (requires DynamoDB Local)
+test-integration:
+	@echo "=== Running series-catalog integration tests ==="
+	cd series-catalog && $(MAKE) test-integration
+	@echo "=== Running user-tracking integration tests ==="
+	cd user-tracking && $(MAKE) test-integration
 
-# Default target
-all: build
+# Full test suite
+test: test-unit test-integration
+
+# Run tests for specific service (unit only)
+test/shared:
+	cd shared && $(MAKE) test-unit
+
+test/series-catalog:
+	cd series-catalog && $(MAKE) test-unit
+
+test/user-tracking:
+	cd user-tracking && $(MAKE) test-unit
+
+test/recommendation:
+	cd recommendation && $(MAKE) test-unit
+
+test/experience-bff:
+	cd experience-bff && $(MAKE) test-unit
 
 # Build all services
 build:
-	@for svc in $(SERVICES); do \
-		echo "=== Building $$svc ==="; \
-		$(MAKE) -C $$svc build || exit 1; \
-	done
-	@echo "=== All services built successfully ==="
+	cd series-catalog && $(MAKE) build
+	cd user-tracking && $(MAKE) build
+	cd recommendation && $(MAKE) build
+	cd experience-bff && $(MAKE) build
 
-# Build specific service
-build/%:
-	@if echo "$(SERVICES)" | grep -qw "$*"; then \
-		$(MAKE) -C $* build; \
-	else \
-		echo "Unknown service: $*"; \
-		echo "Available: $(SERVICES)"; \
-		exit 1; \
-	fi
-
-# Test all modules
-test:
-	@for mod in $(ALL_MODULES); do \
-		echo "=== Testing $$mod ==="; \
-		$(MAKE) -C $$mod test || exit 1; \
-	done
-	@echo "=== All tests passed ==="
-
-# Test specific module
-test/%:
-	@if echo "$(ALL_MODULES)" | grep -qw "$*"; then \
-		$(MAKE) -C $* test; \
-	else \
-		echo "Unknown module: $*"; \
-		echo "Available: $(ALL_MODULES)"; \
-		exit 1; \
-	fi
-
-# Clean all services
-clean:
-	@for svc in $(SERVICES); do \
-		echo "=== Cleaning $$svc ==="; \
-		$(MAKE) -C $$svc clean; \
-	done
-	@echo "=== All services cleaned ==="
-
-# Download dependencies for all modules
+# Install dependencies for all modules
 deps:
-	@for mod in $(ALL_MODULES); do \
-		echo "=== Installing deps for $$mod ==="; \
-		$(MAKE) -C $$mod deps; \
-	done
-	@echo "=== All dependencies installed ==="
-
-# Help
-help:
-	@echo "Available targets:"
-	@echo ""
-	@echo "  Build:"
-	@echo "    make build              Build all Lambda services"
-	@echo "    make build/<service>    Build specific service"
-	@echo "                            Services: $(SERVICES)"
-	@echo ""
-	@echo "  Test:"
-	@echo "    make test               Run tests in all modules"
-	@echo "    make test/<module>      Test specific module"
-	@echo "                            Modules: $(ALL_MODULES)"
-	@echo ""
-	@echo "  Maintenance:"
-	@echo "    make clean              Clean build artifacts from all services"
-	@echo "    make deps               Download Go dependencies for all modules"
-	@echo "    make help               Show this help message"
+	cd shared && $(MAKE) deps
+	cd series-catalog && $(MAKE) deps
+	cd user-tracking && $(MAKE) deps
+	cd recommendation && $(MAKE) deps
+	cd experience-bff && $(MAKE) deps

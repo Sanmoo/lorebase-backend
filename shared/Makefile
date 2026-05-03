@@ -1,9 +1,8 @@
 .PHONY: test deps
 
 # Testing
-test:
-	@echo "Running shared tests..."
-	go test -v ./...
+COVERAGE_MIN = 80
+include ../scripts/coverage-gate.mk
 
 # Dependencies
 deps:
