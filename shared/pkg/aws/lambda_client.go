@@ -107,6 +107,16 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 	return responseBody, nil
 }
 
+// NewLambdaClientWithHTTP creates a LambdaClient with a custom HTTP client,
+// primarily for use in tests.
+func NewLambdaClientWithHTTP(httpClient *http.Client, useSigV4 bool) *LambdaClient {
+	return &LambdaClient{
+		httpClient: httpClient,
+		creds:      aws.AnonymousCredentials{},
+		useSigV4:   useSigV4,
+	}
+}
+
 func sha256Hex(data []byte) string {
 	if data == nil {
 		data = []byte{}
