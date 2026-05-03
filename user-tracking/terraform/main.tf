@@ -190,8 +190,11 @@ resource "aws_lambda_function" "user_tracking_api" {
 
   environment {
     variables = {
-      TABLE_NAME         = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_URL = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      TABLE_NAME             = aws_dynamodb_table.user_tracking.name
+      SERIES_CATALOG_URL     = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      COGNITO_USER_POOL_ID   = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID      = var.frontend_cognito_client_id
+      AWS_REGION             = var.aws_region
     }
   }
 
