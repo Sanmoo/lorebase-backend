@@ -1,7 +1,14 @@
 SERVICES := series-catalog user-tracking recommendation experience-bff
 ALL_MODULES := $(SERVICES) shared
 
+DYNAMODB_CONTAINER := dynamodb-local
+DYNAMODB_PORT      := 8000
+DYNAMODB_DATA_DIR  := .dynamodb-data
+DYNAMODB_ENDPOINT  := http://localhost:8000
+AWS_REGION         := us-east-1
+
 .PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy deploy-parallel help stop
+.PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
@@ -76,6 +83,8 @@ deps:
 		echo "=== Installing deps for $$mod ==="; \
 		$(MAKE) -C $$mod deps; \
 	done
+	@echo "=== Installing goreman ==="
+	@which goreman >/dev/null 2>&1 || go install github.com/mattn/goreman@latest
 	@echo "=== All dependencies installed ==="
 
 # Deploy all services to AWS using Terraform
