@@ -1,101 +1,80 @@
 # AGENTS.md — lorebase-backend
 
-Agent-focused guide for developing, debugging, and extending the lorebase backend.
-
----
-
-## Quick Start (Local Development)
+## Quick Start (Local)
 
 ```bash
 # 1. Start DynamoDB local (with persistent storage)
 cd series-catalog && make dynamo-up && make dynamo-create-table
 
-# 2. Start all services (in separate terminals or background)
-cd series-catalog      && make start-local  # port 3000
-cd user-tracking       && make start-local  # port 3001
-cd recommendation      && make start-local  # port 3002
-cd experience-bff      && make start-local  # port 3003
-
-# 3. Test (requires Cognito token)
-curl "http://localhost:3003/series?q=stranger+things" -H "Authorization: Bearer <cognito-id-token>"
+# 2. Start all services (separate terminals or background)
+cd series-catalog  && make build && make start-local  # port 3000
+cd user-tracking   && make build && make start-local  # port 3001
+cd recommendation  && make build && make start-local  # port 3002
+cd experience-bff  && make build && make start-local  # port 3003
 ```
 
-**Prerequisites:** Go 1.26.1+, Docker, SAM CLI, AWS CLI (with dummy credentials for local).
+**Prerequisites:** Go 1.26.1+, Docker, SAM CLI, AWS CLI (dummy credentials for local).
 
 ---
 
-## Architecture Decisions
+## Architecture
 
-### Service Ports
+### Services (separate Go modules, separate Lambda functions)
 
-| Service | Port | Purpose |
-|---------|------|---------|
-| series-catalog | 3000 | Search, cache, TMDB integration |
-| user-tracking | 3001 | User series tracking, ratings |
-| recommendation | 3002 | Personalized recommendations |
-| experience-bff | 3003 | Aggregator, client-facing API |
+| Service | Module | Port | Purpose |
+|---------|--------|------|---------|
+| series-catalog | `github.com/lorebase/lorebase-backend/series-catalog` | 3000 | Search, cache, TMDB |
+| user-tracking | `github.com/lorebase/lorebase-backend/user-tracking` | 3001 | Tracking, ratings |
+| recommendation | `github.com/lorebase/lorebase-backend/recommendation` | 3002 | Recommendations |
+| experience-bff | `github.com/lorebase/lorebase-backend/experience-bff` | 3003 | Aggregator, BFF |
 
-### DynamoDB Local
+Shared library: `github.com/lorebase/lorebase-backend/shared` — every service has a `replace` directive (`replace github.com/lorebase/lorebase-backend/shared => ../shared`).
 
-- **Container:** `dynamodb-local` with volume mount to `.dynamodb-data/`
-- **Persistence:** Data survives container restarts
-- **Endpoint:** `http://localhost:8000` (host) → `http://172.17.0.1:8000` (from Docker containers)
-- **Table schema:** PK (HASH) + SK (RANGE) + GSI1 (`genre-index`) + GSI2 (`title-index`)
+### Build: always `CGO_ENABLED=0`
 
-### TMDB Authentication
+All Lambda binaries must be built cross-compiled for the Lambda runtime:
 
-The app auto-detects TMDB key format:
-- **v3 API Key** (32-char hex): Passed as `api_key` query parameter
-- **v4 Access Token** (JWT starting with `eyJ`): Passed as `Authorization: Bearer <token>` header
+```
+GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+```
 
-### Lambda Client (BFF → Services)
+Every service Makefile's `make build` does this. Skipping `CGO_ENABLED=0` causes `GLIBC_2.32 not found` at runtime.
 
-`shared/pkg/aws/lambda_client.go` uses direct Lambda SDK invocation (`lambda.Invoke`) in AWS, or plain HTTP in local development. Auto-detects the environment via the `AWS_LAMBDA_FUNCTION_NAME` env var — when running in Lambda, it calls the target function via the SDK; when running locally (SAM), it makes plain HTTP calls to `_LOCAL_URL` endpoints without SigV4 signing.
+### Lambda Client (BFF → services)
 
-### Series Catalog Cache Behavior
+`shared/pkg/aws/lambda_client.go` — auto-detects environment:
+- **In Lambda** (`AWS_EXECUTION_ENV` starts with `AWS_Lambda_`): plain HTTP calls with SigV4 signing to the target Lambda's Function URL.
+- **Locally (SAM):** plain HTTP calls to the `_LOCAL_URL` env var, no SigV4.
 
-- **Search:** Queries DynamoDB cache first → falls back to TMDB → **auto-persists TMDB results as partial records** (`TotalSeasons = 1` placeholder)
-- **Create (POST /series):** Fetches full details from TMDB → updates existing partial record or creates new
-- **Deduplication:** Uses TMDB ID as consistent key across cache and TMDB results
+### Series Catalog Cache
+
+- **Search:** DynamoDB cache first → fallback to TMDB → auto-persists TMDB results as partial records (`TotalSeasons = 1` placeholder)
+- **Create (POST):** Fetches full details from TMDB → upserts existing partial record
+- **Deduplication:** TMDB ID is the consistent key
 
 ---
 
-## Common Debugging
+## Common Issues
 
-### `ResourceNotFoundException: Cannot do operations on a non-existent table`
+### `ResourceNotFoundException` / empty search
 
-**Cause:** DynamoDB local table doesn't exist.
-**Fix:**
 ```bash
 cd series-catalog
-make dynamo-up
-make dynamo-create-table
+make dynamo-up              # start container
+make dynamo-create-table    # create table + GSIs
 ```
 
-### `Invalid API key: You must be granted a valid key` (TMDB)
+### DynamoDB data lost after restart
 
-**Cause:** Wrong key format or using v4 token as v3 key.
-**Fix:** Check your `TMDB_API_KEY` in `env.json`. The app auto-detects format, but verify:
-- v3 key: 32 hex chars (e.g., `5dc81b166cbaff9340fc9d01bef7343f`)
-- v4 token: JWT starting with `eyJ` (much longer)
+Remove and re-create: `make dynamo-clean-data && make dynamo-up && make dynamo-create-table`
 
-### Search returns empty results but no error
+### `Connection refused` (BFF → services on Linux)
 
-**Cause 1:** DynamoDB query failed silently (fallback to TMDB also failed).
-**Check:** `make dynamo-list` — if table exists but is empty, TMDB fallback may have failed.
+Docker containers can't reach host `localhost`. Use `http://172.17.0.1:PORT` in `env.json`.
 
-**Cause 2:** SAM local not passing `DYNAMODB_ENDPOINT` to Lambda.
-**Check:** `template.yaml` must declare `DYNAMODB_ENDPOINT` in `Environment.Variables`.
+### Build errors referencing shared module
 
-### DynamoDB data lost after container restart
-
-**Cause:** Used old `make dynamo-up` without volume mount.
-**Fix:** Current `make dynamo-up` uses `-v $(PWD)/.dynamodb-data:/home/dynamodblocal/data`. If data is still lost, check `.dynamodb-data/` exists.
-
-### `Connection refused` from BFF to series-catalog
-
-**Cause:** Docker containers can't reach host services via `localhost`.
-**Fix:** In `env.json`, use `http://172.17.0.1:PORT` (Linux) or `http://host.docker.internal:PORT` (Mac/Windows).
+Run `make deps` in each service directory. The `replace` directive in each `go.mod` maps shared to `../shared`.
 
 ---
 
@@ -103,90 +82,83 @@ make dynamo-create-table
 
 ### Error Handling
 
-- **Domain errors:** Use `shared/pkg/errors` (`DomainError`, `NotFoundError`, etc.)
-- **Use case errors:** Return to caller unless explicitly non-fatal (e.g., cache fallback)
-- **Never fail search:** TMDB and cache errors are always graceful fallbacks
+- Use `shared/pkg/errors` — `errors.NewNotFound("Series")`, `errors.NewValidation(...)`, `errors.NewConflict(...)`
+- **Never fail search** — TMDB and cache errors are always graceful fallbacks
 
-### DynamoDB Schema
+### DDD Layering (series-catalog and user-tracking)
+
+```
+internal/
+  domain/         # Entities, value objects, aggregates
+  application/    # Use cases, orchestration
+  ports/          # Interfaces (repository, external clients)
+  infrastructure/ # DynamoDB repos, TMDB client, lambda clients
+```
+
+`experience-bff` and `recommendation` are simpler — they have `handlers/`, `clients/` directly under `internal/`.
+
+### DynamoDB Schema (series-catalog)
 
 ```go
 type seriesRecord struct {
-    PK          string `dynamodbav:"PK"`          // "SERIES#<id>"
-    SK          string `dynamodbav:"SK"`          // "META#<id>"
-    SeriesId    string `dynamodbav:"seriesId"`
-    Title       string `dynamodbav:"title"`
-    // ... other fields
-    GSI1PK      string `dynamodbav:"GSI1PK"`      // "GENRE#<genre>"
-    GSI1SK      string `dynamodbav:"GSI1SK"`      // seriesId
-    GSI2PK      string `dynamodbav:"GSI2PK"`      // "TITLE"
-    GSI2SK      string `dynamodbav:"GSI2SK"`      // title
+    PK     string `dynamodbav:"PK"`     // "SERIES#<id>"
+    SK     string `dynamodbav:"SK"`     // "META#<id>"
+    GSI1PK string `dynamodbav:"GSI1PK"` // "GENRE#<genre>"
+    GSI1SK string `dynamodbav:"GSI1SK"` // seriesId
+    GSI2PK string `dynamodbav:"GSI2PK"` // "TITLE"
+    GSI2SK string `dynamodbav:"GSI2SK"` // title (lowercase)
 }
 ```
 
-### Testing
+### Imports
 
-- Unit tests: `go test ./...` in each service directory
-- Integration tests: Require DynamoDB local on port 8000 (skipped if unavailable)
-- Local API tests: Use `curl` against running SAM local instances
+All services import shared as `github.com/lorebase/lorebase-backend/shared/pkg/<pkg>`. Cross-service imports don't exist — services communicate via HTTP/Lambda invocation only.
 
 ---
 
-## File Structure
+## Testing
 
+```bash
+make test              # go test -v ./... in each service
+make test-coverage     # with coverage HTML
+
+make test/series-catalog    # test a single service from root
+make test/shared
 ```
-lorebase-backend/
-├── series-catalog/         # Search, TMDB integration, DynamoDB cache
-│   ├── internal/application/search_series.go   # Cache-first search + auto-persist
-│   ├── internal/application/create_series.go   # Full enrichment from TMDB
-│   ├── internal/infrastructure/series_repository.go  # DynamoDB GSI queries
-│   ├── internal/infrastructure/tmdb_client.go        # v3/v4 auth auto-detection
-│   ├── Makefile            # Includes dynamo-* targets
-│   └── env.json.example    # Reference for local config
-├── experience-bff/         # Aggregator, routes to domain services
-│   ├── internal/clients/   # LambdaClient-based service clients
-│   └── internal/handlers/  # HTTP handlers
-├── user-tracking/          # Tracking, ratings, progress
-├── recommendation/         # Recommendation engine
-├── shared/                 # Cross-service packages
-│   ├── pkg/aws/lambda_client.go   # V4-signed HTTP requests
-│   ├── pkg/errors/errors.go       # Domain error types
-│   └── pkg/http/response.go       # Standard response format
-└── terraform/              # Global infrastructure (workspaces, monitoring)
-```
+
+Integration tests require DynamoDB local on port 8000 (skipped if unavailable).
 
 ---
 
 ## Useful Commands
 
 ```bash
-# DynamoDB local management
-cd series-catalog
-make dynamo-up              # Start with persistence
-make dynamo-create-table    # Create table + GSIs
-make dynamo-list            # View all items
-make dynamo-count           # Count items
-make dynamo-describe        # Table schema
-make dynamo-clean-data      # Nuke persisted data
+# Root-level
+make build              # Build all services
+make test               # Test all modules
+make deps               # Install deps in all modules
 
-# Rebuild and restart a service
-cd series-catalog && make build
-# Then restart SAM local (Ctrl+C, then make start-local)
+# DynamoDB local (from series-catalog/)
+make dynamo-up          # Start container with persistent storage
+make dynamo-create-table
+make dynamo-list        # Scan all items
+make dynamo-count
+make dynamo-describe
+make dynamo-clean-data  # Nuke persisted data
 
-# Test full flow
-curl "http://localhost:3003/series?q=stranger+things" -H "Authorization: Bearer <cognito-id-token>"
-curl -X POST "http://localhost:3000/series" -H "Content-Type: application/json" -d '{"tmdbId":66732}'
-make dynamo-list  # Verify cache
+# Rebuild and restart
+make build && make start-local  # in the service directory
 ```
 
 ---
 
-## Adding a New Feature
+## Adding a Feature
 
-1. **Domain layer** (`internal/domain/`): Entities, value objects, validation
-2. **Application layer** (`internal/application/`): Use cases, orchestration
-3. **Infrastructure layer** (`internal/infrastructure/`): Repositories, external clients
-4. **Ports** (`internal/ports/`): Interfaces for dependency injection
-5. **Handler** (`cmd/api/main.go` or `internal/handlers/`): HTTP routing
+1. **Domain layer** (`internal/domain/`): Entities, value objects
+2. **Application layer** (`internal/application/`): Use cases
+3. **Ports** (`internal/ports/`): Interfaces
+4. **Infrastructure** (`internal/infrastructure/`): Implementations
+5. **Handler** (`cmd/api/main.go` or `internal/handlers/`): Routing
 6. **Tests**: Unit tests for domain + application, integration tests for infrastructure
 
-Follow existing patterns in `series-catalog` as the reference implementation.
+Follow `series-catalog` as the reference implementation.
