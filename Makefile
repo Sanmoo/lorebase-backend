@@ -1,9 +1,11 @@
 SERVICES := series-catalog user-tracking recommendation experience-bff
 ALL_MODULES := $(SERVICES) shared
 
-.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy help
+.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy deploy-parallel help
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
+.PHONY: build-all _validate-deploy-env
+.PHONY: $(addprefix deploy-,$(SERVICES))
 
 # Run all unit tests (coverage gate applies)
 test-unit:
@@ -58,6 +60,10 @@ build:
 build/%:
 	$(MAKE) -C $* build
 
+# Build all services in parallel (via make -j)
+build-all: $(addprefix build/,$(SERVICES))
+	@echo "=== All services built ==="
+
 # Clean build artifacts from all services
 clean:
 	@for svc in $(SERVICES); do \
@@ -74,9 +80,8 @@ deps:
 
 # Deploy all services to AWS using Terraform
 TF_WORKSPACE ?= dev
-DEPLOY_ORDER := series-catalog user-tracking recommendation experience-bff
 
-deploy:
+_validate-deploy-env:
 	@if [ -z "$(TMDB_API_KEY)" ]; then \
 		echo "ERROR: TMDB_API_KEY is required"; \
 		echo "  export TMDB_API_KEY=<your-tmdb-api-key>"; \
@@ -92,12 +97,20 @@ deploy:
 		echo "  export COGNITO_CLIENT_ID=<your-cognito-client-id>"; \
 		exit 1; \
 	fi
+
+# Sequential deployment (safe, dependency order respected)
+deploy: _validate-deploy-env
 	@echo "=== Building all services ==="
-	@for svc in $(SERVICES); do \
-		echo "Building $$svc..."; \
-		$(MAKE) -C $$svc build || exit 1; \
-	done
+	@$(MAKE) -j4 build-all
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
+	@$(MAKE) deploy-series-catalog
+	@$(MAKE) deploy-user-tracking
+	@$(MAKE) deploy-recommendation
+	@$(MAKE) deploy-experience-bff
+	@echo "=== All services deployed successfully ==="
+
+# Per-service deploy targets (reused by both deploy and deploy-parallel)
+deploy-series-catalog:
 	@echo "=== Deploying series-catalog ==="
 	cd series-catalog/terraform && \
 		terraform init -input=false && \
@@ -105,6 +118,8 @@ deploy:
 		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
+
+deploy-user-tracking:
 	@echo "=== Deploying user-tracking ==="
 	cd user-tracking/terraform && \
 		terraform init -input=false && \
@@ -114,6 +129,8 @@ deploy:
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
+
+deploy-recommendation:
 	@echo "=== Deploying recommendation ==="
 	cd recommendation/terraform && \
 		terraform init -input=false && \
@@ -123,6 +140,8 @@ deploy:
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
+
+deploy-experience-bff:
 	@echo "=== Deploying experience-bff ==="
 	cd experience-bff/terraform && \
 		terraform init -input=false && \
@@ -132,6 +151,13 @@ deploy:
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
+
+# Parallel deployment (fast, trusts stable Lambda Function URLs)
+deploy-parallel: _validate-deploy-env
+	@echo "=== Building all services in parallel ==="
+	@$(MAKE) -j4 build-all
+	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
+	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff
 	@echo "=== All services deployed successfully ==="
 
 # Help
@@ -152,7 +178,9 @@ help:
 	@echo "                            Modules: $(ALL_MODULES)"
 	@echo ""
 	@echo "  Deploy:"
-	@echo "    make deploy             Build and deploy all services via Terraform"
+	@echo "    make deploy             Build and deploy all services via Terraform (sequential)"
+	@echo "    make deploy-parallel    Build and deploy all services in parallel"
+	@echo "    make build-all          Build all Lambda services in parallel"
 	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"
 	@echo ""
