@@ -58,6 +58,7 @@ include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
 dynamo-up:
+	@echo "Note: Prefer 'make dynamo-start' from project root (shared infrastructure)"
 	@echo "Starting local DynamoDB container..."
 	docker run -d --name dynamodb-local -p 8000:8000 amazon/dynamodb-local:latest || true
 

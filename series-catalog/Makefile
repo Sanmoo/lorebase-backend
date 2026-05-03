@@ -63,6 +63,7 @@ include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
 dynamo-up:
+	@echo "Note: Prefer 'make dynamo-start' from project root (shared infrastructure)"
 	@echo "Starting local DynamoDB container with persistent storage..."
 	@mkdir -p .dynamodb-data
 	docker run -d \
