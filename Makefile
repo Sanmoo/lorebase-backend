@@ -1,7 +1,7 @@
 SERVICES := series-catalog user-tracking recommendation experience-bff
 ALL_MODULES := $(SERVICES) shared
 
-.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy deploy-parallel help
+.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy deploy-parallel help stop
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
@@ -160,6 +160,11 @@ deploy-parallel: _validate-deploy-env
 	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff
 	@echo "=== All services deployed successfully ==="
 
+# Stop all locally running SAM Lambdas
+stop:
+	@pkill -f "sam local start-api" || true
+	@echo "=== All local Lambdas stopped ==="
+
 # Help
 help:
 	@echo "Available targets:"
@@ -187,4 +192,5 @@ help:
 	@echo "  Maintenance:"
 	@echo "    make clean              Clean build artifacts from all services"
 	@echo "    make deps               Download Go dependencies for all modules"
+	@echo "    make stop               Stop all locally running SAM Lambdas"
 	@echo "    make help               Show this help message"
