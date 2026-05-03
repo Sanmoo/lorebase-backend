@@ -21,3 +21,5 @@ tfplan
 
 # Brainstorming artifacts
 .superpowers/
+coverage.out
+coverage.html
