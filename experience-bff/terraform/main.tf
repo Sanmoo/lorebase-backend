@@ -124,7 +124,6 @@ resource "aws_lambda_function" "experience_bff_api" {
       SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
       RECOMMENDATION_URL   = data.terraform_remote_state.recommendation.outputs.lambda_function_url
-      AWS_REGION           = var.aws_region
     }
   }
 
