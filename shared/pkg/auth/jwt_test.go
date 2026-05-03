@@ -253,3 +253,41 @@ func TestJWKS_CacheReset(t *testing.T) {
 	assert.True(t, jwksCacheTime.IsZero())
 	jwksCacheMu.RUnlock()
 }
+
+func TestValidateToken_WithConfiguredPool(t *testing.T) {
+	t.Setenv("COGNITO_USER_POOL_ID", "us-east-1_nonexistent")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	claims := CognitoClaims{
+		Sub:      "user-1",
+		TokenUse: "id",
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(1 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+	token.Header["kid"] = "key-1"
+	tokenString, err := token.SignedString(privateKey)
+	require.NoError(t, err)
+
+	_, err = ValidateToken(tokenString)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to fetch JWKS")
+}
+
+func TestFetchJWKS_CacheHit(t *testing.T) {
+	jwksCacheMu.Lock()
+	jwksCache = &JWKS{Keys: []JWK{{Kid: "cached-kid"}}}
+	jwksCacheTime = time.Now()
+	jwksCacheMu.Unlock()
+
+	jwks, err := fetchJWKS("us-east-1", "any-pool")
+	require.NoError(t, err)
+	assert.Len(t, jwks.Keys, 1)
+	assert.Equal(t, "cached-kid", jwks.Keys[0].Kid)
+}

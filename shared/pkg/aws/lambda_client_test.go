@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -78,4 +79,24 @@ func TestLambdaClient_Invoke_InvalidURL(t *testing.T) {
 	client := NewLambdaClientWithHTTP(&http.Client{}, false)
 	_, err := client.Invoke(t.Context(), "://invalid-url", "GET", "/", nil, nil, nil)
 	require.Error(t, err)
+}
+
+func TestNewLambdaClient(t *testing.T) {
+	t.Setenv("AWS_EXECUTION_ENV", "")
+	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
+	require.NoError(t, err)
+	assert.False(t, client.useSigV4)
+}
+
+func TestNewLambdaClient_LambdaMode(t *testing.T) {
+	t.Setenv("AWS_EXECUTION_ENV", "AWS_Lambda_go1.26")
+	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
+	require.NoError(t, err)
+	assert.True(t, client.useSigV4)
+}
+
+func TestNewLambdaClientWithHTTP(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{}, false)
+	assert.NotNil(t, client)
+	assert.False(t, client.useSigV4)
 }
