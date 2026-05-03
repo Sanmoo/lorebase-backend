@@ -3,14 +3,19 @@
 ## Quick Start (Local)
 
 ```bash
-# 1. Start DynamoDB local (with persistent storage)
-cd series-catalog && make dynamo-up && make dynamo-create-table
+# Single command: builds, starts DynamoDB, creates tables, runs all 4 services
+make deps && make start-all
 
-# 2. Start all services (separate terminals or background)
-cd series-catalog  && make build && make start-local  # port 3000
-cd user-tracking   && make build && make start-local  # port 3001
-cd recommendation  && make build && make start-local  # port 3002
-cd experience-bff  && make build && make start-local  # port 3003
+# Or step by step:
+make deps               # Install Go deps + goreman
+make build-all          # Build all 4 services
+make dynamo-start       # Start DynamoDB Local (persistent storage)
+make dynamo-create-tables  # Create series-catalog-local + user-tracking-local
+make start-all          # Build -> DynamoDB -> all 4 services (goreman, foreground)
+
+# Stop everything
+# Ctrl+C (if goreman is running in foreground) or:
+make stop-all
 ```
 
 **Prerequisites:** Go 1.26.1+, Docker, SAM CLI, AWS CLI (dummy credentials for local).
@@ -59,14 +64,14 @@ Every service Makefile's `make build` does this. Skipping `CGO_ENABLED=0` causes
 ### `ResourceNotFoundException` / empty search
 
 ```bash
-cd series-catalog
-make dynamo-up              # start container
-make dynamo-create-table    # create table + GSIs
+make dynamo-start && make dynamo-create-tables
 ```
 
 ### DynamoDB data lost after restart
 
-Remove and re-create: `make dynamo-clean-data && make dynamo-up && make dynamo-create-table`
+```bash
+make dynamo-clean && make dynamo-start && make dynamo-create-tables
+```
 
 ### `Connection refused` (BFF → services on Linux)
 
@@ -133,21 +138,30 @@ Integration tests require DynamoDB local on port 8000 (skipped if unavailable).
 ## Useful Commands
 
 ```bash
-# Root-level
-make build              # Build all services
-make test               # Test all modules
-make deps               # Install deps in all modules
+# Root-level -- one command to rule them all
+make start-all          # Build -> DynamoDB -> all 4 services (goreman, segregated logs)
+make stop-all           # Stop all services + DynamoDB
 
-# DynamoDB local (from series-catalog/)
-make dynamo-up          # Start container with persistent storage
-make dynamo-create-table
+# Root-level -- individual steps
+make build              # Build all services
+make build-all          # Build all services in parallel
+make test               # Test all modules
+make deps               # Install deps in all modules + goreman
+
+# DynamoDB (from root)
+make dynamo-start       # Start container with persistent storage
+make dynamo-create-tables  # Create both tables + GSIs
+make dynamo-stop        # Stop container
+make dynamo-clean       # Stop + delete persistent data
+
+# DynamoDB (per-service, for exploration)
+cd series-catalog
 make dynamo-list        # Scan all items
 make dynamo-count
 make dynamo-describe
-make dynamo-clean-data  # Nuke persisted data
 
-# Rebuild and restart
-make build && make start-local  # in the service directory
+# Rebuild and restart a single service
+cd series-catalog && make build && make start-local
 ```
 
 ---
