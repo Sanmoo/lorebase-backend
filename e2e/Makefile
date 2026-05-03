@@ -1,6 +1,8 @@
 .PHONY: test-e2e-local test-e2e-aws
 
 test-e2e-local:
+	@curl -s -o /dev/null -w '' http://localhost:3003/ 2>/dev/null || \
+		(echo "BFF not running at http://localhost:3003. Start services with: make start-all" && exit 1)
 	E2E_ENVIRONMENT=local \
 	E2E_BFF_BASE_URL=http://localhost:3003 \
 	E2E_DYNAMODB_ENDPOINT=http://localhost:8000 \
