@@ -102,6 +102,11 @@ func Test_calculateApproximateStats(t *testing.T) {
 	assert.Equal(t, 20, result.TotalTracked)
 }
 
+func TestNewDashboardBuilder(t *testing.T) {
+	builder := NewDashboardBuilder(nil, nil, nil)
+	assert.NotNil(t, builder)
+}
+
 func TestDashboardBuilder_BuildPaginated(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
 	mockSeries := new(MockSeriesGetter)
