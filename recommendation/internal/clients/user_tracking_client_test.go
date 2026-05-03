@@ -19,12 +19,14 @@ func TestUserTrackingClient_GetWantToWatchList_Success(t *testing.T) {
 		assert.Equal(t, "WANT_TO_WATCH", r.URL.Query().Get("status"))
 		assert.Equal(t, "user-1", r.URL.Query().Get("userId"))
 
-		entries := []TrackingEntry{
-			{UserId: "user-1", SeriesId: "s1", Status: "WANT_TO_WATCH"},
-			{UserId: "user-1", SeriesId: "s2", Status: "WANT_TO_WATCH"},
+		response := map[string]interface{}{
+			"items": []map[string]string{
+				{"seriesId": "s1"},
+				{"seriesId": "s2"},
+			},
 		}
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(entries)
+		json.NewEncoder(w).Encode(response)
 	}))
 	defer ts.Close()
 
@@ -38,7 +40,7 @@ func TestUserTrackingClient_GetWantToWatchList_Success(t *testing.T) {
 func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode([]TrackingEntry{})
+		json.NewEncoder(w).Encode(map[string]interface{}{"items": []map[string]string{}})
 	}))
 	defer ts.Close()
 
