@@ -1,0 +1,4 @@
+catalog:  cd series-catalog  && sam local start-api --env-vars env.json --port 3000 --host 0.0.0.0
+tracking: cd user-tracking   && sam local start-api --env-vars env.json --port 3001 --host 0.0.0.0
+recommend: cd recommendation && sam local start-api --env-vars env.json --port 3002 --host 0.0.0.0
+bff:      cd experience-bff  && sam local start-api --env-vars env.json --port 3003 --host 0.0.0.0
