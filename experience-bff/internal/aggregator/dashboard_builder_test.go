@@ -120,3 +120,30 @@ func TestDashboardBuilder_BuildPaginated(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, section)
 }
+
+func TestDashboardBuilder_BuildPaginated_Defaults(t *testing.T) {
+	mockTracking := new(MockTrackingLister)
+	mockSeries := new(MockSeriesGetter)
+
+	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", 1, 10, "").
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
+
+	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+
+	section, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 0, 0, "")
+	assert.NoError(t, err)
+	assert.NotNil(t, section)
+}
+
+func TestDashboardBuilder_BuildPaginated_Error(t *testing.T) {
+	mockTracking := new(MockTrackingLister)
+	mockSeries := new(MockSeriesGetter)
+
+	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", 1, 10, "").
+		Return(nil, assert.AnError)
+
+	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+
+	_, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 1, 10, "")
+	assert.Error(t, err)
+}

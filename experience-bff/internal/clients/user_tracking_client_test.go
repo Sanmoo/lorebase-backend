@@ -275,3 +275,102 @@ func TestUserTrackingClient_StartTracking_Error(t *testing.T) {
 	_, err := client.StartTracking(context.Background(), "user-1", "s-1", "INVALID", "token")
 	assert.Error(t, err)
 }
+
+func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := ListTrackingResponse{
+			Items: []TrackedSeries{
+				{SeriesID: "s-10"},
+				{SeriesID: "s-20"},
+			},
+			TotalCount: 2,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "token")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"s-10", "s-20"}, ids)
+}
+
+func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		resp := ListTrackingResponse{Items: []TrackedSeries{}, TotalCount: 0}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "")
+	require.NoError(t, err)
+	assert.Empty(t, ids)
+}
+
+func TestUserTrackingClient_RateSeason_NewSeason(t *testing.T) {
+	var requestCount int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		w.Header().Set("Content-Type", "application/json")
+		if requestCount == 1 {
+			json.NewEncoder(w).Encode(TrackedSeries{
+				TrackingID: "t-1",
+				SeriesID:   "s-season",
+				Status:     "WATCHING",
+			})
+		} else {
+			json.NewEncoder(w).Encode(TrackedSeries{
+				TrackingID:    "t-1",
+				SeriesID:      "s-season",
+				Status:        "WATCHING",
+				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 8}},
+			})
+		}
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 8, "")
+	require.NoError(t, err)
+	assert.Equal(t, "s-season", result.SeriesID)
+	assert.Len(t, result.SeasonRatings, 1)
+	assert.Equal(t, 1, result.SeasonRatings[0].SeasonNumber)
+	assert.Equal(t, 8, result.SeasonRatings[0].Rating)
+}
+
+func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
+	var requestCount int
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		w.Header().Set("Content-Type", "application/json")
+		if requestCount == 1 {
+			json.NewEncoder(w).Encode(TrackedSeries{
+				TrackingID:    "t-1",
+				SeriesID:      "s-season",
+				Status:        "WATCHING",
+				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 5}},
+			})
+		} else {
+			json.NewEncoder(w).Encode(TrackedSeries{
+				TrackingID:    "t-1",
+				SeriesID:      "s-season",
+				Status:        "WATCHING",
+				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 9}},
+			})
+		}
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 9, "")
+	require.NoError(t, err)
+	assert.Len(t, result.SeasonRatings, 1)
+	assert.Equal(t, 9, result.SeasonRatings[0].Rating)
+}
