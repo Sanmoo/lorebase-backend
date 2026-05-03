@@ -1,0 +1,204 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+)
+
+func makeTrackedSeriesPtr(trackingId, userId, seriesId string, status domain.TrackingStatus) *entity.TrackedSeries {
+	ts, _ := entity.NewTrackedSeries(
+		valueobject.NewTrackingId(trackingId),
+		valueobject.NewUserId(userId),
+		valueobject.NewSeriesId(seriesId),
+		status,
+	)
+	return ts
+}
+
+func TestListTrackingUseCase_Execute_DefaultPagination(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId: userId,
+	}
+
+	mockItems := []*entity.TrackedSeries{
+		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
+		makeTrackedSeriesPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching),
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return(mockItems, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 1, output.Page)
+	assert.Equal(t, 20, output.PageSize)
+	assert.Len(t, output.Items, 2)
+	assert.Equal(t, 2, output.TotalCount)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId:   userId,
+		Page:     2,
+		PageSize: 10,
+	}
+
+	mockItems := []*entity.TrackedSeries{
+		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 11).Return(mockItems, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 2, output.Page)
+	assert.Equal(t, 10, output.PageSize)
+	assert.Len(t, output.Items, 1)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	status := domain.TrackingStatusWatching
+	input := ListTrackingInput{
+		UserId: userId,
+		Status: &status,
+		Page:   1,
+	}
+
+	mockItems := []*entity.TrackedSeries{
+		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWatching),
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, 21).Return(mockItems, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 1, output.Page)
+	assert.Len(t, output.Items, 1)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_InvalidStatus(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	invalidStatus := domain.TrackingStatus("INVALID")
+	input := ListTrackingInput{
+		UserId: userId,
+		Status: &invalidStatus,
+	}
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "status")
+	assert.Contains(t, err.Error(), "invalid")
+	mockRepo.AssertNotCalled(t, "ListByUser")
+}
+
+func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId:   userId,
+		PageSize: 200,
+	}
+
+	mockItems := make([]*entity.TrackedSeries, 100)
+	for i := 0; i < 100; i++ {
+		mockItems[i] = makeTrackedSeriesPtr(
+			fmt.Sprintf("track-%d", i+1),
+			"user-123",
+			fmt.Sprintf("series-%d", i+1),
+			domain.TrackingStatusWantToWatch,
+		)
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 101).Return(mockItems, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 100, output.PageSize)
+	assert.Equal(t, 1, output.Page)
+	assert.Len(t, output.Items, 100)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_RepositoryError(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId: userId,
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, assert.AnError)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), assert.AnError.Error())
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId: userId,
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Empty(t, output.Items)
+	assert.Equal(t, 0, output.TotalCount)
+	assert.Equal(t, 1, output.Page)
+	assert.Equal(t, 20, output.PageSize)
+	mockRepo.AssertExpectations(t)
+}
