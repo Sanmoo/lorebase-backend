@@ -12,8 +12,8 @@ import (
 // DashboardBuilder aggregates data from multiple domain contexts to create
 // optimized dashboard responses for the Flutter app.
 type DashboardBuilder struct {
-	seriesCatalogClient  *clients.SeriesCatalogClient
-	userTrackingClient   *clients.UserTrackingClient
+	seriesGetter         SeriesGetter
+	trackingLister       TrackingLister
 	recommendationClient *clients.RecommendationClient
 }
 
@@ -37,8 +37,22 @@ func NewDashboardBuilder(
 	recommendationClient *clients.RecommendationClient,
 ) *DashboardBuilder {
 	return &DashboardBuilder{
-		seriesCatalogClient:  seriesCatalogClient,
-		userTrackingClient:   userTrackingClient,
+		seriesGetter:         seriesCatalogClient,
+		trackingLister:       userTrackingClient,
+		recommendationClient: recommendationClient,
+	}
+}
+
+// NewDashboardBuilderWithInterfaces creates a DashboardBuilder using interfaces,
+// primarily for testing with mocks.
+func NewDashboardBuilderWithInterfaces(
+	seriesGetter SeriesGetter,
+	trackingLister TrackingLister,
+	recommendationClient *clients.RecommendationClient,
+) *DashboardBuilder {
+	return &DashboardBuilder{
+		seriesGetter:         seriesGetter,
+		trackingLister:       trackingLister,
 		recommendationClient: recommendationClient,
 	}
 }
@@ -128,7 +142,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 	}
 
 	// Fetch tracking entries from User Tracking service
-	trackingResponse, err := b.userTrackingClient.ListTracking(ctx, userID, status, page, pageSize, authToken)
+	trackingResponse, err := b.trackingLister.ListTracking(ctx, userID, status, page, pageSize, authToken)
 	if err != nil {
 		return section, fmt.Errorf("failed to fetch tracking list for status %s: %w", status, err)
 	}
@@ -160,7 +174,7 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 	}
 
 	// Fetch series details from Series Catalog service
-	series, err := b.seriesCatalogClient.Get(ctx, tracked.SeriesID)
+	series, err := b.seriesGetter.Get(ctx, tracked.SeriesID)
 	if err != nil {
 		// Return partial summary if catalog fetch fails
 		// The UI can handle missing catalog data gracefully
@@ -191,7 +205,7 @@ func (b *DashboardBuilder) fetchStats(ctx context.Context, userID string, authTo
 			defer wg.Done()
 
 			// Fetch with minimal page size to get total count
-			response, err := b.userTrackingClient.ListTracking(ctx, userID, s, 1, 1, authToken)
+			response, err := b.trackingLister.ListTracking(ctx, userID, s, 1, 1, authToken)
 			if err != nil {
 				errChan <- fmt.Errorf("failed to fetch count for status %s: %w", s, err)
 				return
