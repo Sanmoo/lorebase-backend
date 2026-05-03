@@ -53,7 +53,7 @@ watch: dev-deps
 	air
 
 # Testing
-COVERAGE_MIN = 80
+COVERAGE_MIN = 90
 COVER_PKG = ./internal/application,./internal/clients
 include ../scripts/coverage-gate.mk
 

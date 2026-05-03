@@ -57,7 +57,7 @@ watch: dev-deps
 	air
 
 # Testing
-COVERAGE_MIN = 80
+COVERAGE_MIN = 90
 COVER_PKG = ./internal/domain,./internal/application,./internal/dto
 include ../scripts/coverage-gate.mk
 
