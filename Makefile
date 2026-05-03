@@ -1,4 +1,4 @@
-.PHONY: test test-unit test-integration test-coverage test/series-catalog test/user-tracking test/recommendation test/experience-bff test/shared build deps
+.PHONY: test test-unit test-integration test-all test-coverage test/series-catalog test/user-tracking test/recommendation test/experience-bff test/shared build deps
 
 # Run all unit tests (coverage gate applies)
 test-unit:
@@ -20,8 +20,11 @@ test-integration:
 	@echo "=== Running user-tracking integration tests ==="
 	cd user-tracking && $(MAKE) test-integration
 
-# Full test suite
-test: test-unit test-integration
+# Full test suite (unit only by default; use `make test-all` to include integration tests)
+test: test-unit
+
+# Full test suite including integration tests (requires DynamoDB Local)
+test-all: test-unit test-integration
 
 # Run tests for specific service (unit only)
 test/shared:
