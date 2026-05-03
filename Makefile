@@ -70,7 +70,7 @@ deps:
 	@echo "=== All dependencies installed ==="
 
 # Deploy all services to AWS using Terraform
-# Prerequisites: make build, AWS credentials, and required env vars
+# Prerequisites: AWS credentials and required env vars
 # Usage: make deploy TMDB_API_KEY=xxx COGNITO_USER_POOL_ID=yyy COGNITO_CLIENT_ID=zzz
 deploy:
 	@# Validate required environment variables
@@ -89,6 +89,12 @@ deploy:
 		echo "  export COGNITO_CLIENT_ID=<your-cognito-client-id>"; \
 		exit 1; \
 	fi
+	@# Build all Lambda binaries and create deployment packages
+	@echo "=== Building all services ==="
+	@for svc in $(SERVICES); do \
+		echo "Building $$svc..."; \
+		$(MAKE) -C $$svc build || exit 1; \
+	done
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
 	@# series-catalog (no dependencies)
 	@echo "=== Deploying series-catalog ==="
@@ -145,8 +151,7 @@ help:
 	@echo "                            Modules: $(ALL_MODULES)"
 	@echo ""
 	@echo "  Deploy:"
-	@echo "    make deploy             Deploy all services via Terraform"
-	@echo "                            Prerequisites: AWS creds, make build"
+	@echo "    make deploy             Build and deploy all services via Terraform"
 	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"
 	@echo ""
