@@ -23,3 +23,6 @@ tfplan
 .superpowers/
 coverage.out
 coverage.html
+
+# DynamoDB local persistent data
+.dynamodb-data/
