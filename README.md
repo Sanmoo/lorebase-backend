@@ -600,7 +600,9 @@ cd ../..
 cd user-tracking/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan
+terraform plan -out=tfplan \
+  -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
+  -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
 terraform apply tfplan
 rm tfplan
 cd ../..
