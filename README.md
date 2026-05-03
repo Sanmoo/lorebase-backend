@@ -600,7 +600,7 @@ cd ../..
 cd user-tracking/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan -var="series_catalog_url=$(cd ../../series-catalog/terraform && terraform output -raw lambda_function_url)"
+terraform plan -out=tfplan
 terraform apply tfplan
 rm tfplan
 cd ../..
@@ -612,7 +612,7 @@ cd ../..
 cd recommendation/terraform
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan -var="user_tracking_url=$(cd ../../user-tracking/terraform && terraform output -raw lambda_function_url)"
+terraform plan -out=tfplan
 terraform apply tfplan
 rm tfplan
 cd ../..
