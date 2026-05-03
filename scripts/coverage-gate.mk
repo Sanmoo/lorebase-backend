@@ -2,7 +2,7 @@
 # Shared coverage gate — included by each service Makefile.
 # Requires the including Makefile to define COVERAGE_MIN (default 80).
 
-COVERAGE_MIN ?= 80
+COVERAGE_MIN ?= 90
 COVERAGE_OUT ?= coverage.out
 COVERAGE_HTML ?= coverage.html
 EXCLUDE_PKG ?= cmd/api

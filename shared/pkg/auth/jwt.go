@@ -138,6 +138,10 @@ func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID str
 }
 
 func fetchJWKS(region, userPoolID string) (*JWKS, error) {
+	return fetchJWKSWithClient(region, userPoolID, &http.Client{Timeout: 10 * time.Second})
+}
+
+func fetchJWKSWithClient(region, userPoolID string, httpClient *http.Client) (*JWKS, error) {
 	jwksCacheMu.RLock()
 	if jwksCache != nil && time.Since(jwksCacheTime) < jwksCacheTTL {
 		jwksCacheMu.RUnlock()
@@ -155,8 +159,7 @@ func fetchJWKS(region, userPoolID string) (*JWKS, error) {
 
 	jwksURL := fmt.Sprintf("https://cognito-idp.%s.amazonaws.com/%s/.well-known/jwks.json", region, userPoolID)
 
-	client := &http.Client{Timeout: 10 * time.Second}
-	resp, err := client.Get(jwksURL)
+	resp, err := httpClient.Get(jwksURL)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch JWKS: %w", err)
 	}

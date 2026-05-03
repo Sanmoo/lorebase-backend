@@ -4,7 +4,11 @@ import (
 	"crypto/rand"
 	"crypto/rsa"
 	"encoding/base64"
+	"encoding/json"
 	"math/big"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
 	"os"
 	"testing"
 	"time"
@@ -13,6 +17,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func generateTestRSAKey() *rsa.PrivateKey {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	if err != nil {
+		panic(err)
+	}
+	return key
+}
+
+func createTestJWK(pubKey *rsa.PublicKey) JWK {
+	n := base64.RawURLEncoding.EncodeToString(pubKey.N.Bytes())
+	eBytes := big.NewInt(int64(pubKey.E)).Bytes()
+	e := base64.RawURLEncoding.EncodeToString(eBytes)
+	return JWK{N: n, E: e, Kty: "RSA", Alg: "RS256", Use: "sig", Kid: "test-key"}
+}
 
 func TestJWKToRSAPublicKey_Success(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
@@ -278,6 +297,89 @@ func TestValidateToken_WithConfiguredPool(t *testing.T) {
 	_, err = ValidateToken(tokenString)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to fetch JWKS")
+}
+
+type redirectTransport struct {
+	targetURL string
+}
+
+func (rt *redirectTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	u, _ := url.Parse(rt.targetURL)
+	req.URL.Scheme = u.Scheme
+	req.URL.Host = u.Host
+	return http.DefaultTransport.RoundTrip(req)
+}
+
+func TestFetchJWKSWithClient_NetworkFetch(t *testing.T) {
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "net-fetch-key"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jwks := JWKS{Keys: []JWK{jwk}}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(jwks)
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	_, _ = url.Parse(ts.URL)
+	client := &http.Client{
+		Transport: &redirectTransport{targetURL: ts.URL},
+	}
+
+	jwks, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	require.NoError(t, err)
+	assert.Len(t, jwks.Keys, 1)
+	assert.Equal(t, "net-fetch-key", jwks.Keys[0].Kid)
+	assert.NotNil(t, jwksCache)
+}
+
+func TestParseAndValidate_NonRSA(t *testing.T) {
+	token := jwt.NewWithClaims(jwt.SigningMethodHS256, &CognitoClaims{Sub: "user-1", TokenUse: "id"})
+	token.Header["kid"] = "key-1"
+	tokenString, err := token.SignedString([]byte("secret"))
+	require.NoError(t, err)
+
+	key := generateTestRSAKey()
+	_, err = parseAndValidate(tokenString, &key.PublicKey, "")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "unexpected signing method")
+}
+
+func TestParseAndValidate_AccessTokenSkipsAudienceCheck(t *testing.T) {
+	key := generateTestRSAKey()
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &CognitoClaims{
+		Sub:      "user-1",
+		TokenUse: "access",
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(1 * time.Hour)),
+		},
+	})
+	token.Header["kid"] = "key-1"
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+
+	claims, err := parseAndValidate(tokenString, &key.PublicKey, "")
+	require.NoError(t, err)
+	assert.Equal(t, "access", claims.TokenUse)
+}
+
+func TestValidateToken_RegionDefault(t *testing.T) {
+	t.Setenv("COGNITO_USER_POOL_ID", "us-east-1_testpool")
+	os.Unsetenv("AWS_REGION")
+
+	key := generateTestRSAKey()
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &CognitoClaims{Sub: "user-1", TokenUse: "id"})
+	token.Header["kid"] = "key-1"
+	tokenString, _ := token.SignedString(key)
+
+	_, err := ValidateToken(tokenString)
+	assert.Error(t, err)
 }
 
 func TestFetchJWKS_CacheHit(t *testing.T) {

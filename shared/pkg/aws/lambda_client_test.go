@@ -1,12 +1,14 @@
 package aws
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
+	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -99,4 +101,28 @@ func TestNewLambdaClientWithHTTP(t *testing.T) {
 	client := NewLambdaClientWithHTTP(&http.Client{}, false)
 	assert.NotNil(t, client)
 	assert.False(t, client.useSigV4)
+}
+
+func TestLambdaClient_Invoke_SigV4_SignsRequest(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Contains(t, r.Header.Get("Authorization"), "AWS4-HMAC-SHA256")
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"status": "signed"})
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(ts.Client(), true)
+	client.signer = v4.NewSigner()
+	client.creds = aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
+		return aws.Credentials{
+			AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
+			SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+		}, nil
+	})
+	client.region = "us-east-1"
+
+	body, err := client.Invoke(t.Context(), ts.URL, "GET", "/signed", nil, nil, nil)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "signed")
 }
