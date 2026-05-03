@@ -878,12 +878,9 @@ Your TMDB API key format may be wrong. The app supports:
 |----------|----------|-------------|
 | `COGNITO_USER_POOL_ID` | Yes | Cognito User Pool ID |
 | `COGNITO_CLIENT_ID` | Yes | Cognito Client ID |
-| `SERIES_CATALOG_FUNCTION_NAME` | Yes (AWS) | Series Catalog Lambda function name |
-| `SERIES_CATALOG_LOCAL_URL` | Yes (local) | Series Catalog local URL for SAM dev |
-| `USER_TRACKING_FUNCTION_NAME` | Yes (AWS) | User Tracking Lambda function name |
-| `USER_TRACKING_LOCAL_URL` | Yes (local) | User Tracking local URL for SAM dev |
-| `RECOMMENDATION_FUNCTION_NAME` | Yes (AWS) | Recommendation Lambda function name |
-| `RECOMMENDATION_LOCAL_URL` | Yes (local) | Recommendation local URL for SAM dev |
+| `SERIES_CATALOG_URL` | Yes | Series Catalog Lambda Function URL |
+| `USER_TRACKING_URL` | Yes | User Tracking Lambda Function URL |
+| `RECOMMENDATION_URL` | Yes | Recommendation Lambda Function URL |
 | `AWS_REGION` | No | AWS Region (default: us-east-1) |
 
 #### Series Catalog
@@ -900,16 +897,18 @@ Your TMDB API key format may be wrong. The app supports:
 | Variable | Required | Description |
 |----------|----------|-------------|
 | `TABLE_NAME` | Yes | DynamoDB table name |
-| `SERIES_CATALOG_FUNCTION_NAME` | No | Series Catalog Lambda function name (for validation) |
-| `SERIES_CATALOG_LOCAL_URL` | No | Series Catalog local URL (for validation, SAM dev) |
+| `SERIES_CATALOG_URL` | Yes | Series Catalog Lambda Function URL (for validation) |
+| `COGNITO_USER_POOL_ID` | Yes | Cognito User Pool ID (JWT validation) |
+| `COGNITO_CLIENT_ID` | Yes | Cognito App Client ID (JWT validation) |
 | `AWS_REGION` | No | AWS Region (default: us-east-1) |
 
 #### Recommendation
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `USER_TRACKING_FUNCTION_NAME` | Yes | User Tracking Lambda function name |
-| `USER_TRACKING_LOCAL_URL` | Yes (local) | User Tracking local URL for SAM dev |
+| `USER_TRACKING_URL` | Yes | User Tracking Lambda Function URL |
+| `COGNITO_USER_POOL_ID` | Yes | Cognito User Pool ID (JWT validation) |
+| `COGNITO_CLIENT_ID` | Yes | Cognito App Client ID (JWT validation) |
 | `AWS_REGION` | No | AWS Region (default: us-east-1) |
 
 ## Project Structure
