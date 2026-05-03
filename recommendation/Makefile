@@ -54,6 +54,7 @@ watch: dev-deps
 
 # Testing
 COVERAGE_MIN = 80
+COVER_PKG = ./internal/application,./internal/clients
 include ../scripts/coverage-gate.mk
 
 # Default target

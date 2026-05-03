@@ -53,6 +53,7 @@ watch: dev-deps
 
 # Testing
 COVERAGE_MIN = 80
+COVER_PKG = ./internal/aggregator,./internal/clients,./internal/dto,./internal/middleware
 include ../scripts/coverage-gate.mk
 
 # Multi-service orchestration

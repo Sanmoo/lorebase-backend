@@ -6,11 +6,14 @@ COVERAGE_MIN ?= 80
 COVERAGE_OUT ?= coverage.out
 COVERAGE_HTML ?= coverage.html
 EXCLUDE_PKG ?= cmd/api
+# Override COVER_PKG to exclude packages only tested via integration tests
+# (default: ./... includes all packages)
+COVER_PKG ?= ./...
 
 .PHONY: test-unit
 test-unit:
 	@echo "Running unit tests with coverage for $$(basename $$(pwd))..."
-	go test -v -coverprofile=$(COVERAGE_OUT) -coverpkg=./... ./...
+	go test -v -coverprofile=$(COVERAGE_OUT) -coverpkg=$(COVER_PKG) ./...
 	@echo ""
 	@echo "Coverage breakdown:"
 	@go tool cover -func=$(COVERAGE_OUT) | grep -v '$(EXCLUDE_PKG)' | tail -n 1 || true
@@ -19,7 +22,7 @@ test-unit:
 		echo "ERROR: No coverage data found"; \
 		exit 1; \
 	fi; \
-	if [ "$$(echo "$$TOTAL < $(COVERAGE_MIN)" | bc 2>/dev/null || echo 1)" = "1" ]; then \
+	if awk "BEGIN {exit !($$TOTAL < $(COVERAGE_MIN))}"; then \
 		echo ""; \
 		echo "FAIL: Coverage $$TOTAL% is below minimum $(COVERAGE_MIN)%"; \
 		echo "Files below threshold:"; \

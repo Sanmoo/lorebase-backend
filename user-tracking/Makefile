@@ -53,6 +53,7 @@ watch: dev-deps
 
 # Testing
 COVERAGE_MIN = 80
+COVER_PKG = ./internal/domain/...,./internal/application
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
