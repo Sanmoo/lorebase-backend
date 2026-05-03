@@ -1,7 +1,7 @@
 .PHONY: test deps
 
 # Testing
-COVERAGE_MIN = 90
+COVERAGE_MIN = 100
 include ../scripts/coverage-gate.mk
 
 # Dependencies

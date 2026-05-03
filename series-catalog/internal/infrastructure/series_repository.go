@@ -11,15 +11,16 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 type SeriesDynamoRepository struct {
-	client    *dynamodb.Client
+	client    sharedaws.DynamoDBClient
 	tableName string
 }
 
-func NewSeriesDynamoRepository(client *dynamodb.Client, tableName string) ports.SeriesRepository {
+func NewSeriesDynamoRepository(client sharedaws.DynamoDBClient, tableName string) ports.SeriesRepository {
 	return &SeriesDynamoRepository{
 		client:    client,
 		tableName: tableName,

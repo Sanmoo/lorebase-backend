@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
@@ -17,11 +18,11 @@ import (
 )
 
 type TrackingDynamoRepository struct {
-	client    *dynamodb.Client
+	client    sharedaws.DynamoDBClient
 	tableName string
 }
 
-func NewTrackingDynamoRepository(client *dynamodb.Client, tableName string) ports.TrackingRepository {
+func NewTrackingDynamoRepository(client sharedaws.DynamoDBClient, tableName string) ports.TrackingRepository {
 	return &TrackingDynamoRepository{
 		client:    client,
 		tableName: tableName,

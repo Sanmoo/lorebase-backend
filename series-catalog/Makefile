@@ -57,8 +57,7 @@ watch: dev-deps
 	air
 
 # Testing
-COVERAGE_MIN = 90
-COVER_PKG = ./internal/domain,./internal/application,./internal/dto
+COVERAGE_MIN = 100
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
