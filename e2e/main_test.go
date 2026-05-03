@@ -1,6 +1,7 @@
 package e2e
 
 import (
+	"context"
 	"os"
 	"testing"
 
@@ -32,6 +33,7 @@ func TestE2E(t *testing.T) {
 				if err := auth.Authenticate(); err != nil {
 					panic("failed to authenticate: " + err.Error())
 				}
+				dynamo.ClearUserTracking(context.Background(), auth.UserID())
 			})
 		},
 		ScenarioInitializer: func(ctx *godog.ScenarioContext) {

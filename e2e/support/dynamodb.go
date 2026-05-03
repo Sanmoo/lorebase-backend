@@ -188,3 +188,35 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 		})
 	}
 }
+
+func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	result, err := d.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(d.cfg.TrackingTableName),
+		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :sk)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: "USER#" + userId},
+			":sk": &types.AttributeValueMemberS{Value: "TRACKING#"},
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, item := range result.Items {
+		pk := item["PK"].(*types.AttributeValueMemberS).Value
+		sk := item["SK"].(*types.AttributeValueMemberS).Value
+		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: aws.String(d.cfg.TrackingTableName),
+			Key: map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: pk},
+				"SK": &types.AttributeValueMemberS{Value: sk},
+			},
+		})
+	}
+
+	return nil
+}

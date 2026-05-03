@@ -50,11 +50,11 @@ func (a *AuthManager) Authenticate() error {
 		return fmt.Errorf("cognito InitiateAuth failed: %w", err)
 	}
 
-	if output.AuthenticationResult == nil || output.AuthenticationResult.IdToken == nil {
-		return fmt.Errorf("cognito response missing IdToken")
+	if output.AuthenticationResult == nil || output.AuthenticationResult.AccessToken == nil {
+		return fmt.Errorf("cognito response missing AccessToken")
 	}
 
-	token := *output.AuthenticationResult.IdToken
+	token := *output.AuthenticationResult.AccessToken
 	userID, err := extractSubFromJWT(token)
 	if err != nil {
 		return fmt.Errorf("failed to extract sub from token: %w", err)

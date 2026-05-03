@@ -48,6 +48,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 			}
 			results[key] = SearchResult{
 				Series:  series,
+				Title:   series.Title,
 				InCache: true,
 			}
 		}

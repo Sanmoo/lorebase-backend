@@ -10,7 +10,7 @@ Funcionalidade: Recomendações
 
   Cenário: Recomendação sem tracking
     Quando eu peço a próxima recomendação
-    Então devo receber uma recomendação
+    Então devo ser informado que não há recomendações disponíveis
 
   Cenário: Recomendação com séries na lista
     Dado que a série "O Ensaio" existe no catálogo

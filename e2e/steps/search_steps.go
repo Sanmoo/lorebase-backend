@@ -3,6 +3,7 @@ package steps
 import (
 	"context"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -27,7 +28,7 @@ type seriesDetail struct {
 
 func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper) {
 	ctx.Step(`^eu busco por "([^"]*)"$`, func(ctx context.Context, query string) error {
-		resp, err := client.Get("/series?q=" + query)
+		resp, err := client.Get("/series?q=" + url.QueryEscape(query))
 		if err != nil {
 			return fmt.Errorf("search request failed: %w", err)
 		}
