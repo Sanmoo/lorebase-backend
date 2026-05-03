@@ -142,6 +142,21 @@ dynamo-clean: dynamo-stop
 	@echo "=== Removing DynamoDB data ==="
 	@rm -rf $(DYNAMODB_DATA_DIR)
 
+# ── Local Dev: Orchestration ───────────────────────────────
+start-all: build-all dynamo-create-tables
+	@echo "=== Starting all services with goreman ==="
+	@which goreman >/dev/null 2>&1 || { \
+		echo "ERROR: goreman not found. Run: go install github.com/mattn/goreman@latest"; \
+		exit 1; \
+	}
+	@goreman start
+
+stop-all:
+	@echo "=== Stopping all services ==="
+	@-pkill -f "sam local start-api"
+	@$(MAKE) dynamo-stop
+	@echo "=== All services stopped ==="
+
 # Deploy all services to AWS using Terraform
 TF_WORKSPACE ?= dev
 
@@ -226,12 +241,20 @@ deploy-parallel: _validate-deploy-env
 
 # Stop all locally running SAM Lambdas
 stop:
-	@pkill -f "sam local start-api" || true
+	@-pkill -f "sam local start-api"
 	@echo "=== All local Lambdas stopped ==="
 
 # Help
 help:
 	@echo "Available targets:"
+	@echo ""
+	@echo "  Local Dev (start everything with one command):"
+	@echo "    make start-all          Build -> DynamoDB -> all 4 services (goreman)"
+	@echo "    make stop-all           Stop all services + DynamoDB"
+	@echo "    make dynamo-start       Start DynamoDB Local (persistent storage)"
+	@echo "    make dynamo-create-tables  Create both tables + GSIs"
+	@echo "    make dynamo-stop        Stop DynamoDB Local"
+	@echo "    make dynamo-clean       Stop + delete persistent data"
 	@echo ""
 	@echo "  Build:"
 	@echo "    make build              Build all Lambda services"
@@ -239,7 +262,7 @@ help:
 	@echo "                            Services: $(SERVICES)"
 	@echo ""
 	@echo "  Test:"
-	@echo "    make test               Run unit tests in all modules (80% coverage gate)"
+	@echo "    make test               Run unit tests in all modules (90% coverage gate)"
 	@echo "    make test-all           Run unit + integration tests"
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
@@ -255,6 +278,6 @@ help:
 	@echo ""
 	@echo "  Maintenance:"
 	@echo "    make clean              Clean build artifacts from all services"
-	@echo "    make deps               Download Go dependencies for all modules"
+	@echo "    make deps               Download Go dependencies for all modules + goreman"
 	@echo "    make stop               Stop all locally running SAM Lambdas"
 	@echo "    make help               Show this help message"
