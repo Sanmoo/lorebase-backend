@@ -102,7 +102,6 @@ resource "aws_lambda_function" "recommendation_api" {
       USER_TRACKING_URL      = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
       COGNITO_USER_POOL_ID   = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID      = var.frontend_cognito_client_id
-      AWS_REGION             = var.aws_region
     }
   }
 

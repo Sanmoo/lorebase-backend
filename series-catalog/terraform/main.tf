@@ -157,7 +157,6 @@ resource "aws_lambda_function" "series_catalog_api" {
     variables = {
       TABLE_NAME   = aws_dynamodb_table.series_catalog.name
       TMDB_API_KEY = var.tmdb_api_key
-      AWS_REGION   = var.aws_region
     }
   }
 
