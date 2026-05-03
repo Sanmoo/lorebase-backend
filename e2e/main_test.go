@@ -1,0 +1,54 @@
+package e2e
+
+import (
+	"os"
+	"testing"
+
+	"github.com/cucumber/godog"
+	"github.com/lorebase/lorebase-backend/e2e/steps"
+	"github.com/lorebase/lorebase-backend/e2e/support"
+)
+
+var testState *support.TestState
+
+func TestE2E(t *testing.T) {
+	if os.Getenv("E2E_COGNITO_USERNAME") == "" || os.Getenv("E2E_COGNITO_PASSWORD") == "" {
+		t.Skip("E2E_COGNITO_USERNAME and E2E_COGNITO_PASSWORD must be set")
+	}
+
+	cfg, err := support.LoadConfig()
+	if err != nil {
+		t.Fatalf("failed to load config: %v", err)
+	}
+
+	auth := support.NewAuthManager(cfg)
+	httpClient := support.NewHTTPClient(cfg, auth)
+	dynamo := support.NewDynamoHelper(cfg)
+	testState = support.NewTestState()
+
+	suite := godog.TestSuite{
+		TestSuiteInitializer: func(ctx *godog.TestSuiteContext) {
+			ctx.BeforeSuite(func() {
+				if err := auth.Authenticate(); err != nil {
+					panic("failed to authenticate: " + err.Error())
+				}
+			})
+		},
+		ScenarioInitializer: func(ctx *godog.ScenarioContext) {
+			steps.RegisterCommonSteps(ctx, testState, httpClient, dynamo)
+			steps.RegisterSearchSteps(ctx, testState, httpClient, dynamo)
+			steps.RegisterDashboardSteps(ctx, testState, httpClient)
+			steps.RegisterTrackingSteps(ctx, testState, httpClient, dynamo)
+			steps.RegisterRecommendationSteps(ctx, testState, httpClient)
+		},
+		Options: &godog.Options{
+			Format:   "pretty",
+			Paths:    []string{"features/"},
+			TestingT: t,
+		},
+	}
+
+	if suite.Run() != 0 {
+		t.Fatal("non-zero status returned, failed to run e2e tests")
+	}
+}

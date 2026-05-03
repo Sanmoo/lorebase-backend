@@ -1,0 +1,97 @@
+package support
+
+import (
+	"bytes"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"time"
+)
+
+type HTTPClient struct {
+	cfg    *Config
+	auth   *AuthManager
+	client *http.Client
+}
+
+type APIResponse struct {
+	StatusCode int
+	Body       []byte
+	Headers    http.Header
+}
+
+func NewHTTPClient(cfg *Config, auth *AuthManager) *HTTPClient {
+	return &HTTPClient{
+		cfg:  cfg,
+		auth: auth,
+		client: &http.Client{
+			Timeout: 30 * time.Second,
+		},
+	}
+}
+
+func (c *HTTPClient) do(method, path string, body interface{}) (*APIResponse, error) {
+	var bodyReader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request body: %w", err)
+		}
+		bodyReader = bytes.NewReader(data)
+	}
+
+	url := c.cfg.BFFBaseURL + path
+	req, err := http.NewRequest(method, url, bodyReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+c.auth.Token())
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response body: %w", err)
+	}
+
+	return &APIResponse{
+		StatusCode: resp.StatusCode,
+		Body:       respBody,
+		Headers:    resp.Header,
+	}, nil
+}
+
+func (c *HTTPClient) Get(path string) (*APIResponse, error) {
+	return c.do(http.MethodGet, path, nil)
+}
+
+func (c *HTTPClient) Post(path string, body interface{}) (*APIResponse, error) {
+	return c.do(http.MethodPost, path, body)
+}
+
+func (c *HTTPClient) Put(path string, body interface{}) (*APIResponse, error) {
+	return c.do(http.MethodPut, path, body)
+}
+
+func (c *HTTPClient) Delete(path string) (*APIResponse, error) {
+	return c.do(http.MethodDelete, path, nil)
+}
+
+func (r *APIResponse) JSON(target interface{}) error {
+	return json.Unmarshal(r.Body, target)
+}
+
+func (r *APIResponse) String() string {
+	return string(r.Body)
+}
+
+func (c *HTTPClient) UserID() string {
+	return c.auth.UserID()
+}
