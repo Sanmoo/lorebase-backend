@@ -1,0 +1,70 @@
+package steps
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/cucumber/godog"
+	"github.com/lorebase/lorebase-backend/e2e/support"
+	"github.com/lorebase/lorebase-backend/e2e/testdata"
+)
+
+func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper) {
+	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
+		state.Reset()
+		return ctx, nil
+	})
+
+	sc.After(func(ctx context.Context, s *godog.Scenario, err error) (context.Context, error) {
+		dynamo.Cleanup(ctx, state.CleanupKeys)
+		return ctx, nil
+	})
+
+	sc.Step(`^que estou autenticado no sistema$`, func(ctx context.Context) error {
+		return nil
+	})
+
+	sc.Step(`^que a série "([^"]*)" existe no catálogo$`, func(ctx context.Context, title string) error {
+		s, ok := testdata.FindSeries(title)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", title)
+		}
+		if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons); err != nil {
+			return fmt.Errorf("failed to seed series %q: %w", title, err)
+		}
+		state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+		state.Set("seededSeries:"+title, s.SeriesID)
+		return nil
+	})
+
+	sc.Step(`^que eu acompanho "([^"]*)" como "([^"]*)"$`, func(ctx context.Context, title, status string) error {
+		s, ok := testdata.FindSeries(title)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", title)
+		}
+
+		if state.Get("seededSeries:"+title) == "" {
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			state.Set("seededSeries:"+title, s.SeriesID)
+		}
+
+		resp, err := client.Post("/tracking", map[string]string{
+			"seriesId": s.SeriesID,
+			"status":   status,
+		})
+		if err != nil {
+			return fmt.Errorf("start tracking request failed: %w", err)
+		}
+		if resp.StatusCode != 201 {
+			return fmt.Errorf("expected 201 starting tracking, got %d: %s", resp.StatusCode, resp.String())
+		}
+
+		state.TrackCleanup("tracking", "USER#"+client.UserID(), "TRACKING#"+s.SeriesID)
+		state.Set("trackedSeries:"+title, s.SeriesID)
+		state.LastTrackedSeriesID = s.SeriesID
+		return nil
+	})
+}

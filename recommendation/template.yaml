@@ -21,6 +21,7 @@ Resources:
         Variables:
           AWS_REGION: us-east-1
           USER_TRACKING_URL: http://host.docker.internal:3001
+          COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
       Events:
         ApiEvent:
           Type: Api
