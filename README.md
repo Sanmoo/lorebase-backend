@@ -575,6 +575,8 @@ All errors follow a consistent format:
 - [ ] AWS CLI configured with credentials
 - [ ] Terraform installed (1.5+)
 - [ ] TMDB_API_KEY environment variable set
+- [ ] COGNITO_USER_POOL_ID environment variable set
+- [ ] COGNITO_CLIENT_ID environment variable set
 - [ ] All Lambda functions built
 - [ ] Terraform backend configured (optional)
 
