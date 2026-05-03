@@ -52,14 +52,9 @@ watch: dev-deps
 	air
 
 # Testing
-test:
-	@echo "Running unit tests..."
-	go test -v ./...
-
-test-coverage:
-	@echo "Running tests with coverage..."
-	go test -v -coverprofile=coverage.out ./...
-	go tool cover -html=coverage.out -o coverage.html
+COVERAGE_MIN = 80
+COVER_PKG = ./internal/domain/...,./internal/application
+include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
 dynamo-up:

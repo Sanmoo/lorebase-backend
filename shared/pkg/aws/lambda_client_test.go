@@ -1,0 +1,102 @@
+package aws
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"testing"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+func TestSha256Hex_NilData(t *testing.T) {
+	result := sha256Hex(nil)
+	assert.Equal(t, "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855", result)
+}
+
+func TestSha256Hex_WithData(t *testing.T) {
+	result := sha256Hex([]byte("hello"))
+	assert.Len(t, result, 64)
+}
+
+func TestLambdaClient_Invoke_NoSigV4_Success(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "GET", r.Method)
+		assert.Equal(t, "/test-path", r.URL.Path)
+		assert.Equal(t, "bar", r.URL.Query().Get("foo"))
+		assert.Equal(t, "Bearer token123", r.Header.Get("Authorization"))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		json.NewEncoder(w).Encode(map[string]string{"status": "ok"})
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(ts.Client(), false)
+
+	body, err := client.Invoke(t.Context(), ts.URL, "GET", "/test-path",
+		map[string]string{"foo": "bar"}, nil,
+		map[string]string{"Authorization": "Bearer token123"})
+	require.NoError(t, err)
+	var result map[string]string
+	require.NoError(t, json.Unmarshal(body, &result))
+	assert.Equal(t, "ok", result["status"])
+}
+
+func TestLambdaClient_Invoke_WithBody(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "POST", r.Method)
+		assert.Equal(t, "application/json", r.Header.Get("Content-Type"))
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(map[string]string{"created": "yes"})
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(ts.Client(), false)
+	reqBody, _ := json.Marshal(map[string]string{"key": "test"})
+
+	body, err := client.Invoke(t.Context(), ts.URL, "POST", "/create", nil, reqBody, nil)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), "created")
+}
+
+func TestLambdaClient_Invoke_ErrorResponse(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+		w.Write([]byte(`{"error":"not found"}`))
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(ts.Client(), false)
+	_, err := client.Invoke(t.Context(), ts.URL, "GET", "/missing", nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "not found")
+}
+
+func TestLambdaClient_Invoke_InvalidURL(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{}, false)
+	_, err := client.Invoke(t.Context(), "://invalid-url", "GET", "/", nil, nil, nil)
+	require.Error(t, err)
+}
+
+func TestNewLambdaClient(t *testing.T) {
+	t.Setenv("AWS_EXECUTION_ENV", "")
+	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
+	require.NoError(t, err)
+	assert.False(t, client.useSigV4)
+}
+
+func TestNewLambdaClient_LambdaMode(t *testing.T) {
+	t.Setenv("AWS_EXECUTION_ENV", "AWS_Lambda_go1.26")
+	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
+	require.NoError(t, err)
+	assert.True(t, client.useSigV4)
+}
+
+func TestNewLambdaClientWithHTTP(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{}, false)
+	assert.NotNil(t, client)
+	assert.False(t, client.useSigV4)
+}

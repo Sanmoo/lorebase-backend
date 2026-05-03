@@ -1,67 +1,70 @@
-.PHONY: build test clean deps deploy
-.PHONY: build/series-catalog build/user-tracking build/recommendation build/experience-bff
-.PHONY: test/series-catalog test/user-tracking test/recommendation test/experience-bff test/shared
-
-# Services with Lambda binaries
 SERVICES := series-catalog user-tracking recommendation experience-bff
-
-# All Go modules including shared library
 ALL_MODULES := $(SERVICES) shared
 
-# Terraform deployment order (dependency order for remote state)
-DEPLOY_ORDER := series-catalog user-tracking recommendation experience-bff
+.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy help
+.PHONY: $(addprefix test/,$(ALL_MODULES))
+.PHONY: $(addprefix build/,$(SERVICES))
 
-# Terraform workspace (override with TF_WORKSPACE env var)
-TF_WORKSPACE ?= dev
+# Run all unit tests (coverage gate applies)
+test-unit:
+	@echo "=== Running shared unit tests ==="
+	cd shared && $(MAKE) test-unit
+	@echo "=== Running series-catalog unit tests ==="
+	cd series-catalog && $(MAKE) test-unit
+	@echo "=== Running user-tracking unit tests ==="
+	cd user-tracking && $(MAKE) test-unit
+	@echo "=== Running recommendation unit tests ==="
+	cd recommendation && $(MAKE) test-unit
+	@echo "=== Running experience-bff unit tests ==="
+	cd experience-bff && $(MAKE) test-unit
 
-# Default target
-all: build
+# Run integration tests (requires DynamoDB Local)
+test-integration:
+	@echo "=== Running series-catalog integration tests ==="
+	cd series-catalog && $(MAKE) test-integration
+	@echo "=== Running user-tracking integration tests ==="
+	cd user-tracking && $(MAKE) test-integration
+
+# Full test suite (unit only by default; use `make test-all` to include integration tests)
+test: test-unit
+
+# Full test suite including integration tests (requires DynamoDB Local)
+test-all: test-unit test-integration
+
+# Run tests for specific service (unit only)
+test/shared:
+	cd shared && $(MAKE) test-unit
+
+test/series-catalog:
+	cd series-catalog && $(MAKE) test-unit
+
+test/user-tracking:
+	cd user-tracking && $(MAKE) test-unit
+
+test/recommendation:
+	cd recommendation && $(MAKE) test-unit
+
+test/experience-bff:
+	cd experience-bff && $(MAKE) test-unit
 
 # Build all services
 build:
-	@for svc in $(SERVICES); do \
-		echo "=== Building $$svc ==="; \
-		$(MAKE) -C $$svc build || exit 1; \
-	done
-	@echo "=== All services built successfully ==="
+	cd series-catalog && $(MAKE) build
+	cd user-tracking && $(MAKE) build
+	cd recommendation && $(MAKE) build
+	cd experience-bff && $(MAKE) build
 
 # Build specific service
 build/%:
-	@if echo "$(SERVICES)" | grep -qw "$*"; then \
-		$(MAKE) -C $* build; \
-	else \
-		echo "Unknown service: $*"; \
-		echo "Available: $(SERVICES)"; \
-		exit 1; \
-	fi
+	$(MAKE) -C $* build
 
-# Test all modules
-test:
-	@for mod in $(ALL_MODULES); do \
-		echo "=== Testing $$mod ==="; \
-		$(MAKE) -C $$mod test || exit 1; \
-	done
-	@echo "=== All tests passed ==="
-
-# Test specific module
-test/%:
-	@if echo "$(ALL_MODULES)" | grep -qw "$*"; then \
-		$(MAKE) -C $* test; \
-	else \
-		echo "Unknown module: $*"; \
-		echo "Available: $(ALL_MODULES)"; \
-		exit 1; \
-	fi
-
-# Clean all services
+# Clean build artifacts from all services
 clean:
 	@for svc in $(SERVICES); do \
-		echo "=== Cleaning $$svc ==="; \
 		$(MAKE) -C $$svc clean; \
 	done
-	@echo "=== All services cleaned ==="
 
-# Download dependencies for all modules
+# Install dependencies for all modules
 deps:
 	@for mod in $(ALL_MODULES); do \
 		echo "=== Installing deps for $$mod ==="; \
@@ -70,10 +73,10 @@ deps:
 	@echo "=== All dependencies installed ==="
 
 # Deploy all services to AWS using Terraform
-# Prerequisites: AWS credentials and required env vars
-# Usage: make deploy TMDB_API_KEY=xxx COGNITO_USER_POOL_ID=yyy COGNITO_CLIENT_ID=zzz
+TF_WORKSPACE ?= dev
+DEPLOY_ORDER := series-catalog user-tracking recommendation experience-bff
+
 deploy:
-	@# Validate required environment variables
 	@if [ -z "$(TMDB_API_KEY)" ]; then \
 		echo "ERROR: TMDB_API_KEY is required"; \
 		echo "  export TMDB_API_KEY=<your-tmdb-api-key>"; \
@@ -89,14 +92,12 @@ deploy:
 		echo "  export COGNITO_CLIENT_ID=<your-cognito-client-id>"; \
 		exit 1; \
 	fi
-	@# Build all Lambda binaries and create deployment packages
 	@echo "=== Building all services ==="
 	@for svc in $(SERVICES); do \
 		echo "Building $$svc..."; \
 		$(MAKE) -C $$svc build || exit 1; \
 	done
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
-	@# series-catalog (no dependencies)
 	@echo "=== Deploying series-catalog ==="
 	cd series-catalog/terraform && \
 		terraform init -input=false && \
@@ -104,7 +105,6 @@ deploy:
 		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
-	@# user-tracking (depends on series-catalog)
 	@echo "=== Deploying user-tracking ==="
 	cd user-tracking/terraform && \
 		terraform init -input=false && \
@@ -114,7 +114,6 @@ deploy:
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
-	@# recommendation (depends on user-tracking)
 	@echo "=== Deploying recommendation ==="
 	cd recommendation/terraform && \
 		terraform init -input=false && \
@@ -124,7 +123,6 @@ deploy:
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
-	@# experience-bff (depends on all three)
 	@echo "=== Deploying experience-bff ==="
 	cd experience-bff/terraform && \
 		terraform init -input=false && \
@@ -146,7 +144,10 @@ help:
 	@echo "                            Services: $(SERVICES)"
 	@echo ""
 	@echo "  Test:"
-	@echo "    make test               Run tests in all modules"
+	@echo "    make test               Run unit tests in all modules (80% coverage gate)"
+	@echo "    make test-all           Run unit + integration tests"
+	@echo "    make test-unit          Run unit tests only"
+	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
 	@echo "    make test/<module>      Test specific module"
 	@echo "                            Modules: $(ALL_MODULES)"
 	@echo ""

@@ -1,0 +1,348 @@
+package infrastructure
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+)
+
+type mockTransport struct {
+	fn func(req *http.Request) (*http.Response, error)
+}
+
+func (m *mockTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return m.fn(req)
+}
+
+func jsonResponse(v any) *http.Response {
+	b, _ := json.Marshal(v)
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Body:       io.NopCloser(strings.NewReader(string(b))),
+	}
+}
+
+func TestIsJWT_JWTKey(t *testing.T) {
+	client := &HttpTmdbClient{apiKey: "eyJhbGciOiJIUzI1NiJ9.eyJ"}
+	assert.True(t, client.isJWT())
+}
+
+func TestIsJWT_RegularKey(t *testing.T) {
+	client := &HttpTmdbClient{apiKey: "abc123def456"}
+	assert.False(t, client.isJWT())
+}
+
+func TestIsJWT_EmptyKey(t *testing.T) {
+	client := &HttpTmdbClient{apiKey: ""}
+	assert.False(t, client.isJWT())
+}
+
+func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
+	var capturedReq *http.Request
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					capturedReq = req
+					return jsonResponse(tmdbSearchResponse{
+						Results: []tmdbSearchResult{
+							{
+								Id:          123,
+								Title:       "Test Show",
+								Description: "A test show",
+								GenreIds:    []int{18},
+								PosterPath:  "/poster.jpg",
+							},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "test-show")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	assert.Equal(t, 123, results[0].Id)
+	assert.Equal(t, "Test Show", results[0].Title)
+	assert.Equal(t, "A test show", results[0].Description)
+	assert.Equal(t, "Drama", results[0].Genre)
+	assert.Equal(t, "https://image.tmdb.org/t/p/w500/poster.jpg", results[0].PosterUrl)
+
+	require.NotNil(t, capturedReq)
+	assert.Equal(t, "/3/search/tv", capturedReq.URL.Path)
+	assert.Equal(t, "test-show", capturedReq.URL.Query().Get("query"))
+	assert.Equal(t, "fake-key", capturedReq.URL.Query().Get("api_key"))
+	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
+}
+
+func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return jsonResponse(tmdbSearchResponse{Results: []tmdbSearchResult{}}), nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "nonexistent")
+	require.NoError(t, err)
+	assert.Empty(t, results)
+}
+
+func TestHttpTmdbClient_SearchSeries_Non200(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusUnauthorized,
+						Body:       io.NopCloser(strings.NewReader("")),
+					}, nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "test")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "401")
+	assert.Nil(t, results)
+}
+
+func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
+	var capturedReq *http.Request
+	client := &HttpTmdbClient{
+		apiKey: "eyJhbGciOiJIUzI1NiJ9.test",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					capturedReq = req
+					return jsonResponse(tmdbSearchResponse{
+						Results: []tmdbSearchResult{
+							{
+								Id:          456,
+								Title:       "JWT Show",
+								Description: "Authenticated with JWT",
+								GenreIds:    []int{35},
+								PosterPath:  "/jwt.jpg",
+							},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "jwt-show")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+	assert.Equal(t, "JWT Show", results[0].Title)
+	assert.Equal(t, "Comedy", results[0].Genre)
+
+	require.NotNil(t, capturedReq)
+	assert.Empty(t, capturedReq.URL.Query().Get("api_key"))
+	assert.Equal(t, "Bearer eyJhbGciOiJIUzI1NiJ9.test", capturedReq.Header.Get("Authorization"))
+	assert.Equal(t, "application/json;charset=utf-8", capturedReq.Header.Get("Content-Type"))
+	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
+	var capturedReq *http.Request
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					capturedReq = req
+					return jsonResponse(tmdbSeriesDetails{
+						Id:              789,
+						Title:           "Detailed Show",
+						Description:     "Full details",
+						NumberOfSeasons: 5,
+						PosterPath:      "/details.jpg",
+						Genres: []struct {
+							Id   int    `json:"id"`
+							Name string `json:"name"`
+						}{
+							{Id: 18, Name: "Drama"},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 789)
+	require.NoError(t, err)
+	assert.Equal(t, "Detailed Show", series.Title)
+	assert.Equal(t, "Full details", series.Description)
+	assert.Equal(t, domain.GenreDrama, series.Genre)
+	assert.Equal(t, 5, series.TotalSeasons)
+	assert.Equal(t, "https://image.tmdb.org/t/p/w500/details.jpg", series.PosterUrl)
+	assert.Equal(t, "789", series.TmdbId)
+
+	require.NotNil(t, capturedReq)
+	assert.Equal(t, "/3/tv/789", capturedReq.URL.Path)
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return jsonResponse(tmdbSeriesDetails{
+						Id:              101,
+						Title:           "Multi Genre",
+						Description:     "Has multiple genres",
+						NumberOfSeasons: 3,
+						Genres: []struct {
+							Id   int    `json:"id"`
+							Name string `json:"name"`
+						}{
+							{Id: 35, Name: "Comedy"},
+							{Id: 10749, Name: "Romance"},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 101)
+	require.NoError(t, err)
+	assert.Equal(t, domain.GenreComedy, series.Genre)
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_Non200(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusNotFound,
+						Body:       io.NopCloser(strings.NewReader("")),
+					}, nil
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 999)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "404")
+	assert.Nil(t, series)
+}
+
+func TestMapGenreIds(t *testing.T) {
+	client := &HttpTmdbClient{}
+
+	tests := []struct {
+		name string
+		ids  []int
+		want string
+	}{
+		{"drama", []int{18}, "Drama"},
+		{"comedy", []int{35}, "Comedy"},
+		{"action", []int{10759}, "Action"},
+		{"scifi", []int{10765}, "Sci-Fi"},
+		{"horror", []int{27}, "Horror"},
+		{"thriller maps to horror", []int{53}, "Horror"},
+		{"romance", []int{10749}, "Romance"},
+		{"unknown", []int{999}, "Other"},
+		{"empty", []int{}, "Other"},
+		{"first genre wins", []int{18, 35}, "Drama"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := client.mapGenreIds(tt.ids)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestMapGenreId(t *testing.T) {
+	client := &HttpTmdbClient{}
+
+	tests := []struct {
+		id   int
+		want domain.Genre
+	}{
+		{18, domain.GenreDrama},
+		{35, domain.GenreComedy},
+		{10759, domain.GenreAction},
+		{10765, domain.GenreSciFi},
+		{27, domain.GenreHorror},
+		{53, domain.GenreHorror},
+		{10749, domain.GenreRomance},
+		{999, domain.GenreOther},
+		{0, domain.GenreOther},
+	}
+	for _, tt := range tests {
+		t.Run(string(tt.want), func(t *testing.T) {
+			got := client.mapGenreId(tt.id)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestMapGenreName(t *testing.T) {
+	client := &HttpTmdbClient{}
+
+	tests := []struct {
+		name string
+		want domain.Genre
+	}{
+		{"Drama", domain.GenreDrama},
+		{"Comedy", domain.GenreComedy},
+		{"Action", domain.GenreAction},
+		{"Action & Adventure", domain.GenreAction},
+		{"Science Fiction", domain.GenreSciFi},
+		{"Sci-Fi & Fantasy", domain.GenreSciFi},
+		{"Horror", domain.GenreHorror},
+		{"Thriller", domain.GenreHorror},
+		{"Romance", domain.GenreRomance},
+		{"Unknown Genre", domain.GenreOther},
+		{"", domain.GenreOther},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := client.mapGenreName(tt.name)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestBuildPosterUrl(t *testing.T) {
+	client := &HttpTmdbClient{}
+
+	tests := []struct {
+		name string
+		path string
+		want string
+	}{
+		{"valid path", "/abc.jpg", "https://image.tmdb.org/t/p/w500/abc.jpg"},
+		{"with subdirectories", "/path/to/poster.jpg", "https://image.tmdb.org/t/p/w500/path/to/poster.jpg"},
+		{"empty path", "", ""},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := client.buildPosterUrl(tt.path)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
