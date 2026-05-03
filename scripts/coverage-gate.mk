@@ -5,7 +5,7 @@
 COVERAGE_MIN ?= 80
 COVERAGE_OUT ?= coverage.out
 COVERAGE_HTML ?= coverage.html
-EXCLUDE_PKG ?= ./cmd/api
+EXCLUDE_PKG ?= cmd/api
 
 .PHONY: test-unit
 test-unit:
