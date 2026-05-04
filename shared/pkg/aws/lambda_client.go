@@ -67,19 +67,26 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 		return nil, fmt.Errorf("failed to create request: %w", err)
 	}
 
-	if body != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
+	req.Host = req.URL.Host
+
+	req.Header.Set("Content-Type", "application/json")
 
 	for k, v := range headers {
 		req.Header.Set(k, v)
 	}
 
 	if c.useSigV4 && c.signer != nil {
+		fmt.Printf("[lambda_client] SigV4 signing: %s %s (region=%s)\n", method, parsedURL.String(), c.region)
 		creds, err := c.creds.Retrieve(ctx)
 		if err != nil {
+			fmt.Printf("[lambda_client] Credential retrieval FAILED: %v\n", err)
 			return nil, fmt.Errorf("failed to retrieve credentials for SigV4: %w", err)
 		}
+		keyPrefix := creds.AccessKeyID
+		if len(keyPrefix) > 8 {
+			keyPrefix = keyPrefix[:8]
+		}
+		fmt.Printf("[lambda_client] Credentials OK (AccessKeyID prefix: %s...)\n", keyPrefix)
 		if err := c.signer.SignHTTP(ctx, creds, req, sha256Hex(body), "lambda", c.region, time.Now()); err != nil {
 			return nil, fmt.Errorf("failed to sign request: %w", err)
 		}
@@ -96,7 +103,10 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
+	fmt.Printf("[lambda_client] Response: %d for %s %s\n", resp.StatusCode, method, parsedURL.String())
+
 	if resp.StatusCode >= 400 {
+		fmt.Printf("[lambda_client] ERROR body: %s\n", string(responseBody))
 		return nil, &errors.DomainError{
 			Code:       "LAMBDA_ERROR",
 			Message:    string(responseBody),
