@@ -12,7 +12,7 @@ import (
 
 // SeriesHandler handles series-related requests
 type SeriesHandler struct {
-	client *clients.SeriesCatalogClient
+	client clients.SeriesCatalogGetter
 	log    httputil.Logger
 }
 

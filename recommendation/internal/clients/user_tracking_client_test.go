@@ -51,6 +51,20 @@ func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
 	assert.Empty(t, ids)
 }
 
+func TestUserTrackingClient_GetWantToWatchList_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`invalid json`))
+	}))
+	defer ts.Close()
+
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+
+	_, err := client.GetWantToWatchList(context.Background(), "user-1", "")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "parse user tracking response")
+}
+
 func TestUserTrackingClient_GetWantToWatchList_APIError(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

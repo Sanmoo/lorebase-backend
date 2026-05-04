@@ -1,0 +1,19 @@
+package clients
+
+import "context"
+
+type SeriesCatalogGetter interface {
+	Search(ctx context.Context, query string, limit int) (*SearchResponse, error)
+	Get(ctx context.Context, seriesID string) (*Series, error)
+}
+
+type UserTrackingOperator interface {
+	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string) (*ListTrackingResponse, error)
+	StartTracking(ctx context.Context, userID, seriesID, status, authToken string) (*TrackedSeries, error)
+	UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string) (*TrackedSeries, error)
+	DeleteTracking(ctx context.Context, userID, seriesID, authToken string) error
+}
+
+type RecommendationGetter interface {
+	GetNextRecommendation(ctx context.Context, userID string, authToken string) (*Recommendation, error)
+}

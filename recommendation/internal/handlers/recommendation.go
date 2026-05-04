@@ -15,7 +15,7 @@ import (
 )
 
 type RecommendationHandler struct {
-	useCase *application.RecommendationUseCase
+	useCase application.RecommendationExecutor
 	log     *logger.Logger
 }
 

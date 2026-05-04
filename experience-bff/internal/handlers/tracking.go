@@ -13,7 +13,7 @@ import (
 
 // TrackingHandler handles tracking-related requests
 type TrackingHandler struct {
-	client *clients.UserTrackingClient
+	client clients.UserTrackingOperator
 	log    httputil.Logger
 }
 
