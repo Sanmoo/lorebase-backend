@@ -26,3 +26,6 @@ coverage.html
 
 # DynamoDB local persistent data
 .dynamodb-data/
+
+# go-mutesting report artifacts
+report.json

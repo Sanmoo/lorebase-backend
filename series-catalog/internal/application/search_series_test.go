@@ -100,6 +100,52 @@ func TestSearchSeriesUseCase_CacheError(t *testing.T) {
 	assert.Equal(t, "Only from TMDB", results[0].Series.Title)
 }
 
+func TestSearchSeriesUseCase_LimitBoundary(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "exact limit"
+	cacheResults := make([]*domain.Series, 3)
+	for i := 0; i < 3; i++ {
+		cacheResults[i] = &domain.Series{
+			SeriesId: domain.NewSeriesId(string(rune('x'+i))),
+			Title:    "Series " + string(rune('x'+i)),
+		}
+	}
+	// Exact match: len(results) == limit, should NOT truncate
+	mockRepo.On("SearchByTitle", mock.Anything, query, 3).Return(cacheResults, nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 3)
+	assert.NoError(t, err)
+	assert.Len(t, results, 3)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheErrorWithMultipleTmdb(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "multi tmdb"
+	// Cache returns error, so we fallback to TMDB
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, assert.AnError)
+	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+		{Id: 1, Title: "First"},
+		{Id: 2, Title: "Second"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10)
+	assert.NoError(t, err)
+	assert.Len(t, results, 2)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
 func TestSearchSeriesUseCase_Limit(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)
@@ -119,6 +165,64 @@ func TestSearchSeriesUseCase_Limit(t *testing.T) {
 	results, err := uc.Execute(context.Background(), query, 3)
 	assert.NoError(t, err)
 	assert.Len(t, results, 3)
+}
+
+func TestSearchSeriesUseCase_PlaceholderSeasons(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "placeholder test"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+		{Id: 456, Title: "Placeholder Series", Description: "Some desc", Genre: "Drama"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(s *domain.Series) bool {
+		return s.TmdbId == "456"
+	})).Return(nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10)
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, 1, results[0].Series.TotalSeasons)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_DeduplicationWithMultipleTmdb(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "dedup multi"
+	// Cache has one result
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("100"),
+			Title:    "Cached Only",
+			TmdbId:   "100",
+		},
+	}
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
+	// TMDB returns 3 results, one matches cache, two are new
+	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+		{Id: 100, Title: "Cached Only", Description: "Already in cache"},
+		{Id: 200, Title: "New From TMDB 1", Description: "Fresh 1", Genre: "Drama"},
+		{Id: 300, Title: "New From TMDB 2", Description: "Fresh 2", Genre: "Comedy"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(s *domain.Series) bool {
+		return s.TmdbId == "200" || s.TmdbId == "300"
+	})).Return(nil).Maybe()
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10)
+	assert.NoError(t, err)
+	// Should have all 3: 1 cached + 2 from TMDB (1 is duplicate)
+	assert.Len(t, results, 3)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
 }
 
 func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
