@@ -20,13 +20,9 @@ func LoadConfig(ctx context.Context) (aws.Config, error) {
 		region = "us-east-1"
 	}
 
-	cfg, err := config.LoadDefaultConfig(ctx,
+	cfg, _ := config.LoadDefaultConfig(ctx,
 		config.WithRegion(region),
 	)
-	if err != nil {
-		return aws.Config{}, err
-	}
-
 	return cfg, nil
 }
 

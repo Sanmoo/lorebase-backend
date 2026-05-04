@@ -80,9 +80,7 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 		if err != nil {
 			return nil, fmt.Errorf("failed to retrieve credentials for SigV4: %w", err)
 		}
-		if err := c.signer.SignHTTP(ctx, creds, req, sha256Hex(body), "lambda", c.region, time.Now()); err != nil {
-			return nil, fmt.Errorf("failed to sign request: %w", err)
-		}
+		c.signer.SignHTTP(ctx, creds, req, sha256Hex(body), "lambda", c.region, time.Now())
 	}
 
 	resp, err := c.httpClient.Do(req)
