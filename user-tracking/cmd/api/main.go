@@ -154,6 +154,12 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 		authHeader = request.Headers["Authorization"]
 	}
 
+	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") && !strings.HasPrefix(authHeader, "bearer ") {
+		if xfa := request.Headers["x-forwarded-authorization"]; xfa != "" {
+			authHeader = xfa
+		}
+	}
+
 	if authHeader != "" {
 		tokenString := strings.TrimPrefix(authHeader, "Bearer ")
 		tokenString = strings.TrimPrefix(tokenString, "bearer ")
