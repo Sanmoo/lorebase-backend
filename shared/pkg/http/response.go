@@ -132,3 +132,37 @@ func mustMarshalError(code, message string) []byte {
 	})
 	return body
 }
+
+func ServiceErrorResponseV2(logger Logger, msg string, err error) events.APIGatewayV2HTTPResponse {
+	if de := findDomainError(err); de != nil && de.StatusCode >= 400 && de.StatusCode < 500 {
+		return events.APIGatewayV2HTTPResponse{
+			StatusCode: de.StatusCode,
+			Body:       string(mustMarshalError(de.Code, messageForStatus(de.StatusCode, de.Message))),
+		}
+	}
+	return InternalErrorResponseV2(logger, msg, err)
+}
+
+func InternalErrorResponseV2(logger Logger, msg string, err error) events.APIGatewayV2HTTPResponse {
+	logger.Error(msg, err, nil)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusInternalServerError,
+		Body:       string(mustMarshalError("INTERNAL_ERROR", "Internal server error")),
+	}
+}
+
+func messageForStatus(status int, fallback string) string {
+	switch status {
+	case http.StatusNotFound:
+		return "Resource not found"
+	case http.StatusBadRequest:
+		return "Invalid request"
+	case http.StatusConflict:
+		return "Resource conflict"
+	default:
+		if fallback != "" {
+			return fallback
+		}
+		return fmt.Sprintf("Downstream error: %d", status)
+	}
+}
