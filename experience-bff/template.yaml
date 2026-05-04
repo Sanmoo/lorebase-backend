@@ -29,31 +29,8 @@ Resources:
         ApiEvent:
           Type: HttpApi
           Properties:
-            ApiId: !Ref ExperienceBffApiGateway
             Path: /{proxy+}
             Method: ANY
-            PayloadFormatVersion: "2.0"
-
-  ExperienceBffApiGateway:
-    Type: AWS::Serverless::HttpApi
-    Properties:
-      Name: experience-bff-api-local
-      StageName: local
-      CorsConfiguration:
-        AllowMethods:
-          - GET
-          - POST
-          - PUT
-          - DELETE
-          - OPTIONS
-        AllowHeaders:
-          - Content-Type
-          - X-Amz-Date
-          - Authorization
-          - X-Api-Key
-          - X-Amz-Security-Token
-        AllowOrigins:
-          - '*'
 
 Outputs:
   ExperienceBffApiUrl:

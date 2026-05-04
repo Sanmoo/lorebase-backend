@@ -28,29 +28,8 @@ Resources:
         ApiEvent:
           Type: HttpApi
           Properties:
-            ApiId: !Ref UserTrackingApiGateway
             Path: /{proxy+}
             Method: ANY
-            PayloadFormatVersion: "2.0"
-
-  UserTrackingApiGateway:
-    Type: AWS::Serverless::HttpApi
-    Properties:
-      CorsConfiguration:
-        AllowMethods:
-          - GET
-          - POST
-          - PUT
-          - DELETE
-          - OPTIONS
-        AllowHeaders:
-          - Content-Type
-          - X-Amz-Date
-          - Authorization
-          - X-Api-Key
-          - X-Amz-Security-Token
-        AllowOrigins:
-          - '*'
 
   UserTrackingTable:
     Type: AWS::Serverless::SimpleTable

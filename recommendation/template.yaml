@@ -26,28 +26,8 @@ Resources:
         ApiEvent:
           Type: HttpApi
           Properties:
-            ApiId: !Ref RecommendationApiGateway
             Path: /{proxy+}
             Method: ANY
-            PayloadFormatVersion: "2.0"
-
-  RecommendationApiGateway:
-    Type: AWS::Serverless::HttpApi
-    Properties:
-      Name: recommendation-api-local
-      StageName: local
-      CorsConfiguration:
-        AllowMethods:
-          - GET
-          - OPTIONS
-        AllowHeaders:
-          - Content-Type
-          - X-Amz-Date
-          - Authorization
-          - X-Api-Key
-          - X-Amz-Security-Token
-        AllowOrigins:
-          - '*'
 
 Outputs:
   RecommendationApiUrl:
