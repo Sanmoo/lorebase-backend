@@ -91,28 +91,32 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	log.Info("Received request", map[string]interface{}{
-		"path":   request.Path,
-		"method": request.HTTPMethod,
+		"path":   request.RawPath,
+		"method": request.RequestContext.HTTP.Method,
 	})
 
 	// Extract and validate JWT token
 	userId, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Add userId and auth token to request context for downstream handlers
-	request.RequestContext.Authorizer = map[string]interface{}{
-		"userId":    userId,
-		"authToken": authToken,
+	request.RequestContext.Authorizer = &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+		JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+			Claims: map[string]string{
+				"sub":       userId,
+				"authToken": authToken,
+			},
+		},
 	}
 
 	// Route handling based on path and method
-	path := request.Path
-	method := request.HTTPMethod
+	path := request.RawPath
+	method := request.RequestContext.HTTP.Method
 
 	// Dashboard routes
 	if path == "/dashboard" && method == "GET" {
@@ -154,7 +158,7 @@ func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 		return recommendationHandler.Handle(ctx, request)
 	}
 
-	return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "Route not found"), nil
+	return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Route not found"), nil
 }
 
 func main() {

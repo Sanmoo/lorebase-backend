@@ -20,7 +20,7 @@ func TestSeriesHandler_HandleSearch_Success(t *testing.T) {
 	}, nil)
 
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test"},
 	}
 
@@ -31,7 +31,7 @@ func TestSeriesHandler_HandleSearch_Success(t *testing.T) {
 
 func TestSeriesHandler_HandleSearch_MissingQuery(t *testing.T) {
 	h := &SeriesHandler{log: &mockLogger{}}
-	resp, _ := h.HandleSearch(context.Background(), events.APIGatewayProxyRequest{
+	resp, _ := h.HandleSearch(context.Background(), events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{},
 	})
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -42,7 +42,7 @@ func TestSeriesHandler_HandleSearch_ClientError(t *testing.T) {
 	mockClient.On("Search", mock.Anything, "test", 10).Return(nil, assert.AnError)
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
 
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test"},
 	}
 	resp, _ := h.HandleSearch(context.Background(), req)
@@ -56,7 +56,7 @@ func TestSeriesHandler_HandleGet_Success(t *testing.T) {
 	}, nil)
 
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		PathParameters: map[string]string{"id": "s-1"},
 	}
 
@@ -67,7 +67,7 @@ func TestSeriesHandler_HandleGet_Success(t *testing.T) {
 
 func TestSeriesHandler_HandleGet_MissingID(t *testing.T) {
 	h := &SeriesHandler{log: &mockLogger{}}
-	resp, _ := h.HandleGet(context.Background(), events.APIGatewayProxyRequest{
+	resp, _ := h.HandleGet(context.Background(), events.APIGatewayV2HTTPRequest{
 		PathParameters: map[string]string{},
 	})
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -78,7 +78,7 @@ func TestSeriesHandler_HandleGet_ClientError(t *testing.T) {
 	mockClient.On("Get", mock.Anything, "s-1").Return(nil, assert.AnError)
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
 
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		PathParameters: map[string]string{"id": "s-1"},
 	}
 	resp, _ := h.HandleGet(context.Background(), req)
@@ -103,7 +103,7 @@ func TestSeriesHandler_HandleSearch_ValidLimit(t *testing.T) {
 	}, nil)
 
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test", "limit": "5"},
 	}
 	resp, err := h.HandleSearch(context.Background(), req)
@@ -118,7 +118,7 @@ func TestSeriesHandler_HandleSearch_InvalidLimit(t *testing.T) {
 	}, nil)
 
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
+	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test", "limit": "invalid"},
 	}
 	resp, err := h.HandleSearch(context.Background(), req)

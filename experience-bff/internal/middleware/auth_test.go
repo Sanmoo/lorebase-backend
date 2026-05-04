@@ -27,14 +27,14 @@ func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) {
 }
 
 func TestExtractAuth_MissingHeader(t *testing.T) {
-	request := events.APIGatewayProxyRequest{Headers: map[string]string{}}
+	request := events.APIGatewayV2HTTPRequest{Headers: map[string]string{}}
 	_, _, err := ExtractAuth(request)
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "missing authorization header")
 }
 
 func TestExtractAuth_BearerPrefix(t *testing.T) {
-	request := events.APIGatewayProxyRequest{
+	request := events.APIGatewayV2HTTPRequest{
 		Headers: map[string]string{"Authorization": "Bearer some-token"},
 	}
 	userID, tokenString, err := ExtractAuth(request)
@@ -45,7 +45,7 @@ func TestExtractAuth_BearerPrefix(t *testing.T) {
 }
 
 func TestExtractAuth_LowercaseHeader(t *testing.T) {
-	request := events.APIGatewayProxyRequest{
+	request := events.APIGatewayV2HTTPRequest{
 		Headers: map[string]string{"authorization": "Bearer token123"},
 	}
 	_, tokenString, err := ExtractAuth(request)
@@ -54,7 +54,7 @@ func TestExtractAuth_LowercaseHeader(t *testing.T) {
 }
 
 func TestExtractAuth_LowercaseBearer(t *testing.T) {
-	request := events.APIGatewayProxyRequest{
+	request := events.APIGatewayV2HTTPRequest{
 		Headers: map[string]string{"Authorization": "bearer my-token"},
 	}
 	_, tokenString, err := ExtractAuth(request)
@@ -63,7 +63,7 @@ func TestExtractAuth_LowercaseBearer(t *testing.T) {
 }
 
 func TestExtractAuth_EmptyToken(t *testing.T) {
-	request := events.APIGatewayProxyRequest{
+	request := events.APIGatewayV2HTTPRequest{
 		Headers: map[string]string{"Authorization": "Bearer "},
 	}
 	_, tokenString, err := ExtractAuth(request)
@@ -115,7 +115,7 @@ func TestExtractAuth_Success(t *testing.T) {
 	tokenString, err := token.SignedString(privateKey)
 	require.NoError(t, err)
 
-	request := events.APIGatewayProxyRequest{
+	request := events.APIGatewayV2HTTPRequest{
 		Headers: map[string]string{"Authorization": "Bearer " + tokenString},
 	}
 	userID, tok, err := ExtractAuth(request)

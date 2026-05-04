@@ -21,9 +21,9 @@ func TestTrackingHandler_HandleList_Success(t *testing.T) {
 			TotalCount: 1, Page: 1, PageSize: 10,
 		}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 	}
 	resp, err := h.HandleList(context.Background(), req)
@@ -33,7 +33,7 @@ func TestTrackingHandler_HandleList_Success(t *testing.T) {
 
 func TestTrackingHandler_HandleList_NoUser(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	resp, _ := h.HandleList(context.Background(), events.APIGatewayProxyRequest{})
+	resp, _ := h.HandleList(context.Background(), events.APIGatewayV2HTTPRequest{})
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
@@ -42,9 +42,9 @@ func TestTrackingHandler_HandleList_ClientError(t *testing.T) {
 	mockClient.On("ListTracking", mock.Anything, "u1", "", 1, 10, "").
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
 		},
 	}
 	resp, _ := h.HandleList(context.Background(), req)
@@ -56,9 +56,9 @@ func TestTrackingHandler_HandleList_WithParams(t *testing.T) {
 	mockClient.On("ListTracking", mock.Anything, "u1", "WATCHING", 2, 5, "tok").
 		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		QueryStringParameters: map[string]string{"status": "WATCHING", "page": "2", "pageSize": "5"},
 	}
@@ -71,9 +71,9 @@ func TestTrackingHandler_HandleList_InvalidPageParams(t *testing.T) {
 	mockClient.On("ListTracking", mock.Anything, "u1", "", 1, 10, "tok").
 		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		QueryStringParameters: map[string]string{"page": "0", "pageSize": "-1"},
 	}
@@ -87,9 +87,9 @@ func TestTrackingHandler_HandleCreate_Success(t *testing.T) {
 		Return(&clients.TrackedSeries{TrackingID: "t-1", SeriesID: "s-1"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{SeriesID: "s-1"})
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		Body: string(body),
 	}
@@ -100,15 +100,15 @@ func TestTrackingHandler_HandleCreate_Success(t *testing.T) {
 
 func TestTrackingHandler_HandleCreate_NoUser(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	resp, _ := h.HandleCreate(context.Background(), events.APIGatewayProxyRequest{})
+	resp, _ := h.HandleCreate(context.Background(), events.APIGatewayV2HTTPRequest{})
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
 func TestTrackingHandler_HandleCreate_InvalidBody(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		Body: "invalid json",
 	}
@@ -119,9 +119,9 @@ func TestTrackingHandler_HandleCreate_InvalidBody(t *testing.T) {
 func TestTrackingHandler_HandleCreate_MissingSeriesID(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{})
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		Body: string(body),
 	}
@@ -135,9 +135,9 @@ func TestTrackingHandler_HandleCreate_ClientError(t *testing.T) {
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{SeriesID: "s-1"})
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
 		},
 		Body: string(body),
 	}
@@ -153,9 +153,9 @@ func TestTrackingHandler_HandleUpdate_Success(t *testing.T) {
 		Return(&clients.TrackedSeries{TrackingID: "t-1", SeriesID: "s-1"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(UpdateTrackingRequest{Status: &status})
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		PathParameters: map[string]string{"id": "s-1"},
 		Body:           string(body),
@@ -167,15 +167,15 @@ func TestTrackingHandler_HandleUpdate_Success(t *testing.T) {
 
 func TestTrackingHandler_HandleUpdate_NoUser(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	resp, _ := h.HandleUpdate(context.Background(), events.APIGatewayProxyRequest{})
+	resp, _ := h.HandleUpdate(context.Background(), events.APIGatewayV2HTTPRequest{})
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
 func TestTrackingHandler_HandleUpdate_MissingID(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		PathParameters: map[string]string{},
 	}
@@ -185,9 +185,9 @@ func TestTrackingHandler_HandleUpdate_MissingID(t *testing.T) {
 
 func TestTrackingHandler_HandleUpdate_InvalidBody(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		PathParameters: map[string]string{"id": "s-1"},
 		Body:           "invalid",
@@ -201,9 +201,9 @@ func TestTrackingHandler_HandleUpdate_ClientError(t *testing.T) {
 	mockClient.On("UpdateProgress", mock.Anything, "u1", "s-1", mock.Anything, "").
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
 		},
 		PathParameters: map[string]string{"id": "s-1"},
 		Body:           "{}",
@@ -216,9 +216,9 @@ func TestTrackingHandler_HandleDelete_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	mockClient.On("DeleteTracking", mock.Anything, "u1", "s-1", "tok").Return(nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		PathParameters: map[string]string{"id": "s-1"},
 	}
@@ -229,15 +229,15 @@ func TestTrackingHandler_HandleDelete_Success(t *testing.T) {
 
 func TestTrackingHandler_HandleDelete_NoUser(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	resp, _ := h.HandleDelete(context.Background(), events.APIGatewayProxyRequest{})
+	resp, _ := h.HandleDelete(context.Background(), events.APIGatewayV2HTTPRequest{})
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
 func TestTrackingHandler_HandleDelete_MissingID(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
 		PathParameters: map[string]string{},
 	}
@@ -249,9 +249,9 @@ func TestTrackingHandler_HandleDelete_ClientError(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	mockClient.On("DeleteTracking", mock.Anything, "u1", "s-1", "").Return(assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
 		},
 		PathParameters: map[string]string{"id": "s-1"},
 	}

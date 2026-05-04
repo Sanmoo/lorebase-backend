@@ -23,19 +23,15 @@ func NewTrackingHandler(client *clients.UserTrackingClient, log httputil.Logger)
 }
 
 // HandleList handles GET /tracking?status={status} requests
-func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
-	if request.RequestContext.Authorizer != nil {
-		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
-			userID = uid
-		}
-		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
-			authToken = tok
-		}
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
 	}
 	if userID == "" {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	status := request.QueryStringParameters["status"]
@@ -60,7 +56,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 
 	body, _ := json.Marshal(result)
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
@@ -74,28 +70,24 @@ type CreateTrackingRequest struct {
 }
 
 // HandleCreate handles POST /tracking requests
-func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
-	if request.RequestContext.Authorizer != nil {
-		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
-			userID = uid
-		}
-		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
-			authToken = tok
-		}
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
 	}
 	if userID == "" {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	var req CreateTrackingRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
 	if req.SeriesID == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing seriesId"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing seriesId"), nil
 	}
 	if req.Status == "" {
 		req.Status = "WANT_TO_WATCH"
@@ -108,7 +100,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 	body, _ := json.Marshal(tracking)
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusCreated,
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
@@ -124,29 +116,25 @@ type UpdateTrackingRequest struct {
 }
 
 // HandleUpdate handles PUT /tracking/{id} requests
-func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
-	if request.RequestContext.Authorizer != nil {
-		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
-			userID = uid
-		}
-		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
-			authToken = tok
-		}
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
 	}
 	if userID == "" {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	seriesID := request.PathParameters["id"]
 	if seriesID == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
 	}
 
 	var req UpdateTrackingRequest
 	if err := json.Unmarshal([]byte(request.Body), &req); err != nil {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
 	updateReq := clients.UpdateProgressRequest{
@@ -163,7 +151,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 	body, _ := json.Marshal(tracking)
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
@@ -171,40 +159,36 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 }
 
 // HandleDelete handles DELETE /tracking/{id} requests
-func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
-	if request.RequestContext.Authorizer != nil {
-		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
-			userID = uid
-		}
-		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
-			authToken = tok
-		}
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
 	}
 	if userID == "" {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	seriesID := request.PathParameters["id"]
 	if seriesID == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
 	}
 
 	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken); err != nil {
 		return h.serviceError("delete tracking failed", err), nil
 	}
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusNoContent,
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
 }
 
-func (h *TrackingHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
-	return httputil.InternalErrorResponse(h.log, msg, err)
+func (h *TrackingHandler) internalError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.InternalErrorResponseV2(h.log, msg, err)
 }
 
-func (h *TrackingHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
-	return httputil.ServiceErrorResponse(h.log, msg, err)
+func (h *TrackingHandler) serviceError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.ServiceErrorResponseV2(h.log, msg, err)
 }

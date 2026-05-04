@@ -12,7 +12,7 @@ import (
 // ExtractAuth extracts the user ID from the Authorization header
 // by validating the JWT token. Local dev mode is auto-detected.
 // Returns (userId, rawTokenString, error).
-func ExtractAuth(request events.APIGatewayProxyRequest) (string, string, error) {
+func ExtractAuth(request events.APIGatewayV2HTTPRequest) (string, string, error) {
 	authHeader := request.Headers["authorization"]
 	if authHeader == "" {
 		authHeader = request.Headers["Authorization"]

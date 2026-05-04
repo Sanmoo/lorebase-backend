@@ -28,19 +28,15 @@ func NewDashboardHandler(builder *aggregator.DashboardBuilder, log httputil.Logg
 }
 
 // Handle handles GET /dashboard requests
-func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
-	if request.RequestContext.Authorizer != nil {
-		if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok {
-			userID = uid
-		}
-		if tok, ok := request.RequestContext.Authorizer["authToken"].(string); ok {
-			authToken = tok
-		}
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
 	}
 	if userID == "" {
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
 	dashboard, err := h.builder.Build(ctx, userID, 10, authToken)
@@ -50,17 +46,17 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 
 	body, _ := json.Marshal(dashboard)
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
 }
 
-func (h *DashboardHandler) internalError(msg string, err error) events.APIGatewayProxyResponse {
-	return httputil.InternalErrorResponse(h.log, msg, err)
+func (h *DashboardHandler) internalError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.InternalErrorResponseV2(h.log, msg, err)
 }
 
-func (h *DashboardHandler) serviceError(msg string, err error) events.APIGatewayProxyResponse {
-	return httputil.ServiceErrorResponse(h.log, msg, err)
+func (h *DashboardHandler) serviceError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.ServiceErrorResponseV2(h.log, msg, err)
 }
