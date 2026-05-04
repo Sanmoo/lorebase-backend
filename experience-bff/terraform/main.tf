@@ -196,7 +196,7 @@ resource "aws_apigatewayv2_integration" "experience_bff" {
   integration_type       = "AWS_PROXY"
   integration_uri        = aws_lambda_function.experience_bff_api.invoke_arn
   integration_method     = "POST"
-  payload_format_version = "1.0"
+  payload_format_version = "2.0"
   timeout_milliseconds   = 10000
 }
 
