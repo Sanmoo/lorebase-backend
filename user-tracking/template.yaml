@@ -26,21 +26,29 @@ Resources:
           SERIES_CATALOG_URL: http://172.17.0.1:3000
       Events:
         ApiEvent:
-          Type: Api
+          Type: HttpApi
           Properties:
-            RestApiId: !Ref UserTrackingApiGateway
             Path: /{proxy+}
             Method: ANY
 
   UserTrackingApiGateway:
-    Type: AWS::Serverless::Api
+    Type: AWS::Serverless::HttpApi
     Properties:
-      Name: user-tracking-api-local
-      StageName: local
-      Cors:
-        AllowMethods: "'GET,POST,PUT,DELETE,OPTIONS'"
-        AllowHeaders: "'Content-Type,X-Amz-Date,Authorization,X-Api-Key,X-Amz-Security-Token'"
-        AllowOrigin: "'*'"
+      CorsConfiguration:
+        AllowMethods:
+          - GET
+          - POST
+          - PUT
+          - DELETE
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - X-Amz-Date
+          - Authorization
+          - X-Api-Key
+          - X-Amz-Security-Token
+        AllowOrigins:
+          - '*'
 
   UserTrackingTable:
     Type: AWS::Serverless::SimpleTable

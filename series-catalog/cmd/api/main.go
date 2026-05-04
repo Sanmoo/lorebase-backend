@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -111,33 +112,34 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	log.Info("Received request", map[string]interface{}{
-		"path":   request.Path,
-		"method": request.HTTPMethod,
+		"path":   request.RawPath,
+		"method": request.RequestContext.HTTP.Method,
 	})
 
 	// Route handling
-	switch request.HTTPMethod {
+	switch request.RequestContext.HTTP.Method {
 	case "GET":
-		if request.Path == "/search" {
+		if request.RawPath == "/search" {
 			return handleSearch(ctx, request)
 		}
 		return handleGetSeries(ctx, request)
 	default:
-		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
+		return httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
 	}
 }
 
-func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	query := request.QueryStringParameters["q"]
+func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	params := parseQueryParams(request.RawQueryString)
+	query := params["q"]
 	if query == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Query parameter 'q' is required"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Query parameter 'q' is required"), nil
 	}
 
 	// Parse limit parameter (default to 20)
 	limit := 20
-	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
+	if limitStr := params["limit"]; limitStr != "" {
 		if parsedLimit, err := strconv.Atoi(limitStr); err == nil && parsedLimit > 0 {
 			limit = parsedLimit
 			if limit > 50 {
@@ -152,7 +154,7 @@ func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (e
 		log.Error("Search failed", err, map[string]interface{}{
 			"query": query,
 		})
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to search series"), nil
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to search series"), nil
 	}
 
 	// Build response using DTO
@@ -179,39 +181,50 @@ func handleSearch(ctx context.Context, request events.APIGatewayProxyRequest) (e
 
 	body, err := json.Marshal(response)
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
 	}
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 	}, nil
 }
 
-func handleGetSeries(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
-	id := strings.TrimPrefix(request.Path, "/")
+func handleGetSeries(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	id := strings.TrimPrefix(request.RawPath, "/")
 	if id == "" {
-		return httputil.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "series ID is required"), nil
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "series ID is required"), nil
 	}
 
 	series, err := getSeriesUseCase.Execute(ctx, id)
 	if err != nil {
 		if errors.IsNotFound(err) {
-			return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "Series not found"), nil
+			return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Series not found"), nil
 		}
 		log.Error("Get series failed", err, nil)
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get series"), nil
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get series"), nil
 	}
 
 	body, err := json.Marshal(dto.FromDomain(series))
 	if err != nil {
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
 	}
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 	}, nil
+}
+
+func parseQueryParams(raw string) map[string]string {
+	result := make(map[string]string)
+	values, _ := url.ParseQuery(raw)
+	for k, v := range values {
+		if len(v) > 0 {
+			result[k] = v[0]
+		}
+	}
+	return result
 }
 
 func main() {

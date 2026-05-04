@@ -6,6 +6,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"os"
 	"strings"
 
@@ -108,17 +109,17 @@ func init() {
 }
 
 // Handler is the main Lambda handler
-func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	// Extract user ID from request context (provided by Cognito Authorizer)
 	userId, err := extractUserId(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
-		return sharedhttp.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Route based on HTTP method and path
-	path := request.Path
-	method := request.HTTPMethod
+	path := request.RawPath
+	method := request.RequestContext.HTTP.Method
 
 	// Remove base path if present
 	path = strings.TrimPrefix(path, "/tracking")
@@ -144,10 +145,10 @@ func Handler(ctx context.Context, request events.APIGatewayProxyRequest) (events
 		}
 	}
 
-	return sharedhttp.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "endpoint not found"), nil
+	return sharedhttp.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "endpoint not found"), nil
 }
 
-func extractUserId(request events.APIGatewayProxyRequest) (string, error) {
+func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 	authHeader := request.Headers["authorization"]
 	if authHeader == "" {
 		authHeader = request.Headers["Authorization"]
@@ -165,15 +166,10 @@ func extractUserId(request events.APIGatewayProxyRequest) (string, error) {
 
 	// In production with API Gateway + Cognito Authorizer, the authorizer context is populated
 	if request.RequestContext.Authorizer != nil {
-		if claims, ok := request.RequestContext.Authorizer["claims"]; ok {
-			if claimMap, ok := claims.(map[string]interface{}); ok {
-				if sub, ok := claimMap["sub"]; ok {
-					return sub.(string), nil
-				}
+		if request.RequestContext.Authorizer.JWT != nil {
+			if sub, ok := request.RequestContext.Authorizer.JWT.Claims["sub"]; ok {
+				return sub, nil
 			}
-		}
-		if principalId, ok := request.RequestContext.Authorizer["principalId"]; ok {
-			return principalId.(string), nil
 		}
 	}
 
@@ -181,12 +177,12 @@ func extractUserId(request events.APIGatewayProxyRequest) (string, error) {
 }
 
 // handleListTracking handles GET /tracking
-func handleListTracking(ctx context.Context, userId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handleListTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 
 	// Parse optional status filter
 	var statusFilter *domain.TrackingStatus
-	if statusParam := request.QueryStringParameters["status"]; statusParam != "" {
+	if statusParam := parseQueryParams(request.RawQueryString)["status"]; statusParam != "" {
 		status := domain.TrackingStatus(statusParam)
 		if status.IsValid() {
 			statusFilter = &status
@@ -222,7 +218,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 }
 
 // handleGetTracking handles GET /tracking/{seriesId}
-func handleGetTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayProxyResponse, error) {
+func handleGetTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	seriesIdVo := valueobject.NewSeriesId(seriesId)
 
@@ -236,23 +232,23 @@ func handleGetTracking(ctx context.Context, userId string, seriesId string) (eve
 }
 
 // handleStartTracking handles POST /tracking
-func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	var body struct {
 		SeriesId string `json:"seriesId"`
 		Status   string `json:"status"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
 	}
 
 	if body.SeriesId == "" {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "seriesId is required"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "seriesId is required"), nil
 	}
 
 	status := domain.TrackingStatus(body.Status)
 	if !status.IsValid() {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
 	}
 
 	input := application.StartTrackingInput{
@@ -270,7 +266,7 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 }
 
 // handleUpdateProgress handles PUT /tracking/{seriesId}
-func handleUpdateProgress(ctx context.Context, userId string, seriesId string, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handleUpdateProgress(ctx context.Context, userId string, seriesId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	seriesIdVo := valueobject.NewSeriesId(seriesId)
 
@@ -288,7 +284,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
-		return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
 	}
 
 	input := application.UpdateProgressInput{
@@ -299,7 +295,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 	if body.Status != nil {
 		status := domain.TrackingStatus(*body.Status)
 		if !status.IsValid() {
-			return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
+			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
 		}
 		input.Status = &status
 	}
@@ -321,7 +317,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 		if ok1 && ok2 {
 			seasonRating, err := valueobject.NewSeasonRating(int(seasonNum), int(rating))
 			if err != nil {
-				return sharedhttp.ErrorResponse(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid season rating"), nil
+				return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid season rating"), nil
 			}
 			input.SeasonRatings = append(input.SeasonRatings, *seasonRating)
 		}
@@ -336,7 +332,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 }
 
 // handleDeleteTracking handles DELETE /tracking/{seriesId}
-func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayProxyResponse, error) {
+func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	seriesIdVo := valueobject.NewSeriesId(seriesId)
 
@@ -355,36 +351,36 @@ func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (
 }
 
 // mapErrorToResponse maps domain errors to HTTP responses
-func mapErrorToResponse(err error) events.APIGatewayProxyResponse {
+func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {
 	if domainErr, ok := err.(*errors.DomainError); ok {
 		switch domainErr.Code {
 		case "NOT_FOUND":
-			return sharedhttp.ErrorResponse(http.StatusNotFound, domainErr.Code, domainErr.Message)
+			return sharedhttp.ErrorResponseV2(http.StatusNotFound, domainErr.Code, domainErr.Message)
 		case "VALIDATION_ERROR":
-			return sharedhttp.ErrorResponse(http.StatusBadRequest, domainErr.Code, domainErr.Message)
+			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, domainErr.Code, domainErr.Message)
 		case "CONFLICT":
-			return sharedhttp.ErrorResponse(http.StatusConflict, domainErr.Code, domainErr.Message)
+			return sharedhttp.ErrorResponseV2(http.StatusConflict, domainErr.Code, domainErr.Message)
 		default:
-			return sharedhttp.ErrorResponse(http.StatusInternalServerError, domainErr.Code, domainErr.Message)
+			return sharedhttp.ErrorResponseV2(http.StatusInternalServerError, domainErr.Code, domainErr.Message)
 		}
 	}
 	log.Error("internal error", err, nil)
-	return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
+	return sharedhttp.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
 }
 
 // successResponse returns a successful response with 200 OK
-func successResponse(data interface{}) (events.APIGatewayProxyResponse, error) {
+func successResponse(data interface{}) (events.APIGatewayV2HTTPResponse, error) {
 	return successResponseWithStatus(data, http.StatusOK)
 }
 
 // successResponseWithStatus returns a successful response with specified status
-func successResponseWithStatus(data interface{}, status int) (events.APIGatewayProxyResponse, error) {
+func successResponseWithStatus(data interface{}, status int) (events.APIGatewayV2HTTPResponse, error) {
 	body, err := json.Marshal(data)
 	if err != nil {
-		return sharedhttp.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "failed to marshal response"), nil
+		return sharedhttp.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "failed to marshal response"), nil
 	}
 
-	return events.APIGatewayProxyResponse{
+	return events.APIGatewayV2HTTPResponse{
 		StatusCode: status,
 		Body:       string(body),
 		Headers: map[string]string{
@@ -420,6 +416,17 @@ func trackingResponseDTO(t *entity.TrackedSeries) map[string]interface{} {
 	}
 
 	return response
+}
+
+func parseQueryParams(raw string) map[string]string {
+	result := make(map[string]string)
+	values, _ := url.ParseQuery(raw)
+	for k, v := range values {
+		if len(v) > 0 {
+			result[k] = v[0]
+		}
+	}
+	return result
 }
 
 func main() {
