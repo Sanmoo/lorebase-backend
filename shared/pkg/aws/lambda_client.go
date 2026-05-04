@@ -71,7 +71,11 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 	req.Header.Set("Content-Type", "application/json")
 
 	for k, v := range headers {
-		req.Header.Set(k, v)
+		if c.useSigV4 && strings.EqualFold(k, "Authorization") {
+			req.Header.Set("X-Forwarded-Authorization", v)
+		} else {
+			req.Header.Set(k, v)
+		}
 	}
 
 	if c.useSigV4 && c.signer != nil {
