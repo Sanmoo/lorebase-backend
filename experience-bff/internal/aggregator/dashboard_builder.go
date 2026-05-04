@@ -152,12 +152,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 
 	// Enrich each tracking entry with series details
 	for _, tracked := range trackingResponse.Items {
-		summary, err := b.buildSeriesSummary(ctx, tracked)
-		if err != nil {
-			// Continue with other items if one fails
-			fmt.Printf("Warning: failed to build summary for series %s: %v\n", tracked.SeriesID, err)
-			continue
-		}
+		summary := b.buildSeriesSummary(ctx, tracked)
 		section.Items = append(section.Items, summary)
 	}
 
@@ -165,7 +160,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 }
 
 // buildSeriesSummary creates a SeriesSummary from tracking data enriched with catalog data
-func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clients.TrackedSeries) (dto.SeriesSummary, error) {
+func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clients.TrackedSeries) dto.SeriesSummary {
 	summary := dto.SeriesSummary{
 		SeriesID:       tracked.SeriesID,
 		Status:         tracked.Status,
@@ -178,7 +173,7 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 	if err != nil {
 		// Return partial summary if catalog fetch fails
 		// The UI can handle missing catalog data gracefully
-		return summary, nil
+		return summary
 	}
 
 	// Enrich summary with catalog data
@@ -186,7 +181,7 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 	summary.PosterPath = series.PosterPath
 	summary.SeasonCount = series.SeasonCount
 
-	return summary, nil
+	return summary
 }
 
 // fetchStats retrieves statistics for all tracking statuses

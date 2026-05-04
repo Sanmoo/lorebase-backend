@@ -135,12 +135,9 @@ func (r *SeriesDynamoRepository) SearchByGenre(ctx context.Context, genre domain
 
 func (r *SeriesDynamoRepository) Save(ctx context.Context, series *domain.Series) error {
 	record := r.toRecord(series)
-	item, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	item, _ := attributevalue.MarshalMap(record)
 
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(r.tableName),
 		Item:      item,
 	})

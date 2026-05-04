@@ -40,10 +40,7 @@ func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGate
 		return h.serviceError("search series failed", err), nil
 	}
 
-	body, err := json.Marshal(result)
-	if err != nil {
-		return h.internalError("marshal search response failed", err), nil
-	}
+	body, _ := json.Marshal(result)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,
@@ -64,10 +61,7 @@ func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGateway
 		return h.serviceError("get series failed", err), nil
 	}
 
-	body, err := json.Marshal(series)
-	if err != nil {
-		return h.internalError("marshal series response failed", err), nil
-	}
+	body, _ := json.Marshal(series)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

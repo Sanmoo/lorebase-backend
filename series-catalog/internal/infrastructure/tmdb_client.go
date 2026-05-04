@@ -61,7 +61,7 @@ func (c *HttpTmdbClient) isJWT() bool {
 }
 
 // newTmdbRequest creates an HTTP request for TMDB, handling both v3 (api_key) and v4 (Bearer token) auth
-func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryParams map[string]string) (*http.Request, error) {
+func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryParams map[string]string) *http.Request {
 	var url string
 	if c.isJWT() {
 		// v4 auth: use Bearer token header, no api_key in query
@@ -77,26 +77,20 @@ func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryP
 		}
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, err
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 
 	if c.isJWT() {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
 		req.Header.Set("Content-Type", "application/json;charset=utf-8")
 	}
 
-	return req, nil
+	return req
 }
 
 func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]ports.TmdbSearchResult, error) {
-	req, err := c.newTmdbRequest(ctx, "/search/tv", map[string]string{
+	req := c.newTmdbRequest(ctx, "/search/tv", map[string]string{
 		"query": query,
 	})
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -128,10 +122,7 @@ func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]port
 }
 
 func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*domain.Series, error) {
-	req, err := c.newTmdbRequest(ctx, fmt.Sprintf("/tv/%d", tmdbId), nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
+	req := c.newTmdbRequest(ctx, fmt.Sprintf("/tv/%d", tmdbId), nil)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

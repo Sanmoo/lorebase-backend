@@ -96,6 +96,21 @@ func TestSeriesHandler_internalError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 
+func TestSeriesHandler_HandleSearch_ValidLimit(t *testing.T) {
+	mockClient := new(MockSeriesGetter)
+	mockClient.On("Search", mock.Anything, "test", 5).Return(&clients.SearchResponse{
+		Items: []clients.SearchResult{}, Query: "test", Count: 0,
+	}, nil)
+
+	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayProxyRequest{
+		QueryStringParameters: map[string]string{"q": "test", "limit": "5"},
+	}
+	resp, err := h.HandleSearch(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
 func TestSeriesHandler_HandleSearch_InvalidLimit(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
 	mockClient.On("Search", mock.Anything, "test", 10).Return(&clients.SearchResponse{

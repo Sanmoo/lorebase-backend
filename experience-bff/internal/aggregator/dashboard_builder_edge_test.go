@@ -16,8 +16,7 @@ func Test_buildSeriesSummary_CatalogError(t *testing.T) {
 	builder := &DashboardBuilder{seriesGetter: mockSeries}
 
 	tracked := clients.TrackedSeries{SeriesID: "s-1", Status: "WATCHING", AddedAt: "now"}
-	summary, err := builder.buildSeriesSummary(context.Background(), tracked)
-	assert.NoError(t, err)
+	summary := builder.buildSeriesSummary(context.Background(), tracked)
 	assert.Equal(t, "s-1", summary.SeriesID)
 	assert.Empty(t, summary.Title)
 }
@@ -42,7 +41,8 @@ func Test_fetchSection_SummaryError(t *testing.T) {
 
 	section, err := builder.fetchSection(context.Background(), "u1", "WATCHING", 1, 10, "tok")
 	assert.NoError(t, err)
-	assert.Equal(t, 2, len(section.Items))
+	assert.Equal(t, 2, section.Total)
+	assert.Len(t, section.Items, 2)
 	assert.Equal(t, "OK", section.Items[0].Title)
 	assert.Equal(t, "s-2", section.Items[1].SeriesID)
 	assert.Empty(t, section.Items[1].Title)

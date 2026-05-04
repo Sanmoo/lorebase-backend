@@ -39,10 +39,7 @@ func NewSeriesCatalogClient() (*SeriesCatalogClient, error) {
 		return nil, fmt.Errorf("failed to load AWS config: %w", err)
 	}
 
-	lambdaClient, err := aws.NewLambdaClient(cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create lambda client: %w", err)
-	}
+	lambdaClient, _ := aws.NewLambdaClient(cfg)
 
 	return &SeriesCatalogClient{
 		lambdaClient: lambdaClient,

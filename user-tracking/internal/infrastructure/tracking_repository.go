@@ -192,12 +192,9 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 
 func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
 	record := r.toRecord(tracking)
-	item, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	item, _ := attributevalue.MarshalMap(record)
 
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(r.tableName),
 		Item:      item,
 	})

@@ -66,10 +66,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		response.Series = series
 	}
 
-	body, err := json.Marshal(response)
-	if err != nil {
-		return h.internalError("marshal recommendation failed", err), nil
-	}
+	body, _ := json.Marshal(response)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

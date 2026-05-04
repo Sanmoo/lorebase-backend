@@ -48,10 +48,7 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 		return h.serviceError("build dashboard failed", err), nil
 	}
 
-	body, err := json.Marshal(dashboard)
-	if err != nil {
-		return h.internalError("marshal dashboard failed", err), nil
-	}
+	body, _ := json.Marshal(dashboard)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,
