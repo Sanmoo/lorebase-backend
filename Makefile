@@ -1,5 +1,7 @@
 SERVICES := series-catalog user-tracking recommendation experience-bff
 ALL_MODULES := $(SERVICES) shared
+MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff
+MUTATION_JOBS ?= 2
 
 DYNAMODB_CONTAINER := dynamodb-local
 DYNAMODB_PORT      := 8000
@@ -10,6 +12,7 @@ AWS_REGION         := us-east-1
 .PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel help stop
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
+.PHONY: test-mutation/%
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
@@ -42,16 +45,12 @@ test-all: test-unit test-integration
 
 .PHONY: test-mutation
 test-mutation:
-	@echo "=== Running shared mutation tests ==="
-	cd shared && $(MAKE) test-mutation
-	@echo "=== Running series-catalog mutation tests ==="
-	cd series-catalog && $(MAKE) test-mutation
-	@echo "=== Running user-tracking mutation tests ==="
-	cd user-tracking && $(MAKE) test-mutation
-	@echo "=== Running recommendation mutation tests ==="
-	cd recommendation && $(MAKE) test-mutation
-	@echo "=== Running experience-bff mutation tests ==="
-	cd experience-bff && $(MAKE) test-mutation
+	@$(MAKE) -j$(MUTATION_JOBS) --output-sync=target \
+		$(addprefix test-mutation/,$(MUTATION_MODULES))
+
+test-mutation/%:
+	@echo "=== Running $* mutation tests ==="
+	@$(MAKE) -C $* test-mutation
 
 # Full verification: unit + integration + mutation
 .PHONY: verify
@@ -285,6 +284,7 @@ help:
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
 	@echo "    make test-mutation      Run mutation tests on core packages"
+	@echo "                            Optional env: MUTATION_JOBS (default: 2)"
 	@echo "    make verify             Run unit + integration + mutation tests"
 	@echo "    make test/<module>      Test specific module"
 	@echo "                            Modules: $(ALL_MODULES)"
