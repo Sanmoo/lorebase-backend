@@ -211,3 +211,68 @@ func TestFindDomainError_DoubleWrappedDomainError(t *testing.T) {
 	result := findDomainError(doubleWrapped)
 	assert.Equal(t, de, result)
 }
+
+// ── V2 function tests ─────────────────────────────────────
+
+func TestErrorResponseV2(t *testing.T) {
+	resp := ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Resource not found")
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"NOT_FOUND"`)
+	assert.Contains(t, resp.Body, `"message":"Resource not found"`)
+}
+
+func TestErrorResponseV2_500(t *testing.T) {
+	resp := ErrorResponseV2(http.StatusInternalServerError, "SERVER_ERROR", "Server error")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"SERVER_ERROR"`)
+}
+
+func TestMustMarshalError(t *testing.T) {
+	body := mustMarshalError("TEST_CODE", "test message")
+	assert.Contains(t, string(body), `"code":"TEST_CODE"`)
+	assert.Contains(t, string(body), `"message":"test message"`)
+}
+
+func TestMessageForStatus_NotFound(t *testing.T) {
+	assert.Equal(t, "Resource not found", messageForStatus(http.StatusNotFound, ""))
+}
+
+func TestMessageForStatus_BadRequest(t *testing.T) {
+	assert.Equal(t, "Invalid request", messageForStatus(http.StatusBadRequest, ""))
+}
+
+func TestMessageForStatus_Conflict(t *testing.T) {
+	assert.Equal(t, "Resource conflict", messageForStatus(http.StatusConflict, ""))
+}
+
+func TestMessageForStatus_Fallback(t *testing.T) {
+	assert.Equal(t, "custom fallback", messageForStatus(http.StatusTeapot, "custom fallback"))
+}
+
+func TestMessageForStatus_Default(t *testing.T) {
+	assert.Equal(t, "Downstream error: 418", messageForStatus(http.StatusTeapot, ""))
+}
+
+func TestServiceErrorResponseV2_DomainError(t *testing.T) {
+	de := &errors.DomainError{Code: "NOT_FOUND", StatusCode: http.StatusNotFound, Message: "missing"}
+	log := &mockLogger{}
+	resp := ServiceErrorResponseV2(log, "test", de)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"NOT_FOUND"`)
+}
+
+func TestServiceErrorResponseV2_PlainError(t *testing.T) {
+	log := &mockLogger{}
+	resp := ServiceErrorResponseV2(log, "test", fmt.Errorf("some error"))
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"INTERNAL_ERROR"`)
+	assert.True(t, log.logged)
+}
+
+func TestInternalErrorResponseV2(t *testing.T) {
+	log := &mockLogger{}
+	resp := InternalErrorResponseV2(log, "test", fmt.Errorf("some error"))
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"INTERNAL_ERROR"`)
+	assert.True(t, log.logged)
+}
