@@ -84,5 +84,10 @@ dynamo-create-table:
 		--endpoint-url http://localhost:8000 \
 		--region us-east-1 || echo "Table may already exist"
 
+# Mutation testing (requires go-mutesting installed)
+.PHONY: test-mutation
+test-mutation:
+	go-mutesting --config=.go-mutesting.yml ./internal/domain/... ./internal/application/...
+
 # Default target
 all: build

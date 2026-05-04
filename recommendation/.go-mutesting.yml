@@ -1,0 +1,14 @@
+blacklist: []
+operators:
+  - branch/if
+  - branch/else
+  - conditional/negated
+  - conditional/boundary
+  - arithmetic/base
+  - expression/remove
+  - statement/remove
+skip_without_test: true
+score_threshold: 70
+exec:
+  command: "go"
+  args: ["test", "-count=1", "./internal/application/..."]

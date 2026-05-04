@@ -7,7 +7,7 @@ DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
 
-.PHONY: test test-unit test-integration test-all test-coverage build clean deps deploy deploy-parallel help stop
+.PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel help stop
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
@@ -39,6 +39,24 @@ test: test-unit
 
 # Full test suite including integration tests (requires DynamoDB Local)
 test-all: test-unit test-integration
+
+.PHONY: test-mutation
+test-mutation:
+	@echo "=== Running shared mutation tests ==="
+	cd shared && $(MAKE) test-mutation
+	@echo "=== Running series-catalog mutation tests ==="
+	cd series-catalog && $(MAKE) test-mutation
+	@echo "=== Running user-tracking mutation tests ==="
+	cd user-tracking && $(MAKE) test-mutation
+	@echo "=== Running recommendation mutation tests ==="
+	cd recommendation && $(MAKE) test-mutation
+	@echo "=== Running experience-bff mutation tests ==="
+	cd experience-bff && $(MAKE) test-mutation
+
+# Full verification: unit + integration + mutation
+.PHONY: verify
+verify: test-unit test-integration test-mutation
+	@echo "=== All verifications passed ==="
 
 # Run tests for specific service (unit only)
 test/shared:
@@ -266,6 +284,8 @@ help:
 	@echo "    make test-all           Run unit + integration tests"
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
+	@echo "    make test-mutation      Run mutation tests on core packages"
+	@echo "    make verify             Run unit + integration + mutation tests"
 	@echo "    make test/<module>      Test specific module"
 	@echo "                            Modules: $(ALL_MODULES)"
 	@echo ""

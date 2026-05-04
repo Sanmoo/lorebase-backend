@@ -92,6 +92,23 @@ func TestNewSeries_InvalidTotalSeasons(t *testing.T) {
 	assert.Contains(t, domainErr.Message, "totalSeasons")
 }
 
+func TestNewSeries_SeasonCountOne(t *testing.T) {
+	seriesId := NewSeriesId("series-123")
+	series, err := NewSeries(
+		seriesId,
+		"One Season Show",
+		"A show with exactly one season",
+		GenreDrama,
+		1,
+		"https://example.com/poster.jpg",
+		"tmdb-12345",
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, series)
+	assert.Equal(t, 1, series.TotalSeasons)
+}
+
 func TestNewSeries_NegativeTotalSeasons(t *testing.T) {
 	seriesId := NewSeriesId("series-123")
 	series, err := NewSeries(
@@ -170,6 +187,25 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 	assert.Equal(t, oldGenre, series.Genre)
 	assert.Equal(t, oldTotalSeasons, series.TotalSeasons)
 	assert.Equal(t, oldPosterUrl, series.PosterUrl)
+}
+
+func TestSeries_UpdateMetadata_SeasonCountOne(t *testing.T) {
+	seriesId := NewSeriesId("series-123")
+	series, err := NewSeries(
+		seriesId,
+		"Breaking Bad",
+		"Original description",
+		GenreDrama,
+		5,
+		"https://example.com/poster.jpg",
+		"tmdb-12345",
+	)
+	require.NoError(t, err)
+
+	// Update with totalSeasons = 1 (boundary: should pass > 0 check)
+	err = series.UpdateMetadata("", "", "", 1, "")
+	require.NoError(t, err)
+	assert.Equal(t, 1, series.TotalSeasons)
 }
 
 func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
