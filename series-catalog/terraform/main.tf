@@ -9,10 +9,10 @@ terraform {
   }
 
   backend "s3" {
-    bucket  = "lorebase-terraform-state-<aws-account-id>"
-    key     = "series-catalog/terraform.tfstate"
-    region  = "us-east-1"
-    encrypt = true
+    bucket       = "lorebase-terraform-state-<aws-account-id>"
+    key          = "series-catalog/terraform.tfstate"
+    region       = "us-east-1"
+    encrypt      = true
     use_lockfile = true
   }
 }
@@ -20,6 +20,8 @@ terraform {
 provider "aws" {
   region = var.aws_region
 }
+
+data "aws_caller_identity" "current" {}
 
 # DynamoDB Table for Series Catalog
 resource "aws_dynamodb_table" "series_catalog" {
@@ -176,4 +178,13 @@ resource "aws_lambda_function" "series_catalog_api" {
 resource "aws_lambda_function_url" "series_catalog" {
   function_name      = aws_lambda_function.series_catalog_api.function_name
   authorization_type = "AWS_IAM"
+}
+
+# Allow experience-bff Lambda to invoke this Function URL via IAM auth
+resource "aws_lambda_permission" "function_url" {
+  statement_id           = "AllowBFFInvoke"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.series_catalog_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  function_url_auth_type = "AWS_IAM"
 }
