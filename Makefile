@@ -12,7 +12,7 @@ AWS_REGION         := us-east-1
 .PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel help stop
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
-.PHONY: test-mutation/%
+.PHONY: $(addprefix test-mutation/,$(MUTATION_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
