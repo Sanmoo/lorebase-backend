@@ -13,7 +13,8 @@ COVER_PKG ?= ./...
 .PHONY: test-unit
 test-unit:
 	@echo "Running unit tests with coverage for $$(basename $$(pwd))..."
-	go test -v -count=1 -coverprofile=$(COVERAGE_OUT) -coverpkg=$(COVER_PKG) ./...
+	COVERPKG=$$(go list ./... | grep -v '$(EXCLUDE_PKG)' | tr '\n' ',' | sed 's/,$$//'); \
+	go test -v -count=1 -coverprofile=$(COVERAGE_OUT) -coverpkg="$$COVERPKG" ./...
 	@echo ""
 	@echo "Coverage breakdown:"
 	@go tool cover -func=$(COVERAGE_OUT) | grep -v '$(EXCLUDE_PKG)' | tail -n 1 || true
