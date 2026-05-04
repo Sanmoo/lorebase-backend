@@ -125,6 +125,8 @@ resource "aws_iam_policy" "dynamodb_access" {
           "dynamodb:GetItem",
           "dynamodb:PutItem",
           "dynamodb:Query",
+          "dynamodb:Scan",
+          "dynamodb:UpdateItem",
           "dynamodb:DeleteItem"
         ]
         Resource = [
