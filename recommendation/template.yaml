@@ -26,6 +26,7 @@ Resources:
         ApiEvent:
           Type: HttpApi
           Properties:
+            ApiId: !Ref RecommendationApiGateway
             Path: /{proxy+}
             Method: ANY
             PayloadFormatVersion: "2.0"
