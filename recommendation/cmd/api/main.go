@@ -70,46 +70,50 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
-func handler(ctx context.Context, request events.APIGatewayProxyRequest) (events.APIGatewayProxyResponse, error) {
+func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	log.Info("Received request", map[string]interface{}{
-		"path":   request.Path,
-		"method": request.HTTPMethod,
+		"path":   request.RawPath,
+		"method": request.RequestContext.HTTP.Method,
 	})
 
 	// Extract and validate JWT
 	userId, authToken, err := extractAuth(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
-		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
 	// Inject into request context for handlers
-	request.RequestContext.Authorizer = map[string]interface{}{
-		"userId":    userId,
-		"authToken": authToken,
+	request.RequestContext.Authorizer = &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+		JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+			Claims: map[string]string{
+				"userId":    userId,
+				"authToken": authToken,
+			},
+		},
 	}
 
 	// Route handling
-	switch request.HTTPMethod {
+	switch request.RequestContext.HTTP.Method {
 	case "GET":
-		if request.Path == "/recommendation/next" {
+		if request.RawPath == "/recommendation/next" {
 			return recommendationHandler.HandleNextRecommendation(ctx, request)
 		}
-		return httputil.ErrorResponse(http.StatusNotFound, "NOT_FOUND", "Path not found"), nil
+		return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Path not found"), nil
 	default:
-		return httputil.ErrorResponse(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
+		return httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
 	}
 }
 
-func extractAuth(request events.APIGatewayProxyRequest) (string, string, error) {
+func extractAuth(request events.APIGatewayV2HTTPRequest) (string, string, error) {
 	authHeader := request.Headers["authorization"]
 	if authHeader == "" {
 		authHeader = request.Headers["Authorization"]
 	}
 
 	if authHeader == "" {
-		if request.RequestContext.Authorizer != nil {
-			if uid, ok := request.RequestContext.Authorizer["userId"].(string); ok && uid != "" {
+		if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+			if uid := request.RequestContext.Authorizer.JWT.Claims["sub"]; uid != "" {
 				return uid, "", nil
 			}
 		}

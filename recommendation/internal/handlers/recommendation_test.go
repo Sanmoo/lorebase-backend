@@ -25,9 +25,13 @@ func TestHandleNextRecommendation_Success(t *testing.T) {
 		Return(&application.NextRecommendationOutput{SeriesId: "s-1"}, nil)
 
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"userId": "u1", "authToken": "tok"},
+				},
+			},
 		},
 	}
 
@@ -42,7 +46,7 @@ func TestHandleNextRecommendation_Success(t *testing.T) {
 
 func TestHandleNextRecommendation_MissingUser(t *testing.T) {
 	h := &RecommendationHandler{log: logger.New("t")}
-	resp, err := h.HandleNextRecommendation(context.Background(), events.APIGatewayProxyRequest{})
+	resp, err := h.HandleNextRecommendation(context.Background(), events.APIGatewayV2HTTPRequest{})
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
@@ -51,9 +55,13 @@ func TestHandleNextRecommendation_UseCaseError(t *testing.T) {
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"userId": "u1"},
+				},
+			},
 		},
 	}
 	resp, _ := h.HandleNextRecommendation(context.Background(), req)
@@ -64,9 +72,13 @@ func TestHandleNextRecommendation_EmptyList(t *testing.T) {
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, mock.Anything).Return(nil, nil)
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
-	req := events.APIGatewayProxyRequest{
-		RequestContext: events.APIGatewayProxyRequestContext{
-			Authorizer: map[string]interface{}{"userId": "u1"},
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"userId": "u1"},
+				},
+			},
 		},
 	}
 	resp, _ := h.HandleNextRecommendation(context.Background(), req)
