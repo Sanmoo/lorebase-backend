@@ -1,13 +1,20 @@
 {
-  "path": "/series",
-  "httpMethod": "GET",
+  "version": "2.0",
+  "routeKey": "$default",
+  "rawPath": "/series",
+  "rawQueryString": "q=traveller",
   "headers": {
-    "Authorization": "Bearer eyJhbGciOiJSUzI1NiIsImtpZCI6ImxvY2FsLWRldi1rZXktMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOlsibG9jYWwtZGV2LWNsaWVudCJdLCJlbWFpbCI6InRlc3RAZXhhbXBsZS5jb21AZXhhbXBsZS5jb20iLCJleHAiOjE3NzczMDEwMjMsImlhdCI6MTc3NzIxNDYyMywiaXNzIjoibG9jYWwtZGV2LWlzc3VlciIsInN1YiI6InRlc3RAZXhhbXBsZS5jb20iLCJ0b2tlbl91c2UiOiJpZCJ9.PI0dLtYmmaE68LftICkWAg_6_Iq3TJI7qsy4h1Wk7tmU9vumiFLg1rAxHWp7CluAEYPf9GfNVdUWR1Cwe_jTlKe9OdU7SY9I_onyXTG5CBBCJ4iFeUNeQg9zqRtIcTZDqEno5YRigSdltx4f42MWsdXmAKeLNrdRsPhLUTEDgJRElsAekYXAGQAuzS0HXeEpGOdlqM0I_6qqDNR-iXd3N8WkcBmQvxjC3Hkg5tbRxR8Vel4fyToniGjyvqUTgcEd5fc1E8JbmU3saY898M18eC1nVVWgtPPJYCb3xYU3svt4JY39vLyltE5KaK1hIixbDC-4HEcIn8b14GwzElOF0w"
+    "Authorization": "Bearer REPLACE_ME"
   },
   "queryStringParameters": {
-    "q": "test"
+    "q": "traveller"
   },
   "requestContext": {
+    "http": {
+      "method": "GET",
+      "path": "/series"
+    },
     "authorizer": {}
-  }
+  },
+  "pathParameters": {}
 }

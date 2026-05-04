@@ -91,10 +91,24 @@ func getEnv(key, defaultValue string) string {
 	return defaultValue
 }
 
+func redactHeaderValue(value string) string {
+	if value == "" {
+		return ""
+	}
+	return "[REDACTED]"
+}
+
 func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	log.Info("Received request", map[string]interface{}{
-		"path":   request.RawPath,
-		"method": request.RequestContext.HTTP.Method,
+		"path":                  request.RawPath,
+		"method":                request.RequestContext.HTTP.Method,
+		"version":               request.Version,
+		"routeKey":              request.RouteKey,
+		"rawQuery":              request.RawQueryString,
+		"pathParameters":        request.PathParameters,
+		"query":                 request.QueryStringParameters,
+		"headers.authorization": redactHeaderValue(request.Headers["authorization"]),
+		"headers.Authorization": redactHeaderValue(request.Headers["Authorization"]),
 	})
 
 	// Extract and validate JWT token

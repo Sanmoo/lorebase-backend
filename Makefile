@@ -82,8 +82,17 @@ build:
 	cd experience-bff && $(MAKE) build
 
 # Build specific service
-build/%:
-	$(MAKE) -C $* build
+build/series-catalog:
+	$(MAKE) -C series-catalog build
+
+build/user-tracking:
+	$(MAKE) -C user-tracking build
+
+build/recommendation:
+	$(MAKE) -C recommendation build
+
+build/experience-bff:
+	$(MAKE) -C experience-bff build
 
 # Build all services in parallel (via make -j)
 build-all: $(addprefix build/,$(SERVICES))
