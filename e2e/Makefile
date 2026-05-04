@@ -14,4 +14,6 @@ test-e2e-aws:
 	E2E_ENVIRONMENT=aws \
 	E2E_BFF_BASE_URL=https://mp3qfskis4.execute-api.us-east-1.amazonaws.com \
 	E2E_DYNAMODB_ENDPOINT="" \
+	E2E_SERIES_TABLE_NAME=series-catalog \
+	E2E_TRACKING_TABLE_NAME=user-tracking \
 	go test -v -count=1 ./...
