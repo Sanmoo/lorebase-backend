@@ -95,7 +95,7 @@ func TestNewLambdaClient(t *testing.T) {
 }
 
 func TestNewLambdaClient_LambdaMode(t *testing.T) {
-	t.Setenv("AWS_EXECUTION_ENV", "AWS_Lambda_go1.x")
+	t.Setenv("AWS_EXECUTION_ENV", "AWS_Lambda_java8")
 	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
 	require.NoError(t, err)
 	assert.True(t, client.useSigV4)
@@ -103,7 +103,7 @@ func TestNewLambdaClient_LambdaMode(t *testing.T) {
 
 func TestNewLambdaClient_SamLocalMode(t *testing.T) {
 	t.Setenv("AWS_EXECUTION_ENV", "")
-	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "test-function")
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "ExperienceBffApi")
 	t.Setenv("AWS_SAM_LOCAL", "true")
 	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
 	require.NoError(t, err)
