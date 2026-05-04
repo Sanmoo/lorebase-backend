@@ -135,6 +135,65 @@ func TestRateSeriesUseCase_Execute_InvalidSeriesRating(t *testing.T) {
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
+func TestRateSeriesUseCase_Execute_GetByIdError(t *testing.T) {
+	mockRepo, useCase, ctx, trackingId, _ := setupRateSeriesTest(t)
+
+	rating := 8
+	input := RateSeriesInput{
+		TrackingId:   trackingId,
+		SeriesRating: &rating,
+	}
+
+	mockRepo.On("GetById", ctx, trackingId).Return(nil, assert.AnError)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestRateSeriesUseCase_Execute_SaveError(t *testing.T) {
+	mockRepo, useCase, ctx, trackingId, existing := setupRateSeriesTest(t)
+
+	rating := 8
+	input := RateSeriesInput{
+		TrackingId:   trackingId,
+		SeriesRating: &rating,
+	}
+
+	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(assert.AnError)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestRateSeriesUseCase_Execute_InvalidSeasonRating(t *testing.T) {
+	mockRepo, useCase, ctx, trackingId, existing := setupRateSeriesTest(t)
+
+	// Bypass NewSeasonRating validation to test the use case's own validation
+	input := RateSeriesInput{
+		TrackingId: trackingId,
+		SeasonRatings: []valueobject.SeasonRating{
+			{SeasonNumber: 1, Rating: 15},
+		},
+	}
+
+	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "seasonRating")
+	mockRepo.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "Save")
+}
+
 func TestRateSeriesUseCase_Execute_NotFound(t *testing.T) {
 	mockRepo, useCase, ctx, trackingId, _ := setupRateSeriesTest(t)
 

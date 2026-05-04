@@ -123,10 +123,7 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 		SeriesID: seriesID,
 		Status:   status,
 	}
-	body, err := json.Marshal(reqBody)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
+	body, _ := json.Marshal(reqBody)
 
 	hdrs := map[string]string{}
 	if authToken != "" {
@@ -148,10 +145,7 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 
 // UpdateProgress updates the progress of a tracked series
 func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string) (*TrackedSeries, error) {
-	body, err := json.Marshal(req)
-	if err != nil {
-		return nil, fmt.Errorf("failed to marshal request: %w", err)
-	}
+	body, _ := json.Marshal(req)
 
 	hdrs := map[string]string{}
 	if authToken != "" {

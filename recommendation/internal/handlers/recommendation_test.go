@@ -1,0 +1,74 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/recommendation/internal/application"
+	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+func TestNewRecommendationHandler(t *testing.T) {
+	h := NewRecommendationHandler(nil, logger.New("test"))
+	assert.NotNil(t, h)
+}
+
+func TestHandleNextRecommendation_Success(t *testing.T) {
+	mockUC := new(MockRecommendationUseCase)
+	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok"}).
+		Return(&application.NextRecommendationOutput{SeriesId: "s-1"}, nil)
+
+	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
+	req := events.APIGatewayProxyRequest{
+		RequestContext: events.APIGatewayProxyRequestContext{
+			Authorizer: map[string]interface{}{"userId": "u1", "authToken": "tok"},
+		},
+	}
+
+	resp, err := h.HandleNextRecommendation(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body RecommendationResponse
+	json.Unmarshal([]byte(resp.Body), &body)
+	assert.Equal(t, "s-1", body.SeriesId)
+}
+
+func TestHandleNextRecommendation_MissingUser(t *testing.T) {
+	h := &RecommendationHandler{log: logger.New("t")}
+	resp, err := h.HandleNextRecommendation(context.Background(), events.APIGatewayProxyRequest{})
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestHandleNextRecommendation_UseCaseError(t *testing.T) {
+	mockUC := new(MockRecommendationUseCase)
+	mockUC.On("Execute", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
+	req := events.APIGatewayProxyRequest{
+		RequestContext: events.APIGatewayProxyRequestContext{
+			Authorizer: map[string]interface{}{"userId": "u1"},
+		},
+	}
+	resp, _ := h.HandleNextRecommendation(context.Background(), req)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+func TestHandleNextRecommendation_EmptyList(t *testing.T) {
+	mockUC := new(MockRecommendationUseCase)
+	mockUC.On("Execute", mock.Anything, mock.Anything).Return(nil, nil)
+	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
+	req := events.APIGatewayProxyRequest{
+		RequestContext: events.APIGatewayProxyRequestContext{
+			Authorizer: map[string]interface{}{"userId": "u1"},
+		},
+	}
+	resp, _ := h.HandleNextRecommendation(context.Background(), req)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+}

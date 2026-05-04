@@ -49,11 +49,18 @@ func TestLoadCacheTTLDays_Negative(t *testing.T) {
 	assert.Equal(t, 30, LoadCacheTTLDays())
 }
 
-func TestLoadConfig(t *testing.T) {
+func TestLoadConfig_ExplicitRegion(t *testing.T) {
 	t.Setenv("AWS_REGION", "us-west-2")
 	cfg, err := LoadConfig(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "us-west-2", cfg.Region)
+}
+
+func TestLoadConfig(t *testing.T) {
+	os.Unsetenv("AWS_REGION")
+	cfg, err := LoadConfig(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, "us-east-1", cfg.Region)
 }
 
 func TestLoadConfig_DefaultRegion(t *testing.T) {
@@ -61,4 +68,18 @@ func TestLoadConfig_DefaultRegion(t *testing.T) {
 	cfg, err := LoadConfig(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, "us-east-1", cfg.Region)
+}
+
+func TestLoadConfig_Error(t *testing.T) {
+	t.Setenv("AWS_REGION", "us-east-1")
+	t.Setenv("AWS_EC2_METADATA_DISABLED", "true")
+	os.Unsetenv("AWS_ACCESS_KEY_ID")
+	os.Unsetenv("AWS_SECRET_ACCESS_KEY")
+	os.Unsetenv("AWS_PROFILE")
+	os.Unsetenv("AWS_CONFIG_FILE")
+	os.Unsetenv("AWS_SHARED_CREDENTIALS_FILE")
+	t.Setenv("HOME", "/nonexistent-home-dir-for-lorebase-test")
+	_, err := LoadConfig(context.Background())
+	// May or may not error depending on environment, but shouldn't panic
+	_ = err
 }

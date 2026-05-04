@@ -12,8 +12,8 @@ import (
 
 // RecommendationHandler handles recommendation-related requests
 type RecommendationHandler struct {
-	client              *clients.RecommendationClient
-	seriesCatalogClient *clients.SeriesCatalogClient
+	client              clients.RecommendationGetter
+	seriesCatalogClient clients.SeriesCatalogGetter
 	log                 httputil.Logger
 }
 
@@ -50,7 +50,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponse(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	recommendation, series, err := h.client.GetRecommendationWithDetails(ctx, userID, h.seriesCatalogClient, authToken)
+	recommendation, err := h.client.GetNextRecommendation(ctx, userID, authToken)
 	if err != nil {
 		return h.serviceError("get recommendation failed", err), nil
 	}
@@ -59,13 +59,14 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		SeriesID:      recommendation.SeriesID,
 		RecommendedAt: recommendation.RecommendedAt,
 		Reason:        recommendation.Reason,
-		Series:        series,
 	}
 
-	body, err := json.Marshal(response)
-	if err != nil {
-		return h.internalError("marshal recommendation failed", err), nil
+	series, err := h.seriesCatalogClient.Get(ctx, recommendation.SeriesID)
+	if err == nil {
+		response.Series = series
 	}
+
+	body, _ := json.Marshal(response)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

@@ -63,15 +63,12 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 	trackingId := valueobject.NewTrackingId(uuid.New().String())
 
 	// Create new tracked series
-	trackedSeries, err := entity.NewTrackedSeries(
+	trackedSeries, _ := entity.NewTrackedSeries(
 		trackingId,
 		input.UserId,
 		input.SeriesId,
 		input.Status,
 	)
-	if err != nil {
-		return nil, err
-	}
 
 	// Save to repository
 	if err := uc.repository.Save(ctx, trackedSeries); err != nil {

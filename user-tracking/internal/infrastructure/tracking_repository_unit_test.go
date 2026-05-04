@@ -1,0 +1,317 @@
+package infrastructure
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+func newDDBItem(userId, seriesId, status string) map[string]types.AttributeValue {
+	now := time.Now().UTC().Format(time.RFC3339)
+	return map[string]types.AttributeValue{
+		"PK":          &types.AttributeValueMemberS{Value: "USER#" + userId},
+		"SK":          &types.AttributeValueMemberS{Value: "TRACKING#" + seriesId},
+		"GSI1PK":      &types.AttributeValueMemberS{Value: "SERIES#" + seriesId},
+		"GSI1SK":      &types.AttributeValueMemberS{Value: "USER#" + userId},
+		"GSI2PK":      &types.AttributeValueMemberS{Value: "STATUS#" + status},
+		"GSI2SK":      &types.AttributeValueMemberS{Value: "USER#" + userId + "#SERIES#" + seriesId},
+		"trackingId":  &types.AttributeValueMemberS{Value: "track-" + seriesId},
+		"userId":      &types.AttributeValueMemberS{Value: userId},
+		"seriesId":    &types.AttributeValueMemberS{Value: seriesId},
+		"status":      &types.AttributeValueMemberS{Value: status},
+		"addedAt":     &types.AttributeValueMemberS{Value: now},
+		"lastUpdated": &types.AttributeValueMemberS{Value: now},
+	}
+}
+
+func TestNewTrackingDynamoRepository(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	assert.NotNil(t, repo)
+}
+
+func TestTrackingRepo_GetByUserAndSeries_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("GetItem", mock.Anything, mock.Anything).
+		Return(&dynamodb.GetItemOutput{Item: newDDBItem("u1", "s1", "WANT_TO_WATCH")}, nil)
+
+	tr, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	require.NoError(t, err)
+	assert.Equal(t, "u1", tr.UserId.String())
+	assert.Equal(t, "s1", tr.SeriesId.String())
+	assert.Equal(t, domain.TrackingStatusWantToWatch, tr.Status)
+}
+
+func TestTrackingRepo_GetByUserAndSeries_NotFound(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("GetItem", mock.Anything, mock.Anything).
+		Return(&dynamodb.GetItemOutput{Item: nil}, nil)
+
+	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("x"))
+	assert.True(t, errors.IsNotFound(err))
+}
+
+func TestTrackingRepo_GetByUserAndSeries_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("GetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_GetById_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+
+	tr, err := repo.GetById(context.Background(), valueobject.NewTrackingId("track-s1"))
+	require.NoError(t, err)
+	assert.Equal(t, "track-s1", tr.TrackingId.String())
+}
+
+func TestTrackingRepo_GetById_NotFound(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{}}, nil)
+
+	_, err := repo.GetById(context.Background(), valueobject.NewTrackingId("x"))
+	assert.True(t, errors.IsNotFound(err))
+}
+
+func TestTrackingRepo_GetById_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.GetById(context.Background(), valueobject.NewTrackingId("x"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByUser_NoStatus(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
+func TestTrackingRepo_ListByUser_WithStatus(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index"
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
+func TestTrackingRepo_ListByUser_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByStatus_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index"
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "COMPLETED")}}, nil)
+
+	r, err := repo.ListByStatus(context.Background(), domain.TrackingStatusCompleted, 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
+func TestTrackingRepo_ListByStatus_InvalidStatus(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	_, err := repo.ListByStatus(context.Background(), domain.TrackingStatus("INVALID"), 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByStatus_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.ListByStatus(context.Background(), domain.TrackingStatusCompleted, 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_Save_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	tr, _ := entity.NewTrackedSeries(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"), domain.TrackingStatusWantToWatch)
+	mc.On("PutItem", mock.Anything, mock.Anything).Return(&dynamodb.PutItemOutput{}, nil)
+
+	assert.NoError(t, repo.Save(context.Background(), tr))
+}
+
+func TestTrackingRepo_Save_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	tr, _ := entity.NewTrackedSeries(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"), domain.TrackingStatusWantToWatch)
+	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Save(context.Background(), tr))
+}
+
+func TestTrackingRepo_Delete_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+	mc.On("DeleteItem", mock.Anything, mock.Anything).Return(&dynamodb.DeleteItemOutput{}, nil)
+
+	assert.NoError(t, repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1")))
+}
+
+func TestTrackingRepo_Delete_NotFound(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{}}, nil)
+
+	err := repo.Delete(context.Background(), valueobject.NewTrackingId("x"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_Delete_GetByIdError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Delete(context.Background(), valueobject.NewTrackingId("x")))
+}
+
+func TestTrackingRepo_ListByUser_LimitZero(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{}}, nil)
+
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 0)
+	assert.NoError(t, err)
+}
+
+func TestTrackingRepo_GetById_UnmarshalError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{
+			Items: []map[string]types.AttributeValue{
+				{"addedAt": &types.AttributeValueMemberS{Value: "invalid-time"}},
+			},
+		}, nil)
+
+	_, err := repo.GetById(context.Background(), valueobject.NewTrackingId("x"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_GetByUserAndSeries_UnmarshalError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("GetItem", mock.Anything, mock.Anything).
+		Return(&dynamodb.GetItemOutput{
+			Item: map[string]types.AttributeValue{
+				"trackingId": &types.AttributeValueMemberS{Value: "t-1"},
+				"addedAt":    &types.AttributeValueMemberS{Value: "invalid-time"},
+			},
+		}, nil)
+
+	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByUser_UnmarshalContinue(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItem("u1", "s1", "WATCHING"),
+			{"addedAt": &types.AttributeValueMemberS{Value: "invalid-time"}},
+		},
+	}, nil)
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
+func TestTrackingRepo_ListByStatus_LimitZero(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).
+		Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "COMPLETED")}}, nil)
+
+	r, err := repo.ListByStatus(context.Background(), domain.TrackingStatusCompleted, 0)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
+func TestTrackingRepo_ListByStatus_UnmarshalContinue(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).
+		Return(&dynamodb.QueryOutput{
+			Items: []map[string]types.AttributeValue{
+				newDDBItem("u1", "s1", "COMPLETED"),
+				{"addedAt": &types.AttributeValueMemberS{Value: "invalid-time"}},
+			},
+		}, nil)
+
+	r, err := repo.ListByStatus(context.Background(), domain.TrackingStatusCompleted, 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}

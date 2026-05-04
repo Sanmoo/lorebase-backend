@@ -3,6 +3,9 @@ package aws
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -126,3 +129,67 @@ func TestLambdaClient_Invoke_SigV4_SignsRequest(t *testing.T) {
 	require.NoError(t, err)
 	assert.Contains(t, string(body), "signed")
 }
+
+func TestLambdaClient_Invoke_SigV4_CredentialError(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{}, true)
+	client.signer = v4.NewSigner()
+	client.creds = aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
+		return aws.Credentials{}, fmt.Errorf("no creds available")
+	})
+	client.region = "us-east-1"
+
+	_, err := client.Invoke(t.Context(), "http://localhost:1234", "GET", "/test", nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to retrieve credentials for SigV4")
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+type errorRT struct{}
+
+func (errorRT) RoundTrip(*http.Request) (*http.Response, error) {
+	return nil, errors.New("network error")
+}
+
+type readErrBody struct{}
+
+func (readErrBody) Read([]byte) (int, error) { return 0, errors.New("body read error") }
+func (readErrBody) Close() error             { return nil }
+
+func TestLambdaClient_Invoke_ReadError(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{
+		Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusOK,
+				Body:       io.NopCloser(readErrBody{}),
+				Header:     make(http.Header),
+			}, nil
+		}),
+	}, false)
+
+	_, err := client.Invoke(t.Context(), "http://localhost:1234", "GET", "/test", nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to read response")
+}
+
+func TestLambdaClient_Invoke_HTTPError(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{Transport: errorRT{}}, false)
+
+	_, err := client.Invoke(t.Context(), "http://localhost:1234", "GET", "/test", nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to send request")
+}
+
+func TestLambdaClient_Invoke_RequestCreationError(t *testing.T) {
+	client := NewLambdaClientWithHTTP(&http.Client{}, false)
+
+	_, err := client.Invoke(t.Context(), "http://localhost:1234", "\x00invalid", "/test", nil, nil, nil)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to create request")
+}
+
+

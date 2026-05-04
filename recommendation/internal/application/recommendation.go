@@ -19,6 +19,10 @@ func NewRecommendationUseCase(client clients.UserTrackingGetter, randGen *rand.R
 	}
 }
 
+type RecommendationExecutor interface {
+	Execute(ctx context.Context, input NextRecommendationInput) (*NextRecommendationOutput, error)
+}
+
 type NextRecommendationInput struct {
 	UserId    string
 	AuthToken string

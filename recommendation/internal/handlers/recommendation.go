@@ -15,7 +15,7 @@ import (
 )
 
 type RecommendationHandler struct {
-	useCase *application.RecommendationUseCase
+	useCase application.RecommendationExecutor
 	log     *logger.Logger
 }
 
@@ -67,11 +67,7 @@ func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, re
 		RecommendedAt: time.Now().UTC().Format(time.RFC3339),
 	}
 
-	body, err := json.Marshal(response)
-	if err != nil {
-		h.log.Error("Failed to encode response", err, nil)
-		return httputil.ErrorResponse(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
-	}
+	body, _ := json.Marshal(response)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

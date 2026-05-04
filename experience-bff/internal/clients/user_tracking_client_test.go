@@ -344,6 +344,18 @@ func TestUserTrackingClient_RateSeason_NewSeason(t *testing.T) {
 	assert.Equal(t, 8, result.SeasonRatings[0].Rating)
 }
 
+func TestUserTrackingClient_RateSeason_GetTrackingError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+	_, err := client.RateSeason(context.Background(), "user-1", "s-nonexistent", 1, 8, "")
+	assert.Error(t, err)
+}
+
 func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 	var requestCount int
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -351,17 +363,23 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 		w.Header().Set("Content-Type", "application/json")
 		if requestCount == 1 {
 			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID:    "t-1",
-				SeriesID:      "s-season",
-				Status:        "WATCHING",
-				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 5}},
+				TrackingID: "t-1",
+				SeriesID:   "s-season",
+				Status:     "WATCHING",
+				SeasonRatings: []SeasonRating{
+					{SeasonNumber: 1, Rating: 5},
+					{SeasonNumber: 2, Rating: 7},
+				},
 			})
 		} else {
 			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID:    "t-1",
-				SeriesID:      "s-season",
-				Status:        "WATCHING",
-				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 9}},
+				TrackingID: "t-1",
+				SeriesID:   "s-season",
+				Status:     "WATCHING",
+				SeasonRatings: []SeasonRating{
+					{SeasonNumber: 1, Rating: 9},
+					{SeasonNumber: 2, Rating: 7},
+				},
 			})
 		}
 	}))
@@ -371,6 +389,7 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 9, "")
 	require.NoError(t, err)
-	assert.Len(t, result.SeasonRatings, 1)
+	assert.Len(t, result.SeasonRatings, 2)
 	assert.Equal(t, 9, result.SeasonRatings[0].Rating)
+	assert.Equal(t, 7, result.SeasonRatings[1].Rating)
 }

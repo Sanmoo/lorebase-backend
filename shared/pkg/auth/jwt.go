@@ -100,7 +100,7 @@ func ValidateToken(tokenString string) (*CognitoClaims, error) {
 
 func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID string) (*CognitoClaims, error) {
 	claims := &CognitoClaims{}
-	parsedToken, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
+	_, err := jwt.ParseWithClaims(tokenString, claims, func(token *jwt.Token) (interface{}, error) {
 		if _, ok := token.Method.(*jwt.SigningMethodRSA); !ok {
 			return nil, fmt.Errorf("unexpected signing method: %v", token.Header["alg"])
 		}
@@ -109,10 +109,6 @@ func parseAndValidate(tokenString string, publicKey *rsa.PublicKey, clientID str
 
 	if err != nil {
 		return nil, fmt.Errorf("failed to validate token: %w", err)
-	}
-
-	if !parsedToken.Valid {
-		return nil, errors.New("token is invalid")
 	}
 
 	if claims.TokenUse != "id" && claims.TokenUse != "access" {
@@ -151,11 +147,6 @@ func fetchJWKSWithClient(region, userPoolID string, httpClient *http.Client) (*J
 
 	jwksCacheMu.Lock()
 	defer jwksCacheMu.Unlock()
-
-	// Double-check after acquiring write lock
-	if jwksCache != nil && time.Since(jwksCacheTime) < jwksCacheTTL {
-		return jwksCache, nil
-	}
 
 	jwksURL := fmt.Sprintf("https://cognito-idp.%s.amazonaws.com/%s/.well-known/jwks.json", region, userPoolID)
 

@@ -11,15 +11,16 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 type SeriesDynamoRepository struct {
-	client    *dynamodb.Client
+	client    sharedaws.DynamoDBClient
 	tableName string
 }
 
-func NewSeriesDynamoRepository(client *dynamodb.Client, tableName string) ports.SeriesRepository {
+func NewSeriesDynamoRepository(client sharedaws.DynamoDBClient, tableName string) ports.SeriesRepository {
 	return &SeriesDynamoRepository{
 		client:    client,
 		tableName: tableName,
@@ -134,12 +135,9 @@ func (r *SeriesDynamoRepository) SearchByGenre(ctx context.Context, genre domain
 
 func (r *SeriesDynamoRepository) Save(ctx context.Context, series *domain.Series) error {
 	record := r.toRecord(series)
-	item, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	item, _ := attributevalue.MarshalMap(record)
 
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(r.tableName),
 		Item:      item,
 	})

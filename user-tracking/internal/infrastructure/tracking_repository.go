@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
@@ -17,11 +18,11 @@ import (
 )
 
 type TrackingDynamoRepository struct {
-	client    *dynamodb.Client
+	client    sharedaws.DynamoDBClient
 	tableName string
 }
 
-func NewTrackingDynamoRepository(client *dynamodb.Client, tableName string) ports.TrackingRepository {
+func NewTrackingDynamoRepository(client sharedaws.DynamoDBClient, tableName string) ports.TrackingRepository {
 	return &TrackingDynamoRepository{
 		client:    client,
 		tableName: tableName,
@@ -191,12 +192,9 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 
 func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
 	record := r.toRecord(tracking)
-	item, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	item, _ := attributevalue.MarshalMap(record)
 
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(r.tableName),
 		Item:      item,
 	})

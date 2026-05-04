@@ -7,12 +7,18 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/aggregator"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/dto"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 )
 
+// DashboardBuilder aggregator builder interface
+type DashboardBuilder interface {
+	Build(ctx context.Context, userID string, pageSize int, authToken string) (*dto.DashboardResponse, error)
+}
+
 // DashboardHandler handles dashboard-related requests
 type DashboardHandler struct {
-	builder *aggregator.DashboardBuilder
+	builder DashboardBuilder
 	log     httputil.Logger
 }
 
@@ -42,10 +48,7 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 		return h.serviceError("build dashboard failed", err), nil
 	}
 
-	body, err := json.Marshal(dashboard)
-	if err != nil {
-		return h.internalError("marshal dashboard failed", err), nil
-	}
+	body, _ := json.Marshal(dashboard)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

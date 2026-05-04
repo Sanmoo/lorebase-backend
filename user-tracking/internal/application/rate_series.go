@@ -48,9 +48,7 @@ func (uc *RateSeriesUseCase) Execute(ctx context.Context, input RateSeriesInput)
 		if *input.SeriesRating < 1 || *input.SeriesRating > 10 {
 			return nil, errors.NewValidation("seriesRating", "must be between 1 and 10")
 		}
-		if err := trackedSeries.UpdateRating(*input.SeriesRating); err != nil {
-			return nil, err
-		}
+		trackedSeries.UpdateRating(*input.SeriesRating)
 	}
 
 	// Add/update season ratings

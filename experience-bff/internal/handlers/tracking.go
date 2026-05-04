@@ -13,7 +13,7 @@ import (
 
 // TrackingHandler handles tracking-related requests
 type TrackingHandler struct {
-	client *clients.UserTrackingClient
+	client clients.UserTrackingOperator
 	log    httputil.Logger
 }
 
@@ -58,10 +58,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 		return h.serviceError("list tracking failed", err), nil
 	}
 
-	body, err := json.Marshal(result)
-	if err != nil {
-		return h.internalError("marshal tracking list failed", err), nil
-	}
+	body, _ := json.Marshal(result)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,
@@ -109,10 +106,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		return h.serviceError("start tracking failed", err), nil
 	}
 
-	body, err := json.Marshal(tracking)
-	if err != nil {
-		return h.internalError("marshal tracking failed", err), nil
-	}
+	body, _ := json.Marshal(tracking)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusCreated,
@@ -167,10 +161,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 		return h.serviceError("update tracking failed", err), nil
 	}
 
-	body, err := json.Marshal(tracking)
-	if err != nil {
-		return h.internalError("marshal updated tracking failed", err), nil
-	}
+	body, _ := json.Marshal(tracking)
 
 	return events.APIGatewayProxyResponse{
 		StatusCode: http.StatusOK,

@@ -29,6 +29,11 @@ func jsonResponse(v any) *http.Response {
 	}
 }
 
+func TestNewHttpTmdbClient(t *testing.T) {
+	client := NewHttpTmdbClient("test-key")
+	assert.NotNil(t, client)
+}
+
 func TestIsJWT_JWTKey(t *testing.T) {
 	client := &HttpTmdbClient{apiKey: "eyJhbGciOiJIUzI1NiJ9.eyJ"}
 	assert.True(t, client.isJWT())
@@ -325,6 +330,80 @@ func TestMapGenreName(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestHttpTmdbClient_SearchSeries_HttpError(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return nil, assert.AnError
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "test")
+	assert.Error(t, err)
+	assert.Nil(t, results)
+}
+
+func TestHttpTmdbClient_SearchSeries_DecodeError(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader("invalid json")),
+					}, nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchSeries(context.Background(), "test")
+	assert.Error(t, err)
+	assert.Nil(t, results)
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_HttpError(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return nil, assert.AnError
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 123)
+	assert.Error(t, err)
+	assert.Nil(t, series)
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_DecodeError(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey: "fake-key",
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader("invalid json")),
+					}, nil
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 123)
+	assert.Error(t, err)
+	assert.Nil(t, series)
 }
 
 func TestBuildPosterUrl(t *testing.T) {

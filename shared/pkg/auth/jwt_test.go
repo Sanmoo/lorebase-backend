@@ -5,11 +5,13 @@ import (
 	"crypto/rsa"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"sync"
 	"testing"
 	"time"
 
@@ -193,6 +195,28 @@ func TestParseAndValidate_MatchingClientID(t *testing.T) {
 	assert.Equal(t, "user-123", result.Sub)
 }
 
+func TestParseAndValidate_AudienceMismatch(t *testing.T) {
+	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+
+	claims := CognitoClaims{
+		TokenUse: "id",
+		RegisteredClaims: jwt.RegisteredClaims{
+			Subject:   "user-123",
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(1 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+			Audience:  jwt.ClaimStrings{"wrong-client"},
+		},
+	}
+
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+	tokenString, err := token.SignedString(privateKey)
+	require.NoError(t, err)
+
+	_, err = parseAndValidate(tokenString, &privateKey.PublicKey, "my-client")
+	assert.ErrorContains(t, err, "invalid audience")
+}
+
 func TestParseAndValidate_NonMatchingClientID(t *testing.T) {
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
@@ -310,6 +334,68 @@ func (rt *redirectTransport) RoundTrip(req *http.Request) (*http.Response, error
 	return http.DefaultTransport.RoundTrip(req)
 }
 
+type errorTransport struct{}
+
+func (t *errorTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	return nil, fmt.Errorf("connection refused")
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) {
+	return f(req)
+}
+
+func TestFetchJWKSWithClient_DoubleCheckHit(t *testing.T) {
+	jwksCacheMu.Lock()
+	jwksCache = &JWKS{Keys: []JWK{{Kid: "old"}}}
+	jwksCacheTime = time.Now().Add(-48 * time.Hour)
+	jwksCacheMu.Unlock()
+
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "double-check"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(JWKS{Keys: []JWK{jwk}})
+	}))
+	defer ts.Close()
+
+	var once sync.Once
+	slowTransport := roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		once.Do(func() {
+			time.Sleep(200 * time.Millisecond)
+		})
+		u, _ := url.Parse(ts.URL)
+		req.URL.Scheme = u.Scheme
+		req.URL.Host = u.Host
+		return http.DefaultTransport.RoundTrip(req)
+	})
+
+	var wg sync.WaitGroup
+	wg.Add(2)
+
+	go func() {
+		defer wg.Done()
+		client := &http.Client{Transport: slowTransport}
+		jwks, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+		require.NoError(t, err)
+		assert.NotNil(t, jwks)
+	}()
+
+	time.Sleep(50 * time.Millisecond)
+
+	go func() {
+		defer wg.Done()
+		client := &http.Client{Transport: &redirectTransport{targetURL: ts.URL}}
+		jwks, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+		require.NoError(t, err)
+		assert.NotNil(t, jwks)
+	}()
+
+	wg.Wait()
+}
+
 func TestFetchJWKSWithClient_NetworkFetch(t *testing.T) {
 	key := generateTestRSAKey()
 	jwk := createTestJWK(&key.PublicKey)
@@ -392,4 +478,202 @@ func TestFetchJWKS_CacheHit(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, jwks.Keys, 1)
 	assert.Equal(t, "cached-kid", jwks.Keys[0].Kid)
+}
+
+func TestFetchJWKSWithClient_Non200(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{
+		Transport: &redirectTransport{targetURL: ts.URL},
+	}
+
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	assert.ErrorContains(t, err, "unexpected status code")
+}
+
+func TestValidateToken_MissingKidHeader(t *testing.T) {
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "key-foo"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(JWKS{Keys: []JWK{jwk}})
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{Transport: &redirectTransport{targetURL: ts.URL}}
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	require.NoError(t, err)
+
+	t.Setenv("COGNITO_USER_POOL_ID", "test-pool")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	claims := CognitoClaims{Sub: "user-1", TokenUse: "id"}
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+
+	_, err = ValidateToken(tokenString)
+	assert.ErrorContains(t, err, "token missing kid header")
+}
+
+func TestValidateToken_Success(t *testing.T) {
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "test-key"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(JWKS{Keys: []JWK{jwk}})
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{Transport: &redirectTransport{targetURL: ts.URL}}
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	require.NoError(t, err)
+
+	t.Setenv("COGNITO_USER_POOL_ID", "test-pool")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	claims := CognitoClaims{
+		Sub:      "user-1",
+		TokenUse: "access",
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(1 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+	token.Header["kid"] = "test-key"
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+
+	result, err := ValidateToken(tokenString)
+	require.NoError(t, err)
+	assert.Equal(t, "user-1", result.Sub)
+	assert.Equal(t, "access", result.TokenUse)
+}
+
+func TestFetchJWKSWithClient_HTTPError(t *testing.T) {
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{Transport: &errorTransport{}}
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	assert.ErrorContains(t, err, "failed to fetch JWKS")
+}
+
+func TestFetchJWKSWithClient_JSONDecodeError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{invalid json}`))
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{Transport: &redirectTransport{targetURL: ts.URL}}
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	assert.ErrorContains(t, err, "failed to decode JWKS")
+}
+
+func TestValidateToken_JWKToPublicKeyError(t *testing.T) {
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "test-key"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(JWKS{Keys: []JWK{jwk}})
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{Transport: &redirectTransport{targetURL: ts.URL}}
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	require.NoError(t, err)
+
+	jwksCacheMu.Lock()
+	jwksCache.Keys[0].N = "!!!invalid-n!!!"
+	jwksCacheMu.Unlock()
+
+	t.Setenv("COGNITO_USER_POOL_ID", "test-pool")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	claims := CognitoClaims{
+		Sub:      "user-1",
+		TokenUse: "access",
+		RegisteredClaims: jwt.RegisteredClaims{
+			ExpiresAt: jwt.NewNumericDate(time.Now().Add(1 * time.Hour)),
+			IssuedAt:  jwt.NewNumericDate(time.Now()),
+		},
+	}
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+	token.Header["kid"] = "test-key"
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+
+	_, err = ValidateToken(tokenString)
+	assert.ErrorContains(t, err, "failed to convert JWK to RSA public key")
+}
+
+func TestValidateToken_KeyNotFoundInJWKS(t *testing.T) {
+	key := generateTestRSAKey()
+	jwk := createTestJWK(&key.PublicKey)
+	jwk.Kid = "key-foo"
+
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		jwks := JWKS{Keys: []JWK{jwk}}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(jwks)
+	}))
+	defer ts.Close()
+
+	jwksCacheMu.Lock()
+	jwksCache = nil
+	jwksCacheTime = time.Time{}
+	jwksCacheMu.Unlock()
+
+	client := &http.Client{
+		Transport: &redirectTransport{targetURL: ts.URL},
+	}
+
+	_, err := fetchJWKSWithClient("us-east-1", "test-pool", client)
+	require.NoError(t, err)
+
+	t.Setenv("COGNITO_USER_POOL_ID", "test-pool")
+	t.Setenv("AWS_REGION", "us-east-1")
+
+	token := jwt.NewWithClaims(jwt.SigningMethodRS256, &CognitoClaims{Sub: "user-1", TokenUse: "id"})
+	token.Header["kid"] = "key-other"
+	tokenString, err := token.SignedString(key)
+	require.NoError(t, err)
+
+	_, err = ValidateToken(tokenString)
+	assert.ErrorContains(t, err, "key not found")
 }

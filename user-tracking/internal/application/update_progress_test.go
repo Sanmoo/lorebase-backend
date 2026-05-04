@@ -148,6 +148,45 @@ func TestUpdateProgressUseCase_Execute_GetByIdError(t *testing.T) {
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
+func TestUpdateProgressUseCase_Execute_InvalidSeriesRating(t *testing.T) {
+	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+
+	rating := 15
+	input := UpdateProgressInput{
+		TrackingId:   trackingId,
+		SeriesRating: &rating,
+	}
+
+	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "rating")
+	mockRepo.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "Save")
+}
+
+func TestUpdateProgressUseCase_Execute_SaveError(t *testing.T) {
+	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+
+	status := domain.TrackingStatusWatching
+	input := UpdateProgressInput{
+		TrackingId: trackingId,
+		Status:     &status,
+	}
+
+	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(assert.AnError)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestUpdateProgressUseCase_Execute_InvalidStatus(t *testing.T) {
 	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
 
