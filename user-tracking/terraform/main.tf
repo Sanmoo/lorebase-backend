@@ -21,6 +21,8 @@ provider "aws" {
   region = var.aws_region
 }
 
+data "aws_caller_identity" "current" {}
+
 data "terraform_remote_state" "series_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
@@ -190,10 +192,10 @@ resource "aws_lambda_function" "user_tracking_api" {
 
   environment {
     variables = {
-      TABLE_NAME             = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_URL     = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
-      COGNITO_USER_POOL_ID   = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID      = var.frontend_cognito_client_id
+      TABLE_NAME           = aws_dynamodb_table.user_tracking.name
+      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
     }
   }
 
@@ -213,4 +215,19 @@ resource "aws_lambda_function" "user_tracking_api" {
 resource "aws_lambda_function_url" "user_tracking" {
   function_name      = aws_lambda_function.user_tracking_api.function_name
   authorization_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "function_url_invoke_url" {
+  statement_id           = "AllowBFFInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.user_tracking_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "function_url_invoke_function" {
+  statement_id  = "AllowBFFInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.user_tracking_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
 }

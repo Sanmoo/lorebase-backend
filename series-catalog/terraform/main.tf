@@ -188,3 +188,10 @@ resource "aws_lambda_permission" "function_url" {
   principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
   function_url_auth_type = "AWS_IAM"
 }
+
+resource "aws_lambda_permission" "function_url_invoke_function" {
+  statement_id  = "AllowBFFInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.series_catalog_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+}
