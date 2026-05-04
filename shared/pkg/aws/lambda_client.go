@@ -27,7 +27,7 @@ type LambdaClient struct {
 }
 
 func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
-	useSigV4 := os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != ""
+	useSigV4 := strings.HasPrefix(os.Getenv("AWS_EXECUTION_ENV"), "AWS_Lambda_")
 	var signer *v4.Signer
 	if useSigV4 {
 		signer = v4.NewSigner()
@@ -131,5 +131,4 @@ func sha256Hex(data []byte) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
-
 
