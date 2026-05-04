@@ -40,8 +40,9 @@ func TestLambdaClient_Invoke_NoSigV4_Success(t *testing.T) {
 
 	client := NewLambdaClientWithHTTP(ts.Client(), false)
 
+	reqBody, _ := json.Marshal(map[string]string{"key": "val"})
 	body, err := client.Invoke(t.Context(), ts.URL, "GET", "/test-path",
-		map[string]string{"foo": "bar"}, nil,
+		map[string]string{"foo": "bar"}, reqBody,
 		map[string]string{"Authorization": "Bearer token123"})
 	require.NoError(t, err)
 	var result map[string]string
