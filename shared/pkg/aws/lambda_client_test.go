@@ -101,6 +101,14 @@ func TestNewLambdaClient_LambdaMode(t *testing.T) {
 	assert.True(t, client.useSigV4)
 }
 
+func TestNewLambdaClient_LambdaFunctionNameFallback(t *testing.T) {
+	t.Setenv("AWS_EXECUTION_ENV", "")
+	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "experience-bff-api")
+	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
+	require.NoError(t, err)
+	assert.True(t, client.useSigV4)
+}
+
 func TestNewLambdaClient_SamLocalMode(t *testing.T) {
 	t.Setenv("AWS_EXECUTION_ENV", "")
 	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "ExperienceBffApi")

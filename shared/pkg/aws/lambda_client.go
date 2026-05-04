@@ -28,6 +28,9 @@ type LambdaClient struct {
 
 func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
 	useSigV4 := strings.HasPrefix(os.Getenv("AWS_EXECUTION_ENV"), "AWS_Lambda_")
+	if !useSigV4 && os.Getenv("AWS_LAMBDA_FUNCTION_NAME") != "" && os.Getenv("AWS_SAM_LOCAL") != "true" {
+		useSigV4 = true
+	}
 	var signer *v4.Signer
 	if useSigV4 {
 		signer = v4.NewSigner()
