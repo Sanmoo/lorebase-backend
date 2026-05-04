@@ -104,6 +104,7 @@ func TestNewLambdaClient_LambdaMode(t *testing.T) {
 func TestNewLambdaClient_SamLocalMode(t *testing.T) {
 	t.Setenv("AWS_EXECUTION_ENV", "")
 	t.Setenv("AWS_LAMBDA_FUNCTION_NAME", "test-function")
+	t.Setenv("AWS_SAM_LOCAL", "true")
 	client, err := NewLambdaClient(aws.Config{Region: "us-east-1", Credentials: aws.AnonymousCredentials{}})
 	require.NoError(t, err)
 	assert.False(t, client.useSigV4)
@@ -200,4 +201,3 @@ func TestLambdaClient_Invoke_RequestCreationError(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to create request")
 }
-
