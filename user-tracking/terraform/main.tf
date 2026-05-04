@@ -159,7 +159,8 @@ resource "aws_iam_policy" "series_catalog_invoke" {
       {
         Effect = "Allow"
         Action = [
-          "lambda:InvokeFunctionUrl"
+          "lambda:InvokeFunctionUrl",
+          "lambda:InvokeFunction"
         ]
         Resource = "*"
       }
@@ -230,4 +231,20 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.user_tracking_api.function_name
   principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+}
+
+# Allow recommendation Lambda to invoke this Function URL via IAM auth
+resource "aws_lambda_permission" "recommendation_function_url" {
+  statement_id           = "AllowRecommendationInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.user_tracking_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role"
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "recommendation_invoke_function" {
+  statement_id  = "AllowRecommendationInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.user_tracking_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role"
 }

@@ -195,3 +195,19 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   function_name = aws_lambda_function.series_catalog_api.function_name
   principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
 }
+
+# Allow user-tracking Lambda to invoke this Function URL via IAM auth
+resource "aws_lambda_permission" "user_tracking_function_url" {
+  statement_id           = "AllowUserTrackingInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.series_catalog_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role"
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "user_tracking_invoke_function" {
+  statement_id  = "AllowUserTrackingInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.series_catalog_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role"
+}

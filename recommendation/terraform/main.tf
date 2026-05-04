@@ -62,7 +62,8 @@ resource "aws_iam_policy" "user_tracking_invoke" {
       {
         Effect = "Allow"
         Action = [
-          "lambda:InvokeFunctionUrl"
+          "lambda:InvokeFunctionUrl",
+          "lambda:InvokeFunction"
         ]
         Resource = "*"
       }
