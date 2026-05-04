@@ -75,5 +75,10 @@ stop-all:
 	@echo "Stopping all services..."
 	@pkill -f "sam local start-api" || true
 
+# Mutation testing (requires go-mutesting installed)
+.PHONY: test-mutation
+test-mutation:
+	go-mutesting
+
 # Default target
 all: build

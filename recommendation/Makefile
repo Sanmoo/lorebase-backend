@@ -56,5 +56,10 @@ watch: dev-deps
 COVERAGE_MIN = 100
 include ../scripts/coverage-gate.mk
 
+# Mutation testing (requires go-mutesting installed)
+.PHONY: test-mutation
+test-mutation:
+	go-mutesting
+
 # Default target
 all: build
