@@ -8,7 +8,6 @@ operators:
   - expression/remove
   - statement/remove
 skip_without_test: true
-skip_with_build_tags: "integration"
 score_threshold: 70
 exec:
   command: "go"

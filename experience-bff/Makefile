@@ -78,7 +78,7 @@ stop-all:
 # Mutation testing (requires go-mutesting installed)
 .PHONY: test-mutation
 test-mutation:
-	go-mutesting
+	go-mutesting --config=.go-mutesting.yml ./internal/aggregator/...
 
 # Default target
 all: build

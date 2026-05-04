@@ -8,7 +8,7 @@ include ../scripts/coverage-gate.mk
 .PHONY: test-mutation
 test-mutation:
 	@echo "Running mutation tests for shared..."
-	go-mutesting
+	go-mutesting --config=.go-mutesting.yml ./pkg/errors/
 
 # Dependencies
 deps:

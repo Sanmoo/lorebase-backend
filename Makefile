@@ -284,6 +284,8 @@ help:
 	@echo "    make test-all           Run unit + integration tests"
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
+	@echo "    make test-mutation      Run mutation tests on core packages"
+	@echo "    make verify             Run unit + integration + mutation tests"
 	@echo "    make test/<module>      Test specific module"
 	@echo "                            Modules: $(ALL_MODULES)"
 	@echo ""

@@ -59,7 +59,7 @@ include ../scripts/coverage-gate.mk
 # Mutation testing (requires go-mutesting installed)
 .PHONY: test-mutation
 test-mutation:
-	go-mutesting
+	go-mutesting --config=.go-mutesting.yml ./internal/application/...
 
 # Default target
 all: build
