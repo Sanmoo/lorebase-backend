@@ -111,6 +111,12 @@ func extractAuth(request events.APIGatewayV2HTTPRequest) (string, string, error)
 		authHeader = request.Headers["Authorization"]
 	}
 
+	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") && !strings.HasPrefix(authHeader, "bearer ") {
+		if xfa := request.Headers["x-forwarded-authorization"]; xfa != "" {
+			authHeader = xfa
+		}
+	}
+
 	if authHeader == "" {
 		if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
 			if uid := request.RequestContext.Authorizer.JWT.Claims["sub"]; uid != "" {
