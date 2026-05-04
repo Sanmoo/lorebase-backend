@@ -113,3 +113,22 @@ func InternalErrorResponse(logger Logger, msg string, err error) events.APIGatew
 		Body:       string(body),
 	}
 }
+
+// ── V2 (Function URL / HTTP API) helpers ─────────────────
+
+func ErrorResponseV2(status int, code, message string) events.APIGatewayV2HTTPResponse {
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: status,
+		Body:       string(mustMarshalError(code, message)),
+	}
+}
+
+func mustMarshalError(code, message string) []byte {
+	body, _ := json.Marshal(map[string]interface{}{
+		"error": map[string]string{
+			"code":    code,
+			"message": message,
+		},
+	})
+	return body
+}
