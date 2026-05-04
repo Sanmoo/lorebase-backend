@@ -28,6 +28,7 @@ Resources:
           Properties:
             Path: /{proxy+}
             Method: ANY
+            PayloadFormatVersion: "2.0"
 
   RecommendationApiGateway:
     Type: AWS::Serverless::HttpApi

@@ -36,6 +36,7 @@ Resources:
           Properties:
             Path: /{proxy+}
             Method: ANY
+            PayloadFormatVersion: "2.0"
 
   SeriesCatalogApiGateway:
     Type: AWS::Serverless::HttpApi

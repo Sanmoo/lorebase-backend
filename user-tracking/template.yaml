@@ -30,6 +30,7 @@ Resources:
           Properties:
             Path: /{proxy+}
             Method: ANY
+            PayloadFormatVersion: "2.0"
 
   UserTrackingApiGateway:
     Type: AWS::Serverless::HttpApi
