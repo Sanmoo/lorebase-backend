@@ -12,6 +12,6 @@ test-e2e-local:
 
 test-e2e-aws:
 	E2E_ENVIRONMENT=aws \
-	E2E_BFF_BASE_URL=https://api.lorebase.app \
+	E2E_BFF_BASE_URL=https://mp3qfskis4.execute-api.us-east-1.amazonaws.com \
 	E2E_DYNAMODB_ENDPOINT="" \
 	go test -v -count=1 ./...
