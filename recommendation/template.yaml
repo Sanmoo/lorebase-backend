@@ -9,6 +9,24 @@ Globals:
     Runtime: provided.al2
     Architectures:
       - x86_64
+  HttpApi:
+    CorsConfiguration:
+      AllowOrigins:
+        - "*"
+      AllowMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - PATCH
+        - OPTIONS
+      AllowHeaders:
+        - authorization
+        - content-type
+        - x-request-id
+      ExposeHeaders:
+        - x-request-id
+      MaxAge: 300
 
 Resources:
   RecommendationApi:
