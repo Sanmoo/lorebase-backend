@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
 
 	"github.com/cucumber/godog"
@@ -55,7 +56,19 @@ func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, c
 	ctx.Step(`^eu vejo os detalhes de "([^"]*)"$`, func(ctx context.Context, title string) error {
 		seriesID := state.Get("seededSeries:" + title)
 		if seriesID == "" {
-			return fmt.Errorf("no seeded series ID for title %q", title)
+			var sr searchResponse
+			if err := state.LastResponse.JSON(&sr); err != nil {
+				return fmt.Errorf("no seeded series ID for %q and failed to parse search results: %w", title, err)
+			}
+			for _, item := range sr.Items {
+				if strings.EqualFold(item.Title, title) {
+					seriesID = strconv.Itoa(item.TmdbID)
+					break
+				}
+			}
+			if seriesID == "" {
+				return fmt.Errorf("no seeded series ID for title %q and not found in search results", title)
+			}
 		}
 		resp, err := client.Get("/series/" + seriesID)
 		if err != nil {
