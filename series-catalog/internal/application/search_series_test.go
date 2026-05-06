@@ -185,7 +185,7 @@ func TestSearchSeriesUseCase_PlaceholderSeasons(t *testing.T) {
 	results, err := uc.Execute(context.Background(), query, 10)
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
-	assert.Equal(t, 1, results[0].Series.TotalSeasons)
+	assert.Equal(t, 0, results[0].Series.TotalSeasons)
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
@@ -249,4 +249,32 @@ func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
 	assert.Len(t, results, 1)
 	assert.True(t, results[0].InCache)
 	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
+}
+
+func TestSearchSeriesUseCase_CachedSeasonCount(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId:     domain.NewSeriesId("1396"),
+			Title:        "Breaking Bad",
+			TmdbId:       "1396",
+			TotalSeasons: 5,
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1)
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.True(t, results[0].InCache)
+	assert.Equal(t, 5, results[0].Series.TotalSeasons)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
 }

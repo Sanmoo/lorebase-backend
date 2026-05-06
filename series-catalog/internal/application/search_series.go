@@ -8,7 +8,7 @@ import (
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
 )
 
-const placeholderTotalSeasons = 1
+const placeholderTotalSeasons = 0
 
 type SearchResult struct {
 	Series  *domain.Series
