@@ -111,11 +111,21 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		"headers.Authorization": redactHeaderValue(request.Headers["Authorization"]),
 	})
 
+	// Handle CORS preflight (before auth — browsers don't send auth on OPTIONS)
+	if corsResponse, handled := middleware.HandleCORS(request); handled {
+		return corsResponse, nil
+	}
+
+	origin := middleware.GetOrigin(request)
+
 	// Extract and validate JWT token
 	userId, authToken, err := middleware.ExtractAuth(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
+		return middleware.ApplyCORSHeaders(
+			httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"),
+			origin,
+		), nil
 	}
 
 	// Add userId and auth token to request context for downstream handlers
@@ -134,45 +144,54 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 
 	// Dashboard routes
 	if path == "/dashboard" && method == "GET" {
-		return dashboardHandler.Handle(ctx, request)
+		resp, handlerErr := dashboardHandler.Handle(ctx, request)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
 	// Series routes
 	if path == "/series" && method == "GET" {
-		return seriesHandler.HandleSearch(ctx, request)
+		resp, handlerErr := seriesHandler.HandleSearch(ctx, request)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 	if strings.HasPrefix(path, "/series/") && method == "GET" {
-		// Extract ID from path
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/series/")
-		return seriesHandler.HandleGet(ctx, request)
+		resp, handlerErr := seriesHandler.HandleGet(ctx, request)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
 	// Tracking routes
 	if path == "/tracking" {
 		switch method {
 		case "GET":
-			return trackingHandler.HandleList(ctx, request)
+			resp, handlerErr := trackingHandler.HandleList(ctx, request)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		case "POST":
-			return trackingHandler.HandleCreate(ctx, request)
+			resp, handlerErr := trackingHandler.HandleCreate(ctx, request)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}
 	}
 	if strings.HasPrefix(path, "/tracking/") {
-		// Extract ID from path
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/tracking/")
 		switch method {
 		case "PUT":
-			return trackingHandler.HandleUpdate(ctx, request)
+			resp, handlerErr := trackingHandler.HandleUpdate(ctx, request)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		case "DELETE":
-			return trackingHandler.HandleDelete(ctx, request)
+			resp, handlerErr := trackingHandler.HandleDelete(ctx, request)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}
 	}
 
 	// Recommendation routes
 	if path == "/recommendation/next" && method == "GET" {
-		return recommendationHandler.Handle(ctx, request)
+		resp, handlerErr := recommendationHandler.Handle(ctx, request)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
-	return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Route not found"), nil
+	return middleware.ApplyCORSHeaders(
+		httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Route not found"),
+		origin,
+	), nil
 }
 
 func main() {
