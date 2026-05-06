@@ -22,7 +22,7 @@ func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons
 	}
 
 	if totalSeasons < 0 {
-		return nil, errors.NewValidation("totalSeasons", "must be at least 1")
+		return nil, errors.NewValidation("totalSeasons", "must be at least 0")
 	}
 
 	return &Series{
