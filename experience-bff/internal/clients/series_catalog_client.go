@@ -41,6 +41,7 @@ type SearchResult struct {
 	FirstAirDate string   `json:"firstAirDate,omitempty"`
 	Genres       []string `json:"genres,omitempty"`
 	Networks     []string `json:"networks,omitempty"`
+	SeasonCount  int      `json:"seasonCount"`
 }
 
 // SearchResponse represents the response from a search query

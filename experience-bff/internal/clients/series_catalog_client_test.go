@@ -20,7 +20,7 @@ func TestSeriesCatalogClient_Search(t *testing.T) {
 
 		resp := SearchResponse{
 			Items: []SearchResult{
-				{TmdbID: 123, Title: "Test Series", Overview: "A test"},
+				{TmdbID: 123, Title: "Test Series", Overview: "A test", SeasonCount: 3},
 			},
 			Query: "test-query",
 			Count: 1,
@@ -38,6 +38,7 @@ func TestSeriesCatalogClient_Search(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
 	assert.Equal(t, "Test Series", result.Items[0].Title)
+	assert.Equal(t, 3, result.Items[0].SeasonCount)
 }
 
 func TestSeriesCatalogClient_Search_ErrorResponse(t *testing.T) {
