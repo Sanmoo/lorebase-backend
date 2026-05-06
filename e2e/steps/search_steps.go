@@ -56,6 +56,9 @@ func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, c
 	ctx.Step(`^eu vejo os detalhes de "([^"]*)"$`, func(ctx context.Context, title string) error {
 		seriesID := state.Get("seededSeries:" + title)
 		if seriesID == "" {
+			if state.LastResponse == nil {
+				return fmt.Errorf("no seeded series ID for %q and no prior search response available", title)
+			}
 			var sr searchResponse
 			if err := state.LastResponse.JSON(&sr); err != nil {
 				return fmt.Errorf("no seeded series ID for %q and failed to parse search results: %w", title, err)
@@ -67,7 +70,7 @@ func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, c
 				}
 			}
 			if seriesID == "" {
-				return fmt.Errorf("no seeded series ID for title %q and not found in search results", title)
+				return fmt.Errorf("series %q not found in search results", title)
 			}
 		}
 		resp, err := client.Get("/series/" + seriesID)
