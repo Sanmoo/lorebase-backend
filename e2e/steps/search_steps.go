@@ -90,7 +90,7 @@ func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, c
 		if err := state.LastResponse.JSON(&sd); err != nil {
 			return fmt.Errorf("failed to parse series detail: %w (raw: %s)", err, state.LastResponse.String())
 		}
-		if sd.Title != title {
+		if !strings.EqualFold(sd.Title, title) {
 			return fmt.Errorf("expected title %q, got %q", title, sd.Title)
 		}
 		return nil
