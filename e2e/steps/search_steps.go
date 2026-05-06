@@ -13,8 +13,9 @@ import (
 
 type searchResponse struct {
 	Items []struct {
-		Title  string `json:"title"`
-		TmdbID int    `json:"tmdbId"`
+		Title       string `json:"title"`
+		TmdbID      int    `json:"tmdbId"`
+		SeasonCount int    `json:"seasonCount"`
 	} `json:"items"`
 	Count int `json:"count"`
 }
@@ -128,5 +129,21 @@ func RegisterSearchSteps(ctx *godog.ScenarioContext, state *support.TestState, c
 			return fmt.Errorf("expected seasonCount > 0, got %d", sd.SeasonCount)
 		}
 		return nil
+	})
+
+	ctx.Step(`^devo encontrar "([^"]*)" com o número de temporadas$`, func(ctx context.Context, title string) error {
+		var sr searchResponse
+		if err := state.LastResponse.JSON(&sr); err != nil {
+			return fmt.Errorf("failed to parse search response: %w", err)
+		}
+		for _, item := range sr.Items {
+			if strings.EqualFold(item.Title, title) {
+				if item.SeasonCount <= 0 {
+					return fmt.Errorf("expected seasonCount > 0 for %q, got %d", title, item.SeasonCount)
+				}
+				return nil
+			}
+		}
+		return fmt.Errorf("title %q not found in search results (got %d items)", title, sr.Count)
 	})
 }
