@@ -78,7 +78,7 @@ func TestNewSeries_InvalidTotalSeasons(t *testing.T) {
 		"Breaking Bad",
 		"Description",
 		GenreDrama,
-		0,
+		-1,
 		"https://example.com/poster.jpg",
 		"tmdb-12345",
 	)
@@ -109,20 +109,21 @@ func TestNewSeries_SeasonCountOne(t *testing.T) {
 	assert.Equal(t, 1, series.TotalSeasons)
 }
 
-func TestNewSeries_NegativeTotalSeasons(t *testing.T) {
+func TestNewSeries_TotalSeasonsZero(t *testing.T) {
 	seriesId := NewSeriesId("series-123")
 	series, err := NewSeries(
 		seriesId,
-		"Breaking Bad",
-		"Description",
+		"Zero Seasons",
+		"Placeholder/seed record",
 		GenreDrama,
-		-1,
+		0,
 		"https://example.com/poster.jpg",
 		"tmdb-12345",
 	)
 
-	require.Error(t, err)
-	assert.Nil(t, series)
+	require.NoError(t, err)
+	require.NotNil(t, series)
+	assert.Equal(t, 0, series.TotalSeasons)
 }
 
 func TestSeries_UpdateMetadata(t *testing.T) {
