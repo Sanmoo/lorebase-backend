@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -81,7 +82,7 @@ func (r *SeriesDynamoRepository) SearchByTitle(ctx context.Context, query string
 		KeyConditionExpression: aws.String("GSI2PK = :pk AND begins_with(GSI2SK, :prefix)"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":pk":     &types.AttributeValueMemberS{Value: "TITLE"},
-			":prefix": &types.AttributeValueMemberS{Value: query},
+			":prefix": &types.AttributeValueMemberS{Value: strings.ToLower(query)},
 		},
 		Limit: aws.Int32(int32(limit)),
 	})
@@ -170,7 +171,7 @@ func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
 		GSI1PK:       fmt.Sprintf("GENRE#%s", s.Genre),
 		GSI1SK:       s.SeriesId.String(),
 		GSI2PK:       "TITLE",
-		GSI2SK:       s.Title,
+		GSI2SK:       strings.ToLower(s.Title),
 	}
 }
 

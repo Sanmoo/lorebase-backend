@@ -3,6 +3,7 @@ package support
 import (
 	"context"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -109,7 +110,7 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		GSI1PK:       "GENRE#" + genre,
 		GSI1SK:       seriesId,
 		GSI2PK:       "TITLE",
-		GSI2SK:       title,
+		GSI2SK:       strings.ToLower(title),
 	}
 
 	item, err := attributevalue.MarshalMap(record)

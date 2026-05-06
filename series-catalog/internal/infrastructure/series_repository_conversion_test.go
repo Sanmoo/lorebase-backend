@@ -61,7 +61,7 @@ func TestToRecord(t *testing.T) {
 		assert.Equal(t, "GENRE#Drama", record.GSI1PK)
 		assert.Equal(t, "123", record.GSI1SK)
 		assert.Equal(t, "TITLE", record.GSI2PK)
-		assert.Equal(t, "Test Show", record.GSI2SK)
+		assert.Equal(t, "test show", record.GSI2SK)
 	})
 
 	t.Run("empty fields", func(t *testing.T) {
