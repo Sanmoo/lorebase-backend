@@ -30,6 +30,7 @@ type SearchResultResponse struct {
 	FirstAirDate string   `json:"firstAirDate,omitempty"`
 	Genres       []string `json:"genres,omitempty"`
 	Networks     []string `json:"networks,omitempty"`
+	SeasonCount  int      `json:"seasonCount"`
 }
 
 type SearchResponse struct {

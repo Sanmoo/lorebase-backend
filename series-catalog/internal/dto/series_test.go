@@ -118,8 +118,8 @@ func TestFromDomain_LastUpdatedFormat(t *testing.T) {
 func TestSearchResponse_Struct(t *testing.T) {
 	resp := SearchResponse{
 		Items: []SearchResultResponse{
-			{TmdbID: 1, Title: "Show 1"},
-			{TmdbID: 2, Title: "Show 2"},
+			{TmdbID: 1, Title: "Show 1", SeasonCount: 5},
+			{TmdbID: 2, Title: "Show 2", SeasonCount: 0},
 		},
 		Query: "test",
 		Count: 2,
@@ -127,4 +127,6 @@ func TestSearchResponse_Struct(t *testing.T) {
 	assert.Equal(t, 2, resp.Count)
 	assert.Len(t, resp.Items, 2)
 	assert.Equal(t, "Show 1", resp.Items[0].Title)
+	assert.Equal(t, 5, resp.Items[0].SeasonCount)
+	assert.Equal(t, 0, resp.Items[1].SeasonCount)
 }
