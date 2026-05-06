@@ -13,7 +13,7 @@ type SeriesFixture struct {
 
 var TestSeries = []SeriesFixture{
 	{
-		SeriesID:     "tmdb-1399",
+		SeriesID:     "1399",
 		Title:        "Game of Thrones",
 		Description:  "Seven noble families fight for control of the mythical land of Westeros.",
 		Genre:        "Drama",
@@ -21,7 +21,7 @@ var TestSeries = []SeriesFixture{
 		TotalSeasons: 8,
 	},
 	{
-		SeriesID:     "tmdb-66732",
+		SeriesID:     "66732",
 		Title:        "Stranger Things",
 		Description:  "When a young boy vanishes, a small town uncovers a mystery.",
 		Genre:        "Drama",
@@ -29,7 +29,7 @@ var TestSeries = []SeriesFixture{
 		TotalSeasons: 5,
 	},
 	{
-		SeriesID:     "tmdb-1416",
+		SeriesID:     "1416",
 		Title:        "Breaking Bad",
 		Description:  "A chemistry teacher diagnosed with terminal lung cancer turns to making meth.",
 		Genre:        "Drama",
@@ -37,7 +37,7 @@ var TestSeries = []SeriesFixture{
 		TotalSeasons: 5,
 	},
 	{
-		SeriesID:     "tmdb-46260",
+		SeriesID:     "46260",
 		Title:        "O Ensaio",
 		Description:  "Brazilian comedy sketch series.",
 		Genre:        "Comedy",
