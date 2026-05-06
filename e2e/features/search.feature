@@ -20,3 +20,13 @@ Funcionalidade: Busca de Séries
     E devo ver uma descrição
     E devo ver o gênero "Drama"
     E devo ver o número de temporadas
+
+  Cenário: Buscar série desconhecida, ver detalhes e recuperar temporadas na busca
+    Quando eu busco por "A dona da bola"
+    Então devo encontrar "A dona da bola" nos resultados
+    Quando eu vejo os detalhes de "A dona da bola"
+    Então devo ver o título "A dona da bola"
+    E devo ver uma descrição
+    E devo ver o número de temporadas
+    Quando eu busco por "A dona da bola"
+    Então devo encontrar "A dona da bola" com o número de temporadas
