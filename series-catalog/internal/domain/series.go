@@ -2,8 +2,11 @@ package domain
 
 import (
 	"time"
+
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
+
+const CurrentSchemaVersion = 1
 
 type Series struct {
 	SeriesId      SeriesId
@@ -12,11 +15,15 @@ type Series struct {
 	Genre         Genre
 	TotalSeasons  int
 	PosterUrl     string
+	BackdropUrl   string
+	FirstAirDate  string
+	Networks      []string
 	TmdbId        string
 	LastUpdated   time.Time
+	SchemaVersion int
 }
 
-func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons int, posterUrl, tmdbId string) (*Series, error) {
+func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string, tmdbId string) (*Series, error) {
 	if title == "" {
 		return nil, errors.NewValidation("title", "title is required")
 	}
@@ -26,18 +33,22 @@ func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons
 	}
 
 	return &Series{
-		SeriesId:     id,
-		Title:        title,
-		Description:  description,
-		Genre:        genre,
-		TotalSeasons: totalSeasons,
-		PosterUrl:    posterUrl,
-		TmdbId:       tmdbId,
-		LastUpdated:  time.Now().UTC(),
+		SeriesId:      id,
+		Title:         title,
+		Description:   description,
+		Genre:         genre,
+		TotalSeasons:  totalSeasons,
+		PosterUrl:     posterUrl,
+		BackdropUrl:   backdropUrl,
+		FirstAirDate:  firstAirDate,
+		Networks:      networks,
+		TmdbId:        tmdbId,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: CurrentSchemaVersion,
 	}, nil
 }
 
-func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSeasons int, posterUrl string) error {
+func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string) error {
 	if title != "" {
 		s.Title = title
 	}
@@ -53,7 +64,21 @@ func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSea
 	if posterUrl != "" {
 		s.PosterUrl = posterUrl
 	}
+	if backdropUrl != "" {
+		s.BackdropUrl = backdropUrl
+	}
+	if firstAirDate != "" {
+		s.FirstAirDate = firstAirDate
+	}
+	if networks != nil {
+		s.Networks = networks
+	}
 
+	s.SchemaVersion = CurrentSchemaVersion
 	s.LastUpdated = time.Now().UTC()
 	return nil
+}
+
+func (s *Series) NeedsMetadataEnrichment() bool {
+	return s.SchemaVersion < CurrentSchemaVersion || (s.SchemaVersion == CurrentSchemaVersion && s.TotalSeasons == 0)
 }

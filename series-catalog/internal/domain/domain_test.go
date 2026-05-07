@@ -34,6 +34,9 @@ func TestNewSeries_Success(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/poster.jpg",
+		"https://example.com/backdrop.jpg",
+		"2008-01-20",
+		[]string{"AMC"},
 		"tmdb-12345",
 	)
 
@@ -46,7 +49,11 @@ func TestNewSeries_Success(t *testing.T) {
 	assert.Equal(t, GenreDrama, series.Genre)
 	assert.Equal(t, 5, series.TotalSeasons)
 	assert.Equal(t, "https://example.com/poster.jpg", series.PosterUrl)
+	assert.Equal(t, "https://example.com/backdrop.jpg", series.BackdropUrl)
+	assert.Equal(t, "2008-01-20", series.FirstAirDate)
+	assert.Equal(t, []string{"AMC"}, series.Networks)
 	assert.Equal(t, "tmdb-12345", series.TmdbId)
+	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 	assert.WithinDuration(t, time.Now().UTC(), series.LastUpdated, time.Second)
 }
 
@@ -59,6 +66,9 @@ func TestNewSeries_EmptyTitle(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 
@@ -80,6 +90,9 @@ func TestNewSeries_InvalidTotalSeasons(t *testing.T) {
 		GenreDrama,
 		-1,
 		"https://example.com/poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 
@@ -101,6 +114,9 @@ func TestNewSeries_SeasonCountOne(t *testing.T) {
 		GenreDrama,
 		1,
 		"https://example.com/poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 
@@ -118,6 +134,9 @@ func TestNewSeries_TotalSeasonsZero(t *testing.T) {
 		GenreDrama,
 		0,
 		"https://example.com/poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 
@@ -135,6 +154,9 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/old-poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 	require.NoError(t, err)
@@ -150,6 +172,9 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 		GenreComedy,
 		6,
 		"https://example.com/new-poster.jpg",
+		"https://example.com/new-backdrop.jpg",
+		"2015-02-08",
+		[]string{"AMC", "Netflix"},
 	)
 
 	require.NoError(t, err)
@@ -158,6 +183,10 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 	assert.Equal(t, GenreComedy, series.Genre)
 	assert.Equal(t, 6, series.TotalSeasons)
 	assert.Equal(t, "https://example.com/new-poster.jpg", series.PosterUrl)
+	assert.Equal(t, "https://example.com/new-backdrop.jpg", series.BackdropUrl)
+	assert.Equal(t, "2015-02-08", series.FirstAirDate)
+	assert.Equal(t, []string{"AMC", "Netflix"}, series.Networks)
+	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 	assert.True(t, series.LastUpdated.After(oldUpdated))
 }
 
@@ -170,6 +199,9 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/poster.jpg",
+		"https://example.com/backdrop.jpg",
+		"2008-01-20",
+		[]string{"AMC"},
 		"tmdb-12345",
 	)
 	require.NoError(t, err)
@@ -178,9 +210,12 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 	oldGenre := series.Genre
 	oldTotalSeasons := series.TotalSeasons
 	oldPosterUrl := series.PosterUrl
+	oldBackdropUrl := series.BackdropUrl
+	oldFirstAirDate := series.FirstAirDate
+	oldNetworks := series.Networks
 
 	// Update only title
-	err = series.UpdateMetadata("Better Call Saul", "", "", 0, "")
+	err = series.UpdateMetadata("Better Call Saul", "", "", 0, "", "", "", nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, "Better Call Saul", series.Title)
@@ -188,6 +223,9 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 	assert.Equal(t, oldGenre, series.Genre)
 	assert.Equal(t, oldTotalSeasons, series.TotalSeasons)
 	assert.Equal(t, oldPosterUrl, series.PosterUrl)
+	assert.Equal(t, oldBackdropUrl, series.BackdropUrl)
+	assert.Equal(t, oldFirstAirDate, series.FirstAirDate)
+	assert.Equal(t, oldNetworks, series.Networks)
 }
 
 func TestSeries_UpdateMetadata_SeasonCountOne(t *testing.T) {
@@ -199,12 +237,15 @@ func TestSeries_UpdateMetadata_SeasonCountOne(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/poster.jpg",
+		"",
+		"",
+		nil,
 		"tmdb-12345",
 	)
 	require.NoError(t, err)
 
 	// Update with totalSeasons = 1 (boundary: should pass > 0 check)
-	err = series.UpdateMetadata("", "", "", 1, "")
+	err = series.UpdateMetadata("", "", "", 1, "", "", "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 1, series.TotalSeasons)
 }
@@ -218,6 +259,9 @@ func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
 		GenreDrama,
 		5,
 		"https://example.com/poster.jpg",
+		"https://example.com/backdrop.jpg",
+		"2008-01-20",
+		[]string{"AMC"},
 		"tmdb-12345",
 	)
 	require.NoError(t, err)
@@ -225,7 +269,7 @@ func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
 	originalValues := *series
 
 	// Try to update with empty values - all should be ignored
-	err = series.UpdateMetadata("", "", "", 0, "")
+	err = series.UpdateMetadata("", "", "", 0, "", "", "", nil)
 
 	require.NoError(t, err)
 	assert.Equal(t, originalValues.Title, series.Title)
@@ -233,6 +277,35 @@ func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
 	assert.Equal(t, originalValues.Genre, series.Genre)
 	assert.Equal(t, originalValues.TotalSeasons, series.TotalSeasons)
 	assert.Equal(t, originalValues.PosterUrl, series.PosterUrl)
+	assert.Equal(t, originalValues.BackdropUrl, series.BackdropUrl)
+	assert.Equal(t, originalValues.FirstAirDate, series.FirstAirDate)
+	assert.Equal(t, originalValues.Networks, series.Networks)
 	// LastUpdated should still be updated even when no values change
 	assert.True(t, series.LastUpdated.After(originalValues.LastUpdated) || series.LastUpdated.Equal(originalValues.LastUpdated))
+}
+
+func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
+	tests := []struct {
+		name          string
+		schemaVersion int
+		totalSeasons  int
+		expected      bool
+	}{
+		{"schema version 0 needs enrichment", 0, 5, true},
+		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, true},
+		{"schema version 1 with valid seasons does not need enrichment", 1, 5, false},
+		{"schema version 2 does not need enrichment", 2, 0, false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &Series{
+				SeriesId:      NewSeriesId("123"),
+				Title:         "Test",
+				TotalSeasons:  tt.totalSeasons,
+				SchemaVersion: tt.schemaVersion,
+			}
+			assert.Equal(t, tt.expected, s.NeedsMetadataEnrichment())
+		})
+	}
 }
