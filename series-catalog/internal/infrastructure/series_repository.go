@@ -29,20 +29,24 @@ func NewSeriesDynamoRepository(client sharedaws.DynamoDBClient, tableName string
 }
 
 type seriesRecord struct {
-	PK           string    `dynamodbav:"PK"`
-	SK           string    `dynamodbav:"SK"`
-	SeriesId     string    `dynamodbav:"seriesId"`
-	Title        string    `dynamodbav:"title"`
-	Description  string    `dynamodbav:"description"`
-	Genre        string    `dynamodbav:"genre"`
-	TotalSeasons int       `dynamodbav:"totalSeasons"`
-	PosterUrl    string    `dynamodbav:"posterUrl"`
-	TmdbId       string    `dynamodbav:"tmdbId"`
-	LastUpdated  time.Time `dynamodbav:"lastUpdated"`
-	GSI1PK       string    `dynamodbav:"GSI1PK"`
-	GSI1SK       string    `dynamodbav:"GSI1SK"`
-	GSI2PK       string    `dynamodbav:"GSI2PK"`
-	GSI2SK       string    `dynamodbav:"GSI2SK"`
+	PK            string    `dynamodbav:"PK"`
+	SK            string    `dynamodbav:"SK"`
+	SeriesId      string    `dynamodbav:"seriesId"`
+	Title         string    `dynamodbav:"title"`
+	Description   string    `dynamodbav:"description"`
+	Genre         string    `dynamodbav:"genre"`
+	TotalSeasons  int       `dynamodbav:"totalSeasons"`
+	PosterUrl     string    `dynamodbav:"posterUrl"`
+	BackdropUrl   string    `dynamodbav:"backdropUrl"`
+	FirstAirDate  string    `dynamodbav:"firstAirDate"`
+	Networks      []string  `dynamodbav:"networks"`
+	TmdbId        string    `dynamodbav:"tmdbId"`
+	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
+	SchemaVersion int       `dynamodbav:"schemaVersion"`
+	GSI1PK        string    `dynamodbav:"GSI1PK"`
+	GSI1SK        string    `dynamodbav:"GSI1SK"`
+	GSI2PK        string    `dynamodbav:"GSI2PK"`
+	GSI2SK        string    `dynamodbav:"GSI2SK"`
 }
 
 func (r *SeriesDynamoRepository) GetById(ctx context.Context, id domain.SeriesId) (*domain.Series, error) {
@@ -158,33 +162,41 @@ func (r *SeriesDynamoRepository) Delete(ctx context.Context, id domain.SeriesId)
 
 func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
 	return seriesRecord{
-		PK:           fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
-		SK:           fmt.Sprintf("META#%s", s.SeriesId.String()),
-		SeriesId:     s.SeriesId.String(),
-		Title:        s.Title,
-		Description:  s.Description,
-		Genre:        string(s.Genre),
-		TotalSeasons: s.TotalSeasons,
-		PosterUrl:    s.PosterUrl,
-		TmdbId:       s.TmdbId,
-		LastUpdated:  s.LastUpdated,
-		GSI1PK:       fmt.Sprintf("GENRE#%s", s.Genre),
-		GSI1SK:       s.SeriesId.String(),
-		GSI2PK:       "TITLE",
-		GSI2SK:       strings.ToLower(s.Title),
+		PK:            fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
+		SK:            fmt.Sprintf("META#%s", s.SeriesId.String()),
+		SeriesId:      s.SeriesId.String(),
+		Title:         s.Title,
+		Description:   s.Description,
+		Genre:         string(s.Genre),
+		TotalSeasons:  s.TotalSeasons,
+		PosterUrl:     s.PosterUrl,
+		BackdropUrl:   s.BackdropUrl,
+		FirstAirDate:  s.FirstAirDate,
+		Networks:      s.Networks,
+		TmdbId:        s.TmdbId,
+		LastUpdated:   s.LastUpdated,
+		SchemaVersion: s.SchemaVersion,
+		GSI1PK:        fmt.Sprintf("GENRE#%s", s.Genre),
+		GSI1SK:        s.SeriesId.String(),
+		GSI2PK:        "TITLE",
+		GSI2SK:        strings.ToLower(s.Title),
 	}
 }
 
 func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 	return &domain.Series{
-		SeriesId:     domain.NewSeriesId(record.SeriesId),
-		Title:        record.Title,
-		Description:  record.Description,
-		Genre:        domain.Genre(record.Genre),
-		TotalSeasons: record.TotalSeasons,
-		PosterUrl:    record.PosterUrl,
-		TmdbId:       record.TmdbId,
-		LastUpdated:  record.LastUpdated,
+		SeriesId:      domain.NewSeriesId(record.SeriesId),
+		Title:         record.Title,
+		Description:   record.Description,
+		Genre:         domain.Genre(record.Genre),
+		TotalSeasons:  record.TotalSeasons,
+		PosterUrl:     record.PosterUrl,
+		BackdropUrl:   record.BackdropUrl,
+		FirstAirDate:  record.FirstAirDate,
+		Networks:      record.Networks,
+		TmdbId:        record.TmdbId,
+		LastUpdated:   record.LastUpdated,
+		SchemaVersion: record.SchemaVersion,
 	}
 }
 

@@ -90,6 +90,76 @@ func TestToRecord(t *testing.T) {
 	})
 }
 
+func TestToRecord_WithNewFields(t *testing.T) {
+	now := time.Now().UTC()
+	r := &SeriesDynamoRepository{}
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId("123"),
+		Title:         "Test Show",
+		Description:   "A test description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "/poster.jpg",
+		BackdropUrl:   "/backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix", "HBO"},
+		TmdbId:        "tmdb-123",
+		LastUpdated:   now,
+		SchemaVersion: 1,
+	}
+
+	record := r.toRecord(series)
+
+	assert.Equal(t, "/backdrop.jpg", record.BackdropUrl)
+	assert.Equal(t, "2023-01-15", record.FirstAirDate)
+	assert.Equal(t, []string{"Netflix", "HBO"}, record.Networks)
+	assert.Equal(t, 1, record.SchemaVersion)
+}
+
+func TestToDomain_WithNewFields(t *testing.T) {
+	now := time.Now().UTC()
+	r := &SeriesDynamoRepository{}
+	record := seriesRecord{
+		PK:            "SERIES#123",
+		SK:            "META#123",
+		SeriesId:      "123",
+		Title:         "Test Show",
+		Description:   "A test description",
+		Genre:         "Drama",
+		TotalSeasons:  5,
+		PosterUrl:     "/poster.jpg",
+		BackdropUrl:   "/backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix"},
+		TmdbId:        "tmdb-123",
+		LastUpdated:   now,
+		SchemaVersion: 1,
+	}
+
+	series := r.toDomain(record)
+
+	assert.Equal(t, "/backdrop.jpg", series.BackdropUrl)
+	assert.Equal(t, "2023-01-15", series.FirstAirDate)
+	assert.Equal(t, []string{"Netflix"}, series.Networks)
+	assert.Equal(t, 1, series.SchemaVersion)
+}
+
+func TestToDomain_MissingSchemaVersionDefaultsToZero(t *testing.T) {
+	r := &SeriesDynamoRepository{}
+	record := seriesRecord{
+		PK:       "SERIES#456",
+		SK:       "META#456",
+		SeriesId: "456",
+		Title:    "Old Show",
+		Genre:    "Comedy",
+	}
+
+	series := r.toDomain(record)
+
+	assert.Equal(t, 0, series.SchemaVersion)
+	assert.True(t, series.NeedsMetadataEnrichment())
+}
+
 func TestToDomain(t *testing.T) {
 	now := time.Now().UTC()
 
