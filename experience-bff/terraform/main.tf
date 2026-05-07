@@ -53,7 +53,7 @@ data "terraform_remote_state" "recommendation" {
 
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
-  name = "experience-bff-lambda-execution-role"
+  name = "experience-bff-lambda-execution-role-${terraform.workspace}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -71,7 +71,7 @@ resource "aws_iam_role" "lambda_execution" {
 
 # IAM Policy for invoking domain context Lambda Function URLs
 resource "aws_iam_policy" "lambda_invoke_url" {
-  name        = "experience-bff-lambda-invoke-url"
+  name        = "experience-bff-lambda-invoke-url-${terraform.workspace}"
   description = "Policy for experience-bff Lambda to invoke domain context Lambda Function URLs"
 
   policy = jsonencode({
@@ -103,13 +103,13 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
 
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "experience_bff" {
-  name              = "/aws/lambda/experience-bff-api"
+  name              = "/aws/lambda/experience-bff-api-${terraform.workspace}"
   retention_in_days = 14
 }
 
 # Lambda Function
 resource "aws_lambda_function" "experience_bff_api" {
-  function_name    = "experience-bff-api"
+  function_name    = "experience-bff-api-${terraform.workspace}"
   role             = aws_iam_role.lambda_execution.arn
   handler          = "bootstrap"
   runtime          = "provided.al2"
@@ -134,8 +134,8 @@ resource "aws_lambda_function" "experience_bff_api" {
   ]
 
   tags = {
-    Name        = "experience-bff-api"
-    Environment = "production"
+    Name        = "experience-bff-api-${terraform.workspace}"
+    Environment = terraform.workspace
     Project     = "lorebase"
   }
 }
@@ -151,7 +151,7 @@ resource "aws_lambda_permission" "api_gateway" {
 
 # API Gateway HTTP API
 resource "aws_apigatewayv2_api" "experience_bff" {
-  name          = "experience-bff-api"
+  name          = "experience-bff-api-${terraform.workspace}"
   protocol_type = "HTTP"
 
   cors_configuration {
@@ -186,7 +186,7 @@ resource "aws_apigatewayv2_stage" "experience_bff" {
 
 # CloudWatch Log Group for API Gateway
 resource "aws_cloudwatch_log_group" "api_gateway" {
-  name              = "/aws/apigateway/experience-bff-api"
+  name              = "/aws/apigateway/experience-bff-api-${terraform.workspace}"
   retention_in_days = 14
 }
 

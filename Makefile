@@ -9,7 +9,7 @@ DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
 
-.PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel help stop
+.PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel deploy-qa deploy-qa-parallel help stop test-e2e-qa
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix test-mutation/,$(MUTATION_MODULES))
@@ -36,6 +36,10 @@ test-integration:
 	cd series-catalog && $(MAKE) test-integration
 	@echo "=== Running user-tracking integration tests ==="
 	cd user-tracking && $(MAKE) test-integration
+
+# Run e2e tests against QA environment
+test-e2e-qa:
+	cd e2e && $(MAKE) test-e2e-qa
 
 # Full test suite (unit only by default; use `make test-all` to include integration tests)
 test: test-unit
@@ -214,12 +218,33 @@ deploy: _validate-deploy-env
 	@$(MAKE) deploy-experience-bff
 	@echo "=== All services deployed successfully ==="
 
+# Deploy QA environment (manual trigger) — 2-pass: first creates resources, second applies cross-service permissions
+deploy-qa: _validate-deploy-env
+	@echo "=== Building all services ==="
+	@$(MAKE) -j4 build-all
+	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
+	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
+	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
+	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation
+	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff
+	@echo "=== QA deployment complete ==="
+
+deploy-qa-parallel: _validate-deploy-env
+	@echo "=== Deploying to QA in parallel (workspace: qa) ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-parallel
+
 # Per-service deploy targets (reused by both deploy and deploy-parallel)
 deploy-series-catalog:
 	@echo "=== Deploying series-catalog ==="
 	cd series-catalog/terraform && \
-		terraform init -input=false && \
-		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
+		rm -f .terraform/environment && \
+		TF_WORKSPACE= terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
 		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
@@ -227,8 +252,9 @@ deploy-series-catalog:
 deploy-user-tracking:
 	@echo "=== Deploying user-tracking ==="
 	cd user-tracking/terraform && \
-		terraform init -input=false && \
-		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
+		rm -f .terraform/environment && \
+		TF_WORKSPACE= terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
@@ -238,8 +264,9 @@ deploy-user-tracking:
 deploy-recommendation:
 	@echo "=== Deploying recommendation ==="
 	cd recommendation/terraform && \
-		terraform init -input=false && \
-		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
+		rm -f .terraform/environment && \
+		TF_WORKSPACE= terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
@@ -249,8 +276,9 @@ deploy-recommendation:
 deploy-experience-bff:
 	@echo "=== Deploying experience-bff ==="
 	cd experience-bff/terraform && \
-		terraform init -input=false && \
-		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
+		rm -f .terraform/environment && \
+		TF_WORKSPACE= terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
@@ -292,6 +320,7 @@ help:
 	@echo "    make test-all           Run unit + integration tests"
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
+	@echo "    make test-e2e-qa        Run e2e tests against QA environment"
 	@echo "    make test-mutation      Run mutation tests on core packages"
 	@echo "                            Optional env: MUTATION_JOBS (default: 2)"
 	@echo "    make verify             Run unit + integration + mutation tests"
@@ -301,6 +330,8 @@ help:
 	@echo "  Deploy:"
 	@echo "    make deploy             Build and deploy all services via Terraform (sequential)"
 	@echo "    make deploy-parallel    Build and deploy all services in parallel"
+	@echo "    make deploy-qa          Build and deploy all services to QA (sequential)"
+	@echo "    make deploy-qa-parallel  Build and deploy all services to QA (parallel)"
 	@echo "    make build-all          Build all Lambda services in parallel"
 	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"
