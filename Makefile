@@ -244,7 +244,7 @@ deploy-series-catalog:
 	cd series-catalog/terraform && \
 		rm -f .terraform/environment && \
 		TF_WORKSPACE= terraform init -input=false && \
-		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
 		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
@@ -254,7 +254,7 @@ deploy-user-tracking:
 	cd user-tracking/terraform && \
 		rm -f .terraform/environment && \
 		TF_WORKSPACE= terraform init -input=false && \
-		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
@@ -266,7 +266,7 @@ deploy-recommendation:
 	cd recommendation/terraform && \
 		rm -f .terraform/environment && \
 		TF_WORKSPACE= terraform init -input=false && \
-		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
@@ -278,7 +278,7 @@ deploy-experience-bff:
 	cd experience-bff/terraform && \
 		rm -f .terraform/environment && \
 		TF_WORKSPACE= terraform init -input=false && \
-		TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) 2>/dev/null; \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
 		terraform plan -out=tfplan -input=false \
 			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
 			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
