@@ -9,11 +9,18 @@ Funcionalidade: Recomendações
     Dado que estou autenticado no sistema
 
   Cenário: Recomendação sem tracking
-    Quando eu peço a próxima recomendação
-    Então devo ser informado que não há recomendações disponíveis
+    Quando faço `GET /recommendation/next`
+    Então o status é `404`
 
   Cenário: Recomendação com séries na lista
     Dado que a série "O Ensaio" existe no catálogo
     E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
-    Quando eu peço a próxima recomendação
-    Então devo receber uma recomendação
+    Quando faço `GET /recommendation/next`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "seriesId": "<any-string>",
+      "recommendedAt": "<any-string>"
+    }
+    """
