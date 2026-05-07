@@ -7,11 +7,14 @@ import (
 )
 
 type TmdbSearchResult struct {
-	Id          int
-	Title       string
-	Description string
-	Genre       string
-	PosterUrl   string
+	Id           int
+	Title        string
+	Description  string
+	Genre        string
+	PosterUrl    string
+	BackdropUrl  string
+	FirstAirDate string
+	Networks     []string
 }
 
 type TmdbClient interface {
