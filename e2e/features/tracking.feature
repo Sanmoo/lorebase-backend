@@ -10,21 +10,73 @@ Funcionalidade: Gerenciamento de Tracking
 
   Cenário: Adicionar série como "quero assistir"
     Dado que a série "O Ensaio" existe no catálogo
-    Quando eu marco "O Ensaio" como "WANT_TO_WATCH"
-    Então a série deve aparecer na minha lista de tracking
+    Quando faço `POST /tracking`
+    """
+    {
+      "seriesId": "46260",
+      "status": "WANT_TO_WATCH"
+    }
+    """
+    Então o status é `201`
+    E o body da resposta contém:
+    """
+    {
+      "trackingId": "<any-string>",
+      "seriesId": "46260",
+      "status": "WANT_TO_WATCH"
+    }
+    """
 
   Cenário: Atualizar status e avaliar série
     Dado que a série "O Ensaio" existe no catálogo
     E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
-    Quando eu atualizo o tracking de "O Ensaio" para status "COMPLETED" com nota 8
-    E adiciono avaliações das temporadas: 7, 8, 9
-    Então o tracking de "O Ensaio" deve ter status "COMPLETED"
-    E a nota geral deve ser 8
+    Quando faço `PUT /tracking/46260`
+    """
+    {
+      "status": "COMPLETED",
+      "seriesRating": 8
+    }
+    """
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "status": "COMPLETED",
+      "seriesRating": 8
+    }
+    """
+    Quando faço `PUT /tracking/46260`
+    """
+    {
+      "seasonRatings": [
+        {"seasonNumber": 1, "rating": 7},
+        {"seasonNumber": 2, "rating": 8},
+        {"seasonNumber": 3, "rating": 9}
+      ]
+    }
+    """
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "status": "COMPLETED",
+      "seriesRating": 8
+    }
+    """
 
   Cenário: Listar tracking por status
     Dado que a série "O Ensaio" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
     E que eu acompanho "O Ensaio" como "COMPLETED"
     E que eu acompanho "Stranger Things" como "WANT_TO_WATCH"
-    Quando eu listo meu tracking com status "COMPLETED"
-    Então devo ver apenas "O Ensaio" na lista de tracking
+    Quando faço `GET /tracking?status=COMPLETED`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {"seriesId": "46260", "status": "COMPLETED"}
+      ],
+      "totalCount": 1
+    }
+    """
