@@ -9,15 +9,53 @@ Funcionalidade: Dashboard
     Dado que estou autenticado no sistema
 
   Cenário: Dashboard vazio
-    Quando eu acesso o dashboard
-    Então devo ver um dashboard com zero séries acompanhadas
+    Quando faço `GET /dashboard`
+    Então o status é `200`
+    E o body da resposta é:
+    """
+    {
+      "watching":    {"items": [], "total": 0, "hasMore": false},
+      "wantToWatch": {"items": [], "total": 0, "hasMore": false},
+      "completed":   {"items": [], "total": 0, "hasMore": false},
+      "dropped":     {"items": [], "total": 0, "hasMore": false},
+      "stats": {
+        "watchingCount": 0,
+        "wantToWatchCount": 0,
+        "completedCount": 0,
+        "droppedCount": 0,
+        "totalTracked": 0
+      }
+    }
+    """
 
   Cenário: Dashboard com séries em diferentes status
     Dado que a série "Stranger Things" existe no catálogo
     E que a série "Breaking Bad" existe no catálogo
     E que eu acompanho "Stranger Things" como "WATCHING"
     E que eu acompanho "Breaking Bad" como "WANT_TO_WATCH"
-    Quando eu acesso o dashboard
-    Então devo ver "Stranger Things" na seção "watching"
-    E devo ver "Breaking Bad" na seção "wantToWatch"
-    E o dashboard deve mostrar estatísticas
+    Quando faço `GET /dashboard`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "watching": {
+        "items": [
+          {"title": "Stranger Things", "seriesId": "66732", "status": "WATCHING"}
+        ],
+        "total": 1
+      },
+      "wantToWatch": {
+        "items": [
+          {"title": "Breaking Bad", "seriesId": "1416", "status": "WANT_TO_WATCH"}
+        ],
+        "total": 1
+      },
+      "stats": {
+        "watchingCount": 1,
+        "wantToWatchCount": 1,
+        "completedCount": 0,
+        "droppedCount": 0,
+        "totalTracked": 2
+      }
+    }
+    """
