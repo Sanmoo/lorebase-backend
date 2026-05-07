@@ -23,5 +23,5 @@ test-e2e-scenario:
 			(echo "BFF not running at http://localhost:3003. Start services with: make start-all" && exit 1); \
 	elif [ "$(ENV)" = "qa" ]; then \
 		cd .. && . scripts/e2e-qa-env.sh && cd e2e; \
-	fi
+	fi; \
 	$(if $(filter qa,$(ENV)),,$(E2E_LOCAL_ENV)) go test -v -count=1 -run "TestE2E/$(SCENARIO)" ./...
