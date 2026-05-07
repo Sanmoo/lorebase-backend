@@ -35,7 +35,7 @@ data "terraform_remote_state" "series_catalog" {
 
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
-  name         = "user-tracking"
+  name         = "user-tracking-${terraform.workspace}"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "PK"
   range_key    = "SK"
@@ -88,14 +88,14 @@ resource "aws_dynamodb_table" "user_tracking" {
 
   tags = {
     Name        = "user-tracking"
-    Environment = "production"
+    Environment = terraform.workspace
     Project     = "lorebase"
   }
 }
 
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
-  name = "user-tracking-lambda-execution-role"
+  name = "user-tracking-lambda-execution-role-${terraform.workspace}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -113,7 +113,7 @@ resource "aws_iam_role" "lambda_execution" {
 
 # IAM Policy for DynamoDB access
 resource "aws_iam_policy" "dynamodb_access" {
-  name        = "user-tracking-dynamodb-access"
+  name        = "user-tracking-dynamodb-access-${terraform.workspace}"
   description = "DynamoDB access policy for user-tracking Lambda"
 
   policy = jsonencode({
@@ -152,7 +152,7 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
 
 # IAM Policy for invoking SeriesCatalog Lambda Function URL
 resource "aws_iam_policy" "series_catalog_invoke" {
-  name        = "user-tracking-series-catalog-invoke"
+  name        = "user-tracking-series-catalog-invoke-${terraform.workspace}"
   description = "Policy for user-tracking Lambda to invoke SeriesCatalog Function URL"
 
   policy = jsonencode({
@@ -178,13 +178,13 @@ resource "aws_iam_role_policy_attachment" "series_catalog_invoke" {
 
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "user_tracking" {
-  name              = "/aws/lambda/user-tracking-api"
+  name              = "/aws/lambda/user-tracking-api-${terraform.workspace}"
   retention_in_days = 14
 }
 
 # Lambda Function
 resource "aws_lambda_function" "user_tracking_api" {
-  function_name    = "user-tracking-api"
+  function_name    = "user-tracking-api-${terraform.workspace}"
   role             = aws_iam_role.lambda_execution.arn
   handler          = "bootstrap"
   runtime          = "provided.al2"
@@ -208,8 +208,8 @@ resource "aws_lambda_function" "user_tracking_api" {
   ]
 
   tags = {
-    Name        = "user-tracking-api"
-    Environment = "production"
+    Name        = "user-tracking-api-${terraform.workspace}"
+    Environment = terraform.workspace
     Project     = "lorebase"
   }
 }
@@ -224,7 +224,7 @@ resource "aws_lambda_permission" "function_url_invoke_url" {
   statement_id           = "AllowBFFInvokeUrl"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.user_tracking_api.function_name
-  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
   function_url_auth_type = "AWS_IAM"
 }
 
@@ -232,7 +232,7 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   statement_id  = "AllowBFFInvokeFunction"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.user_tracking_api.function_name
-  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
 }
 
 # Allow recommendation Lambda to invoke this Function URL via IAM auth
@@ -240,7 +240,7 @@ resource "aws_lambda_permission" "recommendation_function_url" {
   statement_id           = "AllowRecommendationInvokeUrl"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.user_tracking_api.function_name
-  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role"
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role-${terraform.workspace}"
   function_url_auth_type = "AWS_IAM"
 }
 
@@ -248,5 +248,5 @@ resource "aws_lambda_permission" "recommendation_invoke_function" {
   statement_id  = "AllowRecommendationInvokeFunction"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.user_tracking_api.function_name
-  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role"
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/recommendation-lambda-execution-role-${terraform.workspace}"
 }
