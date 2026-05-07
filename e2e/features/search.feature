@@ -37,7 +37,7 @@ Funcionalidade: Busca de Séries
       "overview": "<any-string>",
       "genres": ["Drama"],
       "seasonCount": 8,
-      "tmdbId": "<any-number>",
+      "tmdbId": 1399,
       "createdAt": "<any-string>"
     }
     """
