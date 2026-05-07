@@ -218,10 +218,21 @@ deploy: _validate-deploy-env
 	@$(MAKE) deploy-experience-bff
 	@echo "=== All services deployed successfully ==="
 
-# Deploy QA environment (manual trigger)
+# Deploy QA environment (manual trigger) — 2-pass: first creates resources, second applies cross-service permissions
 deploy-qa: _validate-deploy-env
-	@echo "=== Deploying to QA (workspace: qa) ==="
-	@TF_WORKSPACE=qa $(MAKE) deploy
+	@echo "=== Building all services ==="
+	@$(MAKE) -j4 build-all
+	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
+	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
+	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
+	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation
+	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff
+	@echo "=== QA deployment complete ==="
 
 deploy-qa-parallel: _validate-deploy-env
 	@echo "=== Deploying to QA in parallel (workspace: qa) ==="
