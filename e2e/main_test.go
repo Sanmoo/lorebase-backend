@@ -38,10 +38,7 @@ func TestE2E(t *testing.T) {
 		},
 		ScenarioInitializer: func(ctx *godog.ScenarioContext) {
 			steps.RegisterCommonSteps(ctx, testState, httpClient, dynamo)
-			steps.RegisterSearchSteps(ctx, testState, httpClient, dynamo)
-			steps.RegisterDashboardSteps(ctx, testState, httpClient)
-			steps.RegisterTrackingSteps(ctx, testState, httpClient, dynamo)
-			steps.RegisterRecommendationSteps(ctx, testState, httpClient)
+			steps.RegisterHTTPSteps(ctx, testState, httpClient)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
