@@ -10,23 +10,69 @@ Funcionalidade: Busca de Séries
 
   Cenário: Buscar série existente
     Dado que a série "O Ensaio" existe no catálogo
-    Quando eu busco por "O Ensaio"
-    Então devo encontrar "O Ensaio" nos resultados
+    Quando faço `GET /series?q=O Ensaio`
+    Então o status é `200`
+    E o body da resposta é:
+    """
+    {
+      "items": [
+        {
+          "title": "O Ensaio",
+          "tmdbId": "<any-number>",
+          "seasonCount": "<any-number>"
+        }
+      ],
+      "count": 1
+    }
+    """
 
   Cenário: Ver detalhes de uma série
     Dado que a série "Game of Thrones" existe no catálogo
-    Quando eu vejo os detalhes de "Game of Thrones"
-    Então devo ver o título "Game of Thrones"
-    E devo ver uma descrição
-    E devo ver o gênero "Drama"
-    E devo ver o número de temporadas
+    Quando faço `GET /series/1399`
+    Então o status é `200`
+    E o body da resposta é:
+    """
+    {
+      "seriesId": "1399",
+      "title": "Game of Thrones",
+      "overview": "<any-string>",
+      "genres": ["Drama"],
+      "seasonCount": 8
+    }
+    """
 
   Cenário: Buscar série desconhecida, ver detalhes e recuperar temporadas na busca
-    Quando eu busco por "A dona da bola"
-    Então devo encontrar "A dona da bola" nos resultados
-    Quando eu vejo os detalhes de "A dona da bola"
-    Então devo ver o título "A dona da bola"
-    E devo ver uma descrição
-    E devo ver o número de temporadas
-    Quando eu busco por "A dona da bola"
-    Então devo encontrar "A dona da bola" com o número de temporadas
+    Quando faço `GET /series?q=A dona da bola`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "title": "A dona da bola",
+          "tmdbId": "<any-number>"
+        }
+      ]
+    }
+    """
+    Quando obtenho o `tmdbId` do primeiro item como `seriesId`
+    E faço `GET /series/<seriesId>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "title": "A dona da bola",
+      "seasonCount": "<any-number>"
+    }
+    """
+    E o campo `seasonCount` é maior que `0`
+    Quando faço `GET /series?q=A dona da bola`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {"title": "A dona da bola"}
+      ]
+    }
+    """
