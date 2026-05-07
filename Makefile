@@ -9,7 +9,7 @@ DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
 
-.PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel help stop
+.PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel deploy-qa deploy-qa-parallel help stop test-e2e-qa
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
 .PHONY: $(addprefix test-mutation/,$(MUTATION_MODULES))
