@@ -137,6 +137,50 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 	return nil
 }
 
+func (d *DynamoHelper) SeedLegacySeries(ctx context.Context, seriesId, title, description, genre, tmdbId string, totalSeasons int) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+
+	record := SeriesSeedRecord{
+		PK:            "SERIES#" + seriesId,
+		SK:            "META#" + seriesId,
+		SeriesId:      seriesId,
+		Title:         title,
+		Description:   description,
+		Genre:         genre,
+		TotalSeasons:  totalSeasons,
+		PosterUrl:     "",
+		BackdropUrl:   "",
+		FirstAirDate:  "",
+		Networks:      []string{},
+		TmdbId:        tmdbId,
+		LastUpdated:   now,
+		SchemaVersion: 0,
+		GSI1PK:        "GENRE#" + genre,
+		GSI1SK:        seriesId,
+		GSI2PK:        "TITLE",
+		GSI2SK:        strings.ToLower(title),
+	}
+
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal legacy series record: %w", err)
+	}
+
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.SeriesTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed legacy series: %w", err)
+	}
+
+	return nil
+}
+
 func (d *DynamoHelper) SeedTracking(ctx context.Context, userId, seriesId, status string) error {
 	if err := d.ensureClient(); err != nil {
 		return err

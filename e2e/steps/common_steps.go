@@ -40,6 +40,19 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
+	sc.Step(`^que a série "([^"]*)" existe no catálogo com metadados incompletos$`, func(ctx context.Context, title string) error {
+		s, ok := testdata.FindSeries(title)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", title)
+		}
+		if err := dynamo.SeedLegacySeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons); err != nil {
+			return fmt.Errorf("failed to seed legacy series %q: %w", title, err)
+		}
+		state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+		state.Set("seededSeries:"+title, s.SeriesID)
+		return nil
+	})
+
 	sc.Step(`^que eu acompanho "([^"]*)" como "([^"]*)"$`, func(ctx context.Context, title, status string) error {
 		s, ok := testdata.FindSeries(title)
 		if !ok {

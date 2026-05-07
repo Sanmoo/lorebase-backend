@@ -42,6 +42,21 @@ Funcionalidade: Busca de Séries
     }
     """
 
+  Cenário: Backfill de metadados da TMDB inclui novos campos
+    Dado que a série "Game of Thrones" existe no catálogo com metadados incompletos
+    Quando faço `GET /series/1399`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "seriesId": "1399",
+      "title": "Game of Thrones",
+      "backdropPath": "<any-string>",
+      "firstAirDate": "<any-string>",
+      "networks": ["<any-string>"]
+    }
+    """
+
   Cenário: Buscar série desconhecida, ver detalhes e recuperar temporadas na busca
     Quando faço `GET /series?q=A dona da bola`
     Então o status é `200`
