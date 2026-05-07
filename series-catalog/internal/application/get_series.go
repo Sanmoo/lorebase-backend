@@ -32,7 +32,7 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string) (*domain.Ser
 		return uc.refreshFromTmdb(ctx, id)
 	}
 
-	if series.TotalSeasons == placeholderTotalSeasons {
+	if series.NeedsMetadataEnrichment() {
 		enriched, enrichErr := uc.refreshFromTmdb(ctx, id)
 		if enrichErr != nil {
 			return series, nil
