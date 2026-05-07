@@ -73,15 +73,18 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 				// Persist partial result to cache (best-effort)
 				seriesIdStr := fmt.Sprintf("%d", tmdbResult.Id)
 				seriesId := domain.NewSeriesId(seriesIdStr)
-				series, err := domain.NewSeries(
-					seriesId,
-					tmdbResult.Title,
-					tmdbResult.Description,
-					domain.Genre(tmdbResult.Genre),
-					placeholderTotalSeasons,
-					tmdbResult.PosterUrl,
-					tmdbIdStr,
-				)
+			series, err := domain.NewSeries(
+				seriesId,
+				tmdbResult.Title,
+				tmdbResult.Description,
+				domain.Genre(tmdbResult.Genre),
+				placeholderTotalSeasons,
+				tmdbResult.PosterUrl,
+				tmdbResult.BackdropUrl,
+				tmdbResult.FirstAirDate,
+				tmdbResult.Networks,
+				tmdbIdStr,
+			)
 				if err == nil {
 					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
 						// Log error but continue — cache write failure is non-fatal

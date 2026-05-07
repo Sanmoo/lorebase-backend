@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 
@@ -52,7 +53,8 @@ func TestIsJWT_EmptyKey(t *testing.T) {
 func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
 	var capturedReq *http.Request
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -91,7 +93,8 @@ func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
 
 func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -108,7 +111,8 @@ func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
 
 func TestHttpTmdbClient_SearchSeries_Non200(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -130,7 +134,8 @@ func TestHttpTmdbClient_SearchSeries_Non200(t *testing.T) {
 func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
 	var capturedReq *http.Request
 	client := &HttpTmdbClient{
-		apiKey: "eyJhbGciOiJIUzI1NiJ9.test",
+		apiKey:  "eyJhbGciOiJIUzI1NiJ9.test",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -167,7 +172,8 @@ func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
 func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 	var capturedReq *http.Request
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -205,7 +211,8 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 
 func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -234,7 +241,8 @@ func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
 
 func TestHttpTmdbClient_GetSeriesDetails_Non200(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -334,7 +342,8 @@ func TestMapGenreName(t *testing.T) {
 
 func TestHttpTmdbClient_SearchSeries_HttpError(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -351,7 +360,8 @@ func TestHttpTmdbClient_SearchSeries_HttpError(t *testing.T) {
 
 func TestHttpTmdbClient_SearchSeries_DecodeError(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -371,7 +381,8 @@ func TestHttpTmdbClient_SearchSeries_DecodeError(t *testing.T) {
 
 func TestHttpTmdbClient_GetSeriesDetails_HttpError(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -388,7 +399,8 @@ func TestHttpTmdbClient_GetSeriesDetails_HttpError(t *testing.T) {
 
 func TestHttpTmdbClient_GetSeriesDetails_DecodeError(t *testing.T) {
 	client := &HttpTmdbClient{
-		apiKey: "fake-key",
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Transport: &mockTransport{
 				fn: func(req *http.Request) (*http.Response, error) {
@@ -424,4 +436,46 @@ func TestBuildPosterUrl(t *testing.T) {
 			assert.Equal(t, tt.want, got)
 		})
 	}
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_WithNewFields(t *testing.T) {
+	mockResponse := `{
+		"id": 123,
+		"name": "Test Series",
+		"overview": "A test overview",
+		"genres": [{"id": 18, "name": "Drama"}],
+		"number_of_seasons": 3,
+		"poster_path": "/poster.jpg",
+		"backdrop_path": "/backdrop.jpg",
+		"first_air_date": "2023-01-15",
+		"networks": [{"name": "Netflix"}, {"name": "HBO"}]
+	}`
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(mockResponse))
+	}))
+	defer server.Close()
+
+	client := &HttpTmdbClient{
+		apiKey:     "test-key",
+		baseURL:    server.URL,
+		httpClient: server.Client(),
+	}
+
+	ctx := context.Background()
+	series, err := client.GetSeriesDetails(ctx, 123)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, series)
+	assert.Equal(t, "Test Series", series.Title)
+	assert.Equal(t, "https://image.tmdb.org/t/p/w1280/backdrop.jpg", series.BackdropUrl)
+	assert.Equal(t, "2023-01-15", series.FirstAirDate)
+	assert.Equal(t, []string{"Netflix", "HBO"}, series.Networks)
+}
+
+func TestHttpTmdbClient_buildBackdropUrl(t *testing.T) {
+	client := &HttpTmdbClient{}
+	assert.Equal(t, "", client.buildBackdropUrl(""))
+	assert.Equal(t, "https://image.tmdb.org/t/p/w1280/path.jpg", client.buildBackdropUrl("/path.jpg"))
 }

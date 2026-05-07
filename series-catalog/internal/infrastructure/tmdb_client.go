@@ -13,18 +13,21 @@ import (
 )
 
 const (
-	tmdbBaseURL       = "https://api.themoviedb.org/3"
-	tmdbPosterBaseURL = "https://image.tmdb.org/t/p/w500"
+	tmdbBaseURL         = "https://api.themoviedb.org/3"
+	tmdbPosterBaseURL   = "https://image.tmdb.org/t/p/w500"
+	tmdbBackdropBaseURL = "https://image.tmdb.org/t/p/w1280"
 )
 
 type HttpTmdbClient struct {
 	apiKey     string
 	httpClient *http.Client
+	baseURL    string
 }
 
 func NewHttpTmdbClient(apiKey string) ports.TmdbClient {
 	return &HttpTmdbClient{
-		apiKey: apiKey,
+		apiKey:  apiKey,
+		baseURL: tmdbBaseURL,
 		httpClient: &http.Client{
 			Timeout: 5 * time.Second,
 		},
@@ -32,11 +35,13 @@ func NewHttpTmdbClient(apiKey string) ports.TmdbClient {
 }
 
 type tmdbSearchResult struct {
-	Id          int    `json:"id"`
-	Title       string `json:"name"`
-	Description string `json:"overview"`
-	GenreIds    []int  `json:"genre_ids"`
-	PosterPath  string `json:"poster_path"`
+	Id           int    `json:"id"`
+	Title        string `json:"name"`
+	Description  string `json:"overview"`
+	GenreIds     []int  `json:"genre_ids"`
+	PosterPath   string `json:"poster_path"`
+	BackdropPath string `json:"backdrop_path"`
+	FirstAirDate string `json:"first_air_date"`
 }
 
 type tmdbSearchResponse struct {
@@ -53,6 +58,11 @@ type tmdbSeriesDetails struct {
 	} `json:"genres"`
 	NumberOfSeasons int    `json:"number_of_seasons"`
 	PosterPath      string `json:"poster_path"`
+	BackdropPath    string `json:"backdrop_path"`
+	FirstAirDate    string `json:"first_air_date"`
+	Networks        []struct {
+		Name string `json:"name"`
+	} `json:"networks"`
 }
 
 // isJWT detects if the key is a TMDB v4 access token (JWT format)
@@ -65,13 +75,13 @@ func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryP
 	var url string
 	if c.isJWT() {
 		// v4 auth: use Bearer token header, no api_key in query
-		url = fmt.Sprintf("%s%s?language=pt-BR", tmdbBaseURL, path)
+		url = fmt.Sprintf("%s%s?language=pt-BR", c.baseURL, path)
 		for k, v := range queryParams {
 			url = url + "&" + k + "=" + v
 		}
 	} else {
 		// v3 auth: api_key in query string
-		url = fmt.Sprintf("%s%s?api_key=%s&language=pt-BR", tmdbBaseURL, path, c.apiKey)
+		url = fmt.Sprintf("%s%s?api_key=%s&language=pt-BR", c.baseURL, path, c.apiKey)
 		for k, v := range queryParams {
 			url = url + "&" + k + "=" + v
 		}
@@ -110,11 +120,13 @@ func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]port
 	results := make([]ports.TmdbSearchResult, len(tmdbResp.Results))
 	for i, r := range tmdbResp.Results {
 		results[i] = ports.TmdbSearchResult{
-			Id:          r.Id,
-			Title:       r.Title,
-			Description: r.Description,
-			Genre:       c.mapGenreIds(r.GenreIds),
-			PosterUrl:   c.buildPosterUrl(r.PosterPath),
+			Id:           r.Id,
+			Title:        r.Title,
+			Description:  r.Description,
+			Genre:        c.mapGenreIds(r.GenreIds),
+			PosterUrl:    c.buildPosterUrl(r.PosterPath),
+			BackdropUrl:  c.buildBackdropUrl(r.BackdropPath),
+			FirstAirDate: r.FirstAirDate,
 		}
 	}
 
@@ -146,7 +158,13 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*dom
 
 	seriesId := domain.NewSeriesId(fmt.Sprintf("%d", details.Id))
 	posterUrl := c.buildPosterUrl(details.PosterPath)
+	backdropUrl := c.buildBackdropUrl(details.BackdropPath)
 	tmdbIdStr := fmt.Sprintf("%d", details.Id)
+
+	networks := make([]string, len(details.Networks))
+	for i, n := range details.Networks {
+		networks[i] = n.Name
+	}
 
 	return domain.NewSeries(
 		seriesId,
@@ -155,6 +173,9 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*dom
 		genre,
 		details.NumberOfSeasons,
 		posterUrl,
+		backdropUrl,
+		details.FirstAirDate,
+		networks,
 		tmdbIdStr,
 	)
 }
@@ -209,4 +230,11 @@ func (c *HttpTmdbClient) buildPosterUrl(posterPath string) string {
 		return ""
 	}
 	return tmdbPosterBaseURL + posterPath
+}
+
+func (c *HttpTmdbClient) buildBackdropUrl(backdropPath string) string {
+	if backdropPath == "" {
+		return ""
+	}
+	return tmdbBackdropBaseURL + backdropPath
 }
