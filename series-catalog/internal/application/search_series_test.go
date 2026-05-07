@@ -251,6 +251,37 @@ func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
 	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
 }
 
+
+func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	ctx := context.Background()
+
+	mockTmdb.On("SearchSeries", mock.Anything, "test").Return([]ports.TmdbSearchResult{
+		{
+			Id:           123,
+			Title:        "Test Show",
+			Description:  "A show",
+			Genre:        "Drama",
+			PosterUrl:    "http://poster.jpg",
+			BackdropUrl:  "http://backdrop.jpg",
+			FirstAirDate: "2023-01-15",
+		},
+	}, nil)
+
+	mockRepo.On("SearchByTitle", mock.Anything, "test", 20).Return([]*domain.Series{}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	results, err := uc.Execute(ctx, "test", 20)
+
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "http://backdrop.jpg", results[0].Series.BackdropUrl)
+	assert.Equal(t, "2023-01-15", results[0].Series.FirstAirDate)
+}
+
 func TestSearchSeriesUseCase_CachedSeasonCount(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)

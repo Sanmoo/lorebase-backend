@@ -82,7 +82,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 				tmdbResult.PosterUrl,
 				tmdbResult.BackdropUrl,
 				tmdbResult.FirstAirDate,
-				tmdbResult.Networks,
+				nil, // networks não disponível na busca
 				tmdbIdStr,
 			)
 				if err == nil {
