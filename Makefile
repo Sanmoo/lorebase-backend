@@ -37,6 +37,10 @@ test-integration:
 	@echo "=== Running user-tracking integration tests ==="
 	cd user-tracking && $(MAKE) test-integration
 
+# Run e2e tests against QA environment
+test-e2e-qa:
+	cd e2e && $(MAKE) test-e2e-qa
+
 # Full test suite (unit only by default; use `make test-all` to include integration tests)
 test: test-unit
 
@@ -214,6 +218,15 @@ deploy: _validate-deploy-env
 	@$(MAKE) deploy-experience-bff
 	@echo "=== All services deployed successfully ==="
 
+# Deploy QA environment (manual trigger)
+deploy-qa: _validate-deploy-env
+	@echo "=== Deploying to QA (workspace: qa) ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy
+
+deploy-qa-parallel: _validate-deploy-env
+	@echo "=== Deploying to QA in parallel (workspace: qa) ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-parallel
+
 # Per-service deploy targets (reused by both deploy and deploy-parallel)
 deploy-series-catalog:
 	@echo "=== Deploying series-catalog ==="
@@ -292,6 +305,7 @@ help:
 	@echo "    make test-all           Run unit + integration tests"
 	@echo "    make test-unit          Run unit tests only"
 	@echo "    make test-integration   Run integration tests (requires DynamoDB Local)"
+	@echo "    make test-e2e-qa        Run e2e tests against QA environment"
 	@echo "    make test-mutation      Run mutation tests on core packages"
 	@echo "                            Optional env: MUTATION_JOBS (default: 2)"
 	@echo "    make verify             Run unit + integration + mutation tests"
@@ -301,6 +315,8 @@ help:
 	@echo "  Deploy:"
 	@echo "    make deploy             Build and deploy all services via Terraform (sequential)"
 	@echo "    make deploy-parallel    Build and deploy all services in parallel"
+	@echo "    make deploy-qa          Build and deploy all services to QA (sequential)"
+	@echo "    make deploy-qa-parallel  Build and deploy all services to QA (parallel)"
 	@echo "    make build-all          Build all Lambda services in parallel"
 	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"
