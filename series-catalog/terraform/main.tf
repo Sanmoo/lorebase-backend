@@ -25,7 +25,7 @@ data "aws_caller_identity" "current" {}
 
 # DynamoDB Table for Series Catalog
 resource "aws_dynamodb_table" "series_catalog" {
-  name         = "series-catalog"
+  name         = "series-catalog-${terraform.workspace}"
   billing_mode = "PAY_PER_REQUEST"
   hash_key     = "PK"
   range_key    = "SK"
@@ -78,14 +78,14 @@ resource "aws_dynamodb_table" "series_catalog" {
 
   tags = {
     Name        = "series-catalog"
-    Environment = "production"
+    Environment = terraform.workspace
     Project     = "lorebase"
   }
 }
 
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
-  name = "series-catalog-lambda-execution-role"
+  name = "series-catalog-lambda-execution-role-${terraform.workspace}"
 
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
@@ -103,7 +103,7 @@ resource "aws_iam_role" "lambda_execution" {
 
 # IAM Policy for DynamoDB access
 resource "aws_iam_policy" "dynamodb_access" {
-  name        = "series-catalog-dynamodb-access"
+  name        = "series-catalog-dynamodb-access-${terraform.workspace}"
   description = "DynamoDB access policy for series-catalog Lambda"
 
   policy = jsonencode({
@@ -140,13 +140,13 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
 
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "series_catalog" {
-  name              = "/aws/lambda/series-catalog-api"
+  name              = "/aws/lambda/series-catalog-api-${terraform.workspace}"
   retention_in_days = 14
 }
 
 # Lambda Function
 resource "aws_lambda_function" "series_catalog_api" {
-  function_name    = "series-catalog-api"
+  function_name    = "series-catalog-api-${terraform.workspace}"
   role             = aws_iam_role.lambda_execution.arn
   handler          = "bootstrap"
   runtime          = "provided.al2"
@@ -168,8 +168,8 @@ resource "aws_lambda_function" "series_catalog_api" {
   ]
 
   tags = {
-    Name        = "series-catalog-api"
-    Environment = "production"
+    Name        = "series-catalog-api-${terraform.workspace}"
+    Environment = terraform.workspace
     Project     = "lorebase"
   }
 }
@@ -185,7 +185,7 @@ resource "aws_lambda_permission" "function_url" {
   statement_id           = "AllowBFFInvoke"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.series_catalog_api.function_name
-  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
   function_url_auth_type = "AWS_IAM"
 }
 
@@ -193,7 +193,7 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   statement_id  = "AllowBFFInvokeFunction"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.series_catalog_api.function_name
-  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role"
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
 }
 
 # Allow user-tracking Lambda to invoke this Function URL via IAM auth
@@ -201,7 +201,7 @@ resource "aws_lambda_permission" "user_tracking_function_url" {
   statement_id           = "AllowUserTrackingInvokeUrl"
   action                 = "lambda:InvokeFunctionUrl"
   function_name          = aws_lambda_function.series_catalog_api.function_name
-  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role"
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
   function_url_auth_type = "AWS_IAM"
 }
 
@@ -209,5 +209,5 @@ resource "aws_lambda_permission" "user_tracking_invoke_function" {
   statement_id  = "AllowUserTrackingInvokeFunction"
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.series_catalog_api.function_name
-  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role"
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
 }
