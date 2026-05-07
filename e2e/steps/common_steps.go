@@ -12,6 +12,9 @@ import (
 func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper) {
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		state.Reset()
+		if err := dynamo.ClearUserTracking(ctx, client.UserID()); err != nil {
+			return ctx, fmt.Errorf("failed to clear user tracking: %w", err)
+		}
 		return ctx, nil
 	})
 
