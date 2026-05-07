@@ -46,13 +46,16 @@ func FromDomain(s *domain.Series) *SeriesResponse {
 		genres = []string{string(s.Genre)}
 	}
 	return &SeriesResponse{
-		SeriesID:    s.SeriesId.String(),
-		TmdbID:      tmdbID,
-		Title:       s.Title,
-		Overview:    s.Description,
-		PosterPath:  s.PosterUrl,
-		Genres:      genres,
-		SeasonCount: s.TotalSeasons,
-		CreatedAt:   s.LastUpdated.Format(time.RFC3339),
+		SeriesID:     s.SeriesId.String(),
+		TmdbID:       tmdbID,
+		Title:        s.Title,
+		Overview:     s.Description,
+		PosterPath:   s.PosterUrl,
+		BackdropPath: s.BackdropUrl,
+		FirstAirDate: s.FirstAirDate,
+		Genres:       genres,
+		Networks:     s.Networks,
+		SeasonCount:  s.TotalSeasons,
+		CreatedAt:    s.LastUpdated.Format(time.RFC3339),
 	}
 }

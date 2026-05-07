@@ -115,6 +115,29 @@ func TestFromDomain_LastUpdatedFormat(t *testing.T) {
 	assert.Equal(t, "2024-01-15T10:30:00Z", resp.CreatedAt)
 }
 
+func TestFromDomain_NewFields(t *testing.T) {
+	s := &domain.Series{
+		SeriesId:      domain.NewSeriesId("series-abc"),
+		Title:         "Test Series",
+		Description:   "A test overview",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "/poster.jpg",
+		BackdropUrl:   "/backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix", "HBO"},
+		TmdbId:        "12345",
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	resp := FromDomain(s)
+
+	assert.Equal(t, "/backdrop.jpg", resp.BackdropPath)
+	assert.Equal(t, "2023-01-15", resp.FirstAirDate)
+	assert.Equal(t, []string{"Netflix", "HBO"}, resp.Networks)
+}
+
 func TestSearchResponse_Struct(t *testing.T) {
 	resp := SearchResponse{
 		Items: []SearchResultResponse{
