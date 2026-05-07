@@ -1,14 +1,20 @@
-.PHONY: test-e2e-local test-e2e-aws
+.PHONY: test-e2e-local test-e2e-aws test-e2e-scenario
+
+E2E_LOCAL_ENV := E2E_ENVIRONMENT=local \
+	E2E_BFF_BASE_URL=http://localhost:3003 \
+	E2E_DYNAMODB_ENDPOINT=http://localhost:8000 \
+	E2E_SERIES_TABLE_NAME=series-catalog-local \
+	E2E_TRACKING_TABLE_NAME=user-tracking-local
 
 test-e2e-local:
 	@curl -s -o /dev/null -w '' http://localhost:3003/ 2>/dev/null || \
 		(echo "BFF not running at http://localhost:3003. Start services with: make start-all" && exit 1)
-	E2E_ENVIRONMENT=local \
-	E2E_BFF_BASE_URL=http://localhost:3003 \
-	E2E_DYNAMODB_ENDPOINT=http://localhost:8000 \
-	E2E_SERIES_TABLE_NAME=series-catalog-local \
-	E2E_TRACKING_TABLE_NAME=user-tracking-local \
-	go test -v -count=1 ./...
+	$(E2E_LOCAL_ENV) go test -v -count=1 ./...
+
+test-e2e-scenario:
+	@curl -s -o /dev/null -w '' http://localhost:3003/ 2>/dev/null || \
+		(echo "BFF not running at http://localhost:3003. Start services with: make start-all" && exit 1)
+	$(E2E_LOCAL_ENV) go test -v -count=1 -run "TestE2E/$(SCENARIO)" ./...
 
 test-e2e-aws:
 	E2E_ENVIRONMENT=aws \
