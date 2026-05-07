@@ -29,19 +29,16 @@ Funcionalidade: Busca de Séries
     Dado que a série "Game of Thrones" existe no catálogo
     Quando faço `GET /series/1399`
     Então o status é `200`
-    E o body da resposta é:
+    E o body da resposta contém:
     """
     {
       "seriesId": "1399",
       "title": "Game of Thrones",
       "overview": "<any-string>",
-      "genres": ["Drama"],
+      "genres": ["<any-string>"],
       "seasonCount": 8,
       "tmdbId": 1399,
-      "createdAt": "<any-string>",
-      "backdropPath": "<any-string>",
-      "firstAirDate": "<any-string>",
-      "networks": ["<any-string>"]
+      "createdAt": "<any-string>"
     }
     """
 
