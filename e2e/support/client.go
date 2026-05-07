@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"time"
 )
 
@@ -82,6 +83,23 @@ func (c *HTTPClient) Put(path string, body interface{}) (*APIResponse, error) {
 
 func (c *HTTPClient) Delete(path string) (*APIResponse, error) {
 	return c.do(http.MethodDelete, path, nil)
+}
+
+func (c *HTTPClient) Request(method, path string, body interface{}) (*APIResponse, error) {
+	parsed, err := url.Parse(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse path %q: %w", path, err)
+	}
+	if parsed.RawQuery != "" {
+		reencoded := url.Values{}
+		for key, vals := range parsed.Query() {
+			for _, v := range vals {
+				reencoded.Add(key, v)
+			}
+		}
+		parsed.RawQuery = reencoded.Encode()
+	}
+	return c.do(method, parsed.String(), body)
 }
 
 func (r *APIResponse) JSON(target interface{}) error {

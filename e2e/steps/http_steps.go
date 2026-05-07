@@ -1,0 +1,151 @@
+package steps
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strconv"
+
+	"github.com/cucumber/godog"
+	"github.com/lorebase/lorebase-backend/e2e/support"
+)
+
+var varPattern = regexp.MustCompile(`<([^>]+)>`)
+
+func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient) {
+	sc.Step("^faço `(GET|DELETE) ([^`]+)`$", httpDo(state, client))
+	sc.Step("^faço `(POST|PUT) ([^`]+)`$", httpDoWithBody(state, client))
+	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
+	sc.Step("^o body da resposta é:$", assertBodyExact(state))
+	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
+	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
+	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
+}
+
+func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string) error {
+	return func(ctx context.Context, method, rawPath string) error {
+		resolvedPath := resolveVars(rawPath, state)
+		resp, err := client.Request(method, resolvedPath, nil)
+		if err != nil {
+			return err
+		}
+		state.LastResponse = resp
+		return nil
+	}
+}
+
+func httpDoWithBody(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
+	return func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
+		resolvedPath := resolveVars(rawPath, state)
+		var bodyObj interface{}
+		if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
+			return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
+		}
+		resp, err := client.Request(method, resolvedPath, bodyObj)
+		if err != nil {
+			return err
+		}
+		state.LastResponse = resp
+		return nil
+	}
+}
+
+func assertStatus(state *support.TestState) func(ctx context.Context, codeStr string) error {
+	return func(ctx context.Context, codeStr string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available (no HTTP request was made)")
+		}
+		expected, _ := strconv.Atoi(codeStr)
+		if state.LastResponse.StatusCode != expected {
+			return fmt.Errorf("expected status %d but got %d\nbody: %s", expected, state.LastResponse.StatusCode, state.LastResponse.String())
+		}
+		return nil
+	}
+}
+
+func assertBodyExact(state *support.TestState) func(ctx context.Context, body *godog.DocString) error {
+	return func(ctx context.Context, body *godog.DocString) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		return support.AssertExactMatch(state.LastResponse.Body, []byte(body.Content))
+	}
+}
+
+func assertBodyContains(state *support.TestState) func(ctx context.Context, body *godog.DocString) error {
+	return func(ctx context.Context, body *godog.DocString) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		return support.AssertSubsetMatch(state.LastResponse.Body, []byte(body.Content))
+	}
+}
+
+func extractFromFirstItem(state *support.TestState) func(ctx context.Context, field, varName string) error {
+	return func(ctx context.Context, field, varName string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body map[string]interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		items, ok := body["items"].([]interface{})
+		if !ok || len(items) == 0 {
+			return fmt.Errorf("response has no 'items' array or it is empty")
+		}
+		first, ok := items[0].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("first item is not an object")
+		}
+		value, ok := first[field]
+		if !ok {
+			return fmt.Errorf("first item has no field %q", field)
+		}
+		state.Set(varName, fmt.Sprintf("%v", unprefix(value)))
+		return nil
+	}
+}
+
+func assertFieldGreaterThan(state *support.TestState) func(ctx context.Context, field, thresholdStr string) error {
+	return func(ctx context.Context, field, thresholdStr string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		threshold, _ := strconv.ParseFloat(thresholdStr, 64)
+		var body map[string]interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		value, ok := body[field]
+		if !ok {
+			return fmt.Errorf("field %q not found in response", field)
+		}
+		num, ok := value.(float64)
+		if !ok {
+			return fmt.Errorf("field %q is not a number (got %T)", field, value)
+		}
+		if num <= threshold {
+			return fmt.Errorf("expected %s > %v but got %v", field, threshold, num)
+		}
+		return nil
+	}
+}
+
+func resolveVars(rawPath string, state *support.TestState) string {
+	return varPattern.ReplaceAllStringFunc(rawPath, func(match string) string {
+		key := match[1 : len(match)-1]
+		if val := state.Get(key); val != "" {
+			return val
+		}
+		return match
+	})
+}
+
+func unprefix(v interface{}) interface{} {
+	if f, ok := v.(float64); ok && f == float64(int64(f)) {
+		return int64(f)
+	}
+	return v
+}
