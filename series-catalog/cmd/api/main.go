@@ -166,12 +166,15 @@ func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (
 			genres = []string{string(r.Series.Genre)}
 		}
 		items[i] = dto.SearchResultResponse{
-			TmdbID:      tmdbID,
-			Title:       r.Title,
-			Overview:    r.Series.Description,
-			PosterPath:  r.Series.PosterUrl,
-			Genres:      genres,
-			SeasonCount: r.Series.TotalSeasons,
+			TmdbID:       tmdbID,
+			Title:        r.Title,
+			Overview:     r.Series.Description,
+			PosterPath:   r.Series.PosterUrl,
+			BackdropPath: r.Series.BackdropUrl,
+			FirstAirDate: r.Series.FirstAirDate,
+			Genres:       genres,
+			Networks:     r.Series.Networks,
+			SeasonCount:  r.Series.TotalSeasons,
 		}
 	}
 	response := dto.SearchResponse{

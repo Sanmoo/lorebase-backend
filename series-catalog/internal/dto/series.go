@@ -27,6 +27,7 @@ type SearchResultResponse struct {
 	Title        string   `json:"title"`
 	Overview     string   `json:"overview"`
 	PosterPath   string   `json:"posterPath,omitempty"`
+	BackdropPath string   `json:"backdropPath,omitempty"`
 	FirstAirDate string   `json:"firstAirDate,omitempty"`
 	Genres       []string `json:"genres,omitempty"`
 	Networks     []string `json:"networks,omitempty"`
