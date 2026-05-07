@@ -74,17 +74,17 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 				seriesIdStr := fmt.Sprintf("%d", tmdbResult.Id)
 				seriesId := domain.NewSeriesId(seriesIdStr)
 			series, err := domain.NewSeries(
-				seriesId,
-				tmdbResult.Title,
-				tmdbResult.Description,
-				domain.Genre(tmdbResult.Genre),
-				placeholderTotalSeasons,
-				tmdbResult.PosterUrl,
-				tmdbResult.BackdropUrl,
-				tmdbResult.FirstAirDate,
-				nil, // networks não disponível na busca
-				tmdbIdStr,
-			)
+					seriesId,
+					tmdbResult.Title,
+					tmdbResult.Description,
+					domain.Genre(tmdbResult.Genre),
+					placeholderTotalSeasons,
+					tmdbResult.PosterUrl,
+					tmdbResult.BackdropUrl,
+					tmdbResult.FirstAirDate,
+					nil, // networks not available from search endpoint
+					tmdbIdStr,
+				)
 				if err == nil {
 					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
 						// Log error but continue — cache write failure is non-fatal
