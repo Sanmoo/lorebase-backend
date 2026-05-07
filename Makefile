@@ -231,6 +231,7 @@ deploy-qa-parallel: _validate-deploy-env
 deploy-series-catalog:
 	@echo "=== Deploying series-catalog ==="
 	cd series-catalog/terraform && \
+		rm -f .terraform/environment && \
 		terraform init -input=false && \
 		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
 		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
@@ -240,6 +241,7 @@ deploy-series-catalog:
 deploy-user-tracking:
 	@echo "=== Deploying user-tracking ==="
 	cd user-tracking/terraform && \
+		rm -f .terraform/environment && \
 		terraform init -input=false && \
 		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
 		terraform plan -out=tfplan -input=false \
@@ -251,6 +253,7 @@ deploy-user-tracking:
 deploy-recommendation:
 	@echo "=== Deploying recommendation ==="
 	cd recommendation/terraform && \
+		rm -f .terraform/environment && \
 		terraform init -input=false && \
 		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
 		terraform plan -out=tfplan -input=false \
@@ -262,6 +265,7 @@ deploy-recommendation:
 deploy-experience-bff:
 	@echo "=== Deploying experience-bff ==="
 	cd experience-bff/terraform && \
+		rm -f .terraform/environment && \
 		terraform init -input=false && \
 		(terraform workspace select $(TF_WORKSPACE) 2>/dev/null || terraform workspace new $(TF_WORKSPACE)) && \
 		terraform plan -out=tfplan -input=false \
