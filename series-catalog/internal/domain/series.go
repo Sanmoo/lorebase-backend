@@ -32,6 +32,10 @@ func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons
 		return nil, errors.NewValidation("totalSeasons", "must be at least 0")
 	}
 
+	if networks == nil {
+		networks = []string{}
+	}
+
 	return &Series{
 		SeriesId:      id,
 		Title:         title,
@@ -80,5 +84,5 @@ func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSea
 }
 
 func (s *Series) NeedsMetadataEnrichment() bool {
-	return s.SchemaVersion < CurrentSchemaVersion || (s.SchemaVersion == CurrentSchemaVersion && s.TotalSeasons == 0)
+	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0
 }

@@ -294,7 +294,8 @@ func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 		{"schema version 0 needs enrichment", 0, 5, true},
 		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, true},
 		{"schema version 1 with valid seasons does not need enrichment", 1, 5, false},
-		{"schema version 2 does not need enrichment", 2, 0, false},
+		{"schema version 2 with 0 seasons needs enrichment", 2, 0, true},
+		{"schema version 2 with valid seasons does not need enrichment", 2, 5, false},
 	}
 
 	for _, tt := range tests {
