@@ -124,6 +124,9 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		if request.RawPath == "/search" {
 			return handleSearch(ctx, request)
 		}
+		if request.RawPath == "/series" {
+			return handleGetSeriesBatch(ctx, request)
+		}
 		return handleGetSeries(ctx, request)
 	default:
 		return httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "Method not allowed"), nil
@@ -183,6 +186,49 @@ func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (
 		Count: len(results),
 	}
 
+	body, err := json.Marshal(response)
+	if err != nil {
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
+	}
+
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+	}, nil
+}
+
+func handleGetSeriesBatch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	params := parseQueryParams(request.RawQueryString)
+	idsParam := params["ids"]
+	if idsParam == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "query parameter 'ids' is required"), nil
+	}
+
+	ids := strings.Split(idsParam, ",")
+	if len(ids) > 200 {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "too many ids, max 200"), nil
+	}
+
+	seriesList := make([]dto.SeriesResponse, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id == "" {
+			continue
+		}
+		series, err := getSeriesUseCase.Execute(ctx, id)
+		if err != nil {
+			if errors.IsNotFound(err) {
+				continue
+			}
+			log.Error("get series failed in batch", err, map[string]interface{}{
+				"seriesId": id,
+			})
+			continue
+		}
+		seriesList = append(seriesList, *dto.FromDomain(series))
+	}
+
+	response := dto.SeriesBatchResponse{Series: seriesList}
 	body, err := json.Marshal(response)
 	if err != nil {
 		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to encode response"), nil
