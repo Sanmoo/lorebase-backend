@@ -59,3 +59,39 @@ Funcionalidade: Dashboard
       }
     }
     """
+
+  Cenário: Stats refletem contagens corretas entre múltiplos status
+    Dado que a série "Stranger Things" existe no catálogo
+    E que a série "Breaking Bad" existe no catálogo
+    E que a série "Game of Thrones" existe no catálogo
+    E que a série "O Ensaio" existe no catálogo
+    E que eu acompanho "Stranger Things" como "WATCHING"
+    E que eu acompanho "Breaking Bad" como "WANT_TO_WATCH"
+    E que eu acompanho "Game of Thrones" como "COMPLETED"
+    E que eu acompanho "O Ensaio" como "DROPPED"
+    Quando faço `GET /dashboard`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "watching": {
+        "total": 1
+      },
+      "wantToWatch": {
+        "total": 1
+      },
+      "completed": {
+        "total": 1
+      },
+      "dropped": {
+        "total": 1
+      },
+      "stats": {
+        "watchingCount": 1,
+        "wantToWatchCount": 1,
+        "completedCount": 1,
+        "droppedCount": 1,
+        "totalTracked": 4
+      }
+    }
+    """
