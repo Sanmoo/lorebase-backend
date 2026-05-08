@@ -38,6 +38,7 @@ func TestListTrackingUseCase_Execute_DefaultPagination(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(2, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -67,6 +68,7 @@ func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 11).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -75,6 +77,7 @@ func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
 	assert.Equal(t, 2, output.Page)
 	assert.Equal(t, 10, output.PageSize)
 	assert.Len(t, output.Items, 1)
+	assert.Equal(t, 1, output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -96,6 +99,7 @@ func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, 21).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatusWatching).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -103,6 +107,7 @@ func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
 	assert.NotNil(t, output)
 	assert.Equal(t, 1, output.Page)
 	assert.Len(t, output.Items, 1)
+	assert.Equal(t, 1, output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -149,6 +154,7 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 1001).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(1000, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -157,6 +163,7 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 	assert.Equal(t, 1000, output.PageSize)
 	assert.Equal(t, 1, output.Page)
 	assert.Len(t, output.Items, 1000)
+	assert.Equal(t, 1000, output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -202,13 +209,14 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 6).Return(items, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(6, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
 	assert.Len(t, output.Items, 5)
-	assert.Equal(t, 5, output.TotalCount)
+	assert.Equal(t, 6, output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -223,6 +231,7 @@ func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
 	}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(0, nil)
 
 	output, err := useCase.Execute(ctx, input)
 

@@ -67,10 +67,9 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 		return nil, err
 	}
 
-	// Calculate total (simplified - in production, you'd want a separate count query)
-	totalCount := len(trackings)
-	if totalCount > input.PageSize {
-		totalCount = input.PageSize // We only have pageSize items for this page
+	totalCount, err := uc.repository.CountByUserAndStatus(ctx, input.UserId, statusFilter)
+	if err != nil {
+		return nil, err
 	}
 
 	// Apply pagination slice
