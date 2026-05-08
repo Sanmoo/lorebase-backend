@@ -97,7 +97,7 @@ Funcionalidade: Gerenciamento de Tracking
         {"seriesId": "<any-string>", "status": "<any-string>"},
         {"seriesId": "<any-string>", "status": "<any-string>"}
       ],
-      "totalCount": 2,
+      "totalCount": 3,
       "pageSize": 2
     }
     """
