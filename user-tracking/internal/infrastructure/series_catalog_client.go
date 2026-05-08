@@ -6,10 +6,12 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
@@ -23,6 +25,11 @@ type SeriesCatalogClient struct {
 type SeriesResponse struct {
 	SeriesID string `json:"seriesId"`
 	Title    string `json:"title"`
+}
+
+// batchSeriesResponse is used to unmarshal the batch endpoint response
+type batchSeriesResponse struct {
+	Series []ports.SeriesDTO `json:"series"`
 }
 
 // NewSeriesCatalogClient creates a new SeriesCatalogClient
@@ -77,4 +84,32 @@ func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID strin
 // It checks if a series exists by its SeriesId value object
 func (c *SeriesCatalogClient) SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error) {
 	return c.ValidateSeries(ctx, seriesId.String())
+}
+
+// GetSeriesByIDs fetches multiple series by their IDs
+func (c *SeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]ports.SeriesDTO, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if len(ids) > 200 {
+		return nil, errors.NewValidation("ids", "too many ids, max 200")
+	}
+
+	idStrs := make([]string, len(ids))
+	for i, id := range ids {
+		idStrs[i] = id.String()
+	}
+
+	queryParams := map[string]string{"ids": strings.Join(idStrs, ",")}
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/series", queryParams, nil, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get series by IDs: %w", err)
+	}
+
+	var batchResp batchSeriesResponse
+	if err := json.Unmarshal(responseBody, &batchResp); err != nil {
+		return nil, fmt.Errorf("failed to unmarshal batch series response: %w", err)
+	}
+
+	return batchResp.Series, nil
 }
