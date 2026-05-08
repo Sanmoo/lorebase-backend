@@ -12,6 +12,7 @@ type TrackingRepository interface {
 	GetByUserAndSeries(ctx context.Context, userId valueobject.UserId, seriesId valueobject.SeriesId) (*entity.TrackedSeries, error)
 	ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error)
 	ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error)
+	CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error)
 	Save(ctx context.Context, tracking *entity.TrackedSeries) error
 	Delete(ctx context.Context, id valueobject.TrackingId) error
 }
