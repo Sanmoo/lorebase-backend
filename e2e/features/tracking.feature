@@ -81,6 +81,39 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
 
+  Cenário: Listar tracking com enriquecimento de séries
+    Dado que a série "O Ensaio" existe no catálogo
+    E que a série "Stranger Things" existe no catálogo
+    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    E que eu acompanho "Stranger Things" como "WATCHING"
+    Quando faço `GET /tracking?includeSeries=true`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "seriesId": "46260",
+          "status": "WANT_TO_WATCH",
+          "series": {
+            "tmdbId": 46260,
+            "title": "O Ensaio",
+            "status": "Ended"
+          }
+        },
+        {
+          "seriesId": "66732",
+          "status": "WATCHING",
+          "series": {
+            "tmdbId": 66732,
+            "title": "Stranger Things",
+            "status": "Ended"
+          }
+        }
+      ]
+    }
+    """
+
   Cenário: Listar tracking com pageSize personalizado
     Dado que a série "O Ensaio" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
