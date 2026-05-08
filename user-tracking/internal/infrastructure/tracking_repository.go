@@ -190,6 +190,28 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 	return trackings, nil
 }
 
+func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error) {
+	if !status.IsValid() {
+		return 0, errors.NewValidation("status", "invalid tracking status")
+	}
+
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("status-index"),
+		Select:                 types.SelectCount,
+		KeyConditionExpression: aws.String("GSI2PK = :status AND begins_with(GSI2SK, :userPrefix)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":status":     &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+			":userPrefix": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s#", userId.String())},
+		},
+	})
+	if err != nil {
+		return 0, fmt.Errorf("failed to count tracking by status: %w", err)
+	}
+
+	return int(result.Count), nil
+}
+
 func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
 	record := r.toRecord(tracking)
 	item, _ := attributevalue.MarshalMap(record)
