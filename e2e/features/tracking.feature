@@ -80,3 +80,24 @@ Funcionalidade: Gerenciamento de Tracking
       "totalCount": 1
     }
     """
+
+  Cenário: Listar tracking com pageSize personalizado
+    Dado que a série "O Ensaio" existe no catálogo
+    E que a série "Stranger Things" existe no catálogo
+    E que a série "Game of Thrones" existe no catálogo
+    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    E que eu acompanho "Stranger Things" como "WATCHING"
+    E que eu acompanho "Game of Thrones" como "COMPLETED"
+    Quando faço `GET /tracking?pageSize=2`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {"seriesId": "<any-string>", "status": "<any-string>"},
+        {"seriesId": "<any-string>", "status": "<any-string>"}
+      ],
+      "totalCount": 2,
+      "pageSize": 2
+    }
+    """
