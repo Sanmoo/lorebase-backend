@@ -33,6 +33,7 @@ type SeriesSeedRecord struct {
 	TmdbId        string    `dynamodbav:"tmdbId"`
 	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
 	SchemaVersion int       `dynamodbav:"schemaVersion"`
+	Status        string    `dynamodbav:"status"`
 	GSI1PK        string    `dynamodbav:"GSI1PK"`
 	GSI1SK        string    `dynamodbav:"GSI1SK"`
 	GSI2PK        string    `dynamodbav:"GSI2PK"`
@@ -93,7 +94,7 @@ func (d *DynamoHelper) ensureClient() error {
 	return nil
 }
 
-func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, description, genre, tmdbId string, totalSeasons int) error {
+func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, description, genre, tmdbId string, totalSeasons int, status string) error {
 	if err := d.ensureClient(); err != nil {
 		return err
 	}
@@ -114,7 +115,8 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		Networks:      []string{},
 		TmdbId:        tmdbId,
 		LastUpdated:   now,
-		SchemaVersion: 1,
+		SchemaVersion: 2,
+		Status:        status,
 		GSI1PK:        "GENRE#" + genre,
 		GSI1SK:        seriesId,
 		GSI2PK:        "TITLE",

@@ -9,6 +9,7 @@ type SeriesFixture struct {
 	Genre        string
 	TmdbID       string
 	TotalSeasons int
+	Status       string
 }
 
 var TestSeries = []SeriesFixture{
@@ -19,6 +20,7 @@ var TestSeries = []SeriesFixture{
 		Genre:        "Drama",
 		TmdbID:       "1399",
 		TotalSeasons: 8,
+		Status:       "Ended",
 	},
 	{
 		SeriesID:     "66732",
@@ -27,6 +29,7 @@ var TestSeries = []SeriesFixture{
 		Genre:        "Drama",
 		TmdbID:       "66732",
 		TotalSeasons: 5,
+		Status:       "Returning Series",
 	},
 	{
 		SeriesID:     "1416",
@@ -35,6 +38,7 @@ var TestSeries = []SeriesFixture{
 		Genre:        "Drama",
 		TmdbID:       "1416",
 		TotalSeasons: 5,
+		Status:       "Ended",
 	},
 	{
 		SeriesID:     "46260",
@@ -43,6 +47,7 @@ var TestSeries = []SeriesFixture{
 		Genre:        "Comedy",
 		TmdbID:       "46260",
 		TotalSeasons: 4,
+		Status:       "Ended",
 	},
 }
 
