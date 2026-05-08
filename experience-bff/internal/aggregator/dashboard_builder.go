@@ -24,12 +24,6 @@ type sectionResult struct {
 	err     error
 }
 
-// statsResult holds the result of fetching stats
-type statsResult struct {
-	stats dto.DashboardStats
-	err   error
-}
-
 // NewDashboardBuilder creates a new DashboardBuilder with the required clients
 func NewDashboardBuilder(
 	seriesCatalogClient *clients.SeriesCatalogClient,
@@ -61,12 +55,11 @@ func NewDashboardBuilderWithInterfaces(
 // different tracking lists and stats. It continues even if individual calls fail.
 func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string) (*dto.DashboardResponse, error) {
 	if pageSize <= 0 {
-		pageSize = 10 // Default pagination size
+		pageSize = 1000 // Default pagination size
 	}
 
 	// Channel for collecting section results
 	sectionChan := make(chan sectionResult, 4)
-	statsChan := make(chan statsResult, 1)
 
 	var wg sync.WaitGroup
 
@@ -81,19 +74,10 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		}(status)
 	}
 
-	// Launch goroutine for fetching stats
-	wg.Add(1)
-	go func() {
-		defer wg.Done()
-		stats, err := b.fetchStats(ctx, userID, authToken)
-		statsChan <- statsResult{stats: stats, err: err}
-	}()
-
 	// Close channels when all goroutines complete
 	go func() {
 		wg.Wait()
 		close(sectionChan)
-		close(statsChan)
 	}()
 
 	// Aggregate results into the dashboard response
@@ -120,15 +104,14 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		}
 	}
 
-	// Collect stats result
-	statsResult := <-statsChan
-	if statsResult.err != nil {
-		fmt.Printf("Warning: failed to fetch stats: %v\n", statsResult.err)
-		// Calculate approximate stats from sections if full stats failed
-		dashboard.Stats = b.calculateApproximateStats(dashboard)
-	} else {
-		dashboard.Stats = statsResult.stats
+	dashboard.Stats = dto.DashboardStats{
+		WatchingCount:    dashboard.Watching.Total,
+		WantToWatchCount: dashboard.WantToWatch.Total,
+		CompletedCount:   dashboard.Completed.Total,
+		DroppedCount:     dashboard.Dropped.Total,
 	}
+	dashboard.Stats.TotalTracked = dashboard.Stats.WatchingCount + dashboard.Stats.WantToWatchCount +
+		dashboard.Stats.CompletedCount + dashboard.Stats.DroppedCount
 
 	return dashboard, nil
 }
@@ -182,80 +165,6 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 	summary.SeasonCount = series.SeasonCount
 
 	return summary
-}
-
-// fetchStats retrieves statistics for all tracking statuses
-func (b *DashboardBuilder) fetchStats(ctx context.Context, userID string, authToken string) (dto.DashboardStats, error) {
-	stats := dto.DashboardStats{}
-
-	// Fetch counts for each status
-	statuses := []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"}
-	var wg sync.WaitGroup
-	var mu sync.Mutex
-	errChan := make(chan error, len(statuses))
-
-	for _, status := range statuses {
-		wg.Add(1)
-		go func(s string) {
-			defer wg.Done()
-
-			// Fetch with minimal page size to get total count
-			response, err := b.trackingLister.ListTracking(ctx, userID, s, 1, 1, authToken)
-			if err != nil {
-				errChan <- fmt.Errorf("failed to fetch count for status %s: %w", s, err)
-				return
-			}
-
-			mu.Lock()
-			switch s {
-			case "WATCHING":
-				stats.WatchingCount = response.TotalCount
-			case "WANT_TO_WATCH":
-				stats.WantToWatchCount = response.TotalCount
-			case "COMPLETED":
-				stats.CompletedCount = response.TotalCount
-			case "DROPPED":
-				stats.DroppedCount = response.TotalCount
-			}
-			mu.Unlock()
-		}(status)
-	}
-
-	// Wait for all goroutines to complete
-	wg.Wait()
-	close(errChan)
-
-	// Check for any errors
-	var firstErr error
-	for err := range errChan {
-		if firstErr == nil {
-			firstErr = err
-		}
-	}
-
-	// Calculate total
-	stats.TotalTracked = stats.WatchingCount + stats.WantToWatchCount + 
-		stats.CompletedCount + stats.DroppedCount
-
-	if firstErr != nil {
-		return stats, firstErr
-	}
-
-	return stats, nil
-}
-
-// calculateApproximateStats calculates stats from the loaded sections
-// This is a fallback when the full stats fetch fails
-func (b *DashboardBuilder) calculateApproximateStats(dashboard *dto.DashboardResponse) dto.DashboardStats {
-	stats := dto.DashboardStats{
-		WatchingCount:    dashboard.Watching.Total,
-		WantToWatchCount: dashboard.WantToWatch.Total,
-		CompletedCount:   dashboard.Completed.Total,
-		DroppedCount:     dashboard.Dropped.Total,
-	}
-	stats.TotalTracked = stats.WatchingCount + stats.WantToWatchCount + 
-		stats.CompletedCount + stats.DroppedCount
-	return stats
 }
 
 // BuildPaginated builds a dashboard with pagination for a specific section

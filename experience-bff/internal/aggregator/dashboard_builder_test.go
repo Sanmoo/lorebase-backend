@@ -5,7 +5,6 @@ import (
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
-	"github.com/lorebase/lorebase-backend/experience-bff/internal/dto"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -15,16 +14,11 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 10, "token").
+		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "token").
 			Return(&clients.ListTrackingResponse{
 				Items: []clients.TrackedSeries{
 					{TrackingID: "t-1", SeriesID: "s-" + status, Status: status},
 				},
-				TotalCount: 1,
-			}, nil)
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1, "token").
-			Return(&clients.ListTrackingResponse{
-				Items:      []clients.TrackedSeries{},
 				TotalCount: 1,
 			}, nil)
 	}
@@ -35,13 +29,18 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 
 	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
 
-	result, err := builder.Build(context.Background(), "user-1", 10, "token")
+	result, err := builder.Build(context.Background(), "user-1", 1000, "token")
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
 	assert.Equal(t, 1, result.Watching.Total)
 	assert.Equal(t, 1, result.WantToWatch.Total)
 	assert.Equal(t, 1, result.Completed.Total)
 	assert.Equal(t, 1, result.Dropped.Total)
+	assert.Equal(t, 1, result.Stats.WatchingCount)
+	assert.Equal(t, 1, result.Stats.WantToWatchCount)
+	assert.Equal(t, 1, result.Stats.CompletedCount)
+	assert.Equal(t, 1, result.Stats.DroppedCount)
+	assert.Equal(t, 4, result.Stats.TotalTracked)
 
 	mockTracking.AssertExpectations(t)
 	mockSeries.AssertExpectations(t)
@@ -52,9 +51,7 @@ func TestDashboardBuilder_Build_DefaultPageSize(t *testing.T) {
 	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 10, "").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1, "").
+		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "").
 			Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 	}
 
@@ -70,36 +67,17 @@ func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED"} {
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 10, "").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
-		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1, "").
+		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "").
 			Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 	}
-	mockTracking.On("ListTracking", mock.Anything, "user-1", "DROPPED", 1, 10, "").
+	mockTracking.On("ListTracking", mock.Anything, "user-1", "DROPPED", 1, 1000, "").
 		Return(nil, assert.AnError)
-	mockTracking.On("ListTracking", mock.Anything, "user-1", "DROPPED", 1, 1, "").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 
 	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
 
-	result, err := builder.Build(context.Background(), "user-1", 10, "")
+	result, err := builder.Build(context.Background(), "user-1", 1000, "")
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
-}
-
-func Test_calculateApproximateStats(t *testing.T) {
-	builder := &DashboardBuilder{}
-	result := builder.calculateApproximateStats(&dto.DashboardResponse{
-		Watching:    dto.ListSection{Total: 5},
-		WantToWatch: dto.ListSection{Total: 10},
-		Completed:   dto.ListSection{Total: 3},
-		Dropped:     dto.ListSection{Total: 2},
-	})
-	assert.Equal(t, 5, result.WatchingCount)
-	assert.Equal(t, 10, result.WantToWatchCount)
-	assert.Equal(t, 3, result.CompletedCount)
-	assert.Equal(t, 2, result.DroppedCount)
-	assert.Equal(t, 20, result.TotalTracked)
 }
 
 func TestNewDashboardBuilder(t *testing.T) {
