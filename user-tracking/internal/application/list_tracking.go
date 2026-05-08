@@ -34,7 +34,7 @@ type ListTrackingOutput struct {
 }
 
 const DefaultPageSize = 20
-const MaxPageSize = 100
+const MaxPageSize = 1000
 
 func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingInput) (*ListTrackingOutput, error) {
 	// Validate and set defaults for pagination
