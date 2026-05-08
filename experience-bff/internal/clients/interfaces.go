@@ -8,7 +8,7 @@ type SeriesCatalogGetter interface {
 }
 
 type UserTrackingOperator interface {
-	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string) (*ListTrackingResponse, error)
+	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, includeSeries ...bool) (*ListTrackingResponse, error)
 	StartTracking(ctx context.Context, userID, seriesID, status, authToken string) (*TrackedSeries, error)
 	UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string) (*TrackedSeries, error)
 	DeleteTracking(ctx context.Context, userID, seriesID, authToken string) error

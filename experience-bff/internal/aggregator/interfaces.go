@@ -11,5 +11,5 @@ type SeriesGetter interface {
 }
 
 type TrackingLister interface {
-	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string) (*clients.ListTrackingResponse, error)
+	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, includeSeries ...bool) (*clients.ListTrackingResponse, error)
 }

@@ -10,6 +10,20 @@ import (
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 )
 
+// SeriesInfo represents series metadata used for enrichment
+type SeriesInfo struct {
+	TmdbID       int      `json:"tmdbId"`
+	Title        string   `json:"title"`
+	Overview     string   `json:"overview,omitempty"`
+	PosterPath   string   `json:"posterPath,omitempty"`
+	BackdropPath string   `json:"backdropPath,omitempty"`
+	FirstAirDate string   `json:"firstAirDate,omitempty"`
+	Genres       []string `json:"genres,omitempty"`
+	Networks     []string `json:"networks,omitempty"`
+	SeasonCount  int      `json:"seasonCount"`
+	Status       string   `json:"status,omitempty"`
+}
+
 // UserTrackingClient provides access to the User Tracking service
 type UserTrackingClient struct {
 	lambdaClient *sharedaws.LambdaClient
@@ -18,15 +32,16 @@ type UserTrackingClient struct {
 
 // TrackedSeries represents a user's tracking entry for a series
 type TrackedSeries struct {
-	TrackingID     string         `json:"trackingId"`
-	UserID         string         `json:"userId"`
-	SeriesID       string         `json:"seriesId"`
-	Status         string         `json:"status"`
-	SeriesRating   *int           `json:"seriesRating,omitempty"`
-	SeriesReview   string         `json:"seriesReview,omitempty"`
-	SeasonRatings  []SeasonRating `json:"seasonRatings,omitempty"`
-	AddedAt        string         `json:"addedAt"`
-	LastUpdated    string         `json:"lastUpdated"`
+	TrackingID     string           `json:"trackingId"`
+	UserID         string           `json:"userId"`
+	SeriesID       string           `json:"seriesId"`
+	Status         string           `json:"status"`
+	SeriesRating   *int             `json:"seriesRating,omitempty"`
+	SeriesReview   string           `json:"seriesReview,omitempty"`
+	SeasonRatings  []SeasonRating   `json:"seasonRatings,omitempty"`
+	Series         *SeriesInfo      `json:"series,omitempty"`
+	AddedAt        string           `json:"addedAt"`
+	LastUpdated    string           `json:"lastUpdated"`
 }
 
 // SeasonRating represents a rating for a specific season
@@ -67,7 +82,7 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 }
 
 // ListTracking retrieves all tracking entries for a user
-func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string) (*ListTrackingResponse, error) {
+func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string, includeSeries ...bool) (*ListTrackingResponse, error) {
 	queryParams := map[string]string{}
 	if status != "" {
 		queryParams["status"] = status
@@ -77,6 +92,9 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	}
 	if pageSize > 0 {
 		queryParams["pageSize"] = strconv.Itoa(pageSize)
+	}
+	if len(includeSeries) > 0 && includeSeries[0] {
+		queryParams["includeSeries"] = "true"
 	}
 
 	hdrs := map[string]string{}
