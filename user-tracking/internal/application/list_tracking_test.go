@@ -220,6 +220,26 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestListTrackingUseCase_Execute_CountError(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId: userId,
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(0, assert.AnError)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	useCase := NewListTrackingUseCase(mockRepo)
