@@ -41,6 +41,7 @@ type seriesRecord struct {
 	FirstAirDate  string    `dynamodbav:"firstAirDate"`
 	Networks      []string  `dynamodbav:"networks"`
 	TmdbId        string    `dynamodbav:"tmdbId"`
+	Status        string    `dynamodbav:"status"`
 	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
 	SchemaVersion int       `dynamodbav:"schemaVersion"`
 	GSI1PK        string    `dynamodbav:"GSI1PK"`
@@ -174,6 +175,7 @@ func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
 		FirstAirDate:  s.FirstAirDate,
 		Networks:      s.Networks,
 		TmdbId:        s.TmdbId,
+		Status:        s.Status,
 		LastUpdated:   s.LastUpdated,
 		SchemaVersion: s.SchemaVersion,
 		GSI1PK:        fmt.Sprintf("GENRE#%s", s.Genre),
@@ -195,6 +197,7 @@ func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 		FirstAirDate:  record.FirstAirDate,
 		Networks:      record.Networks,
 		TmdbId:        record.TmdbId,
+		Status:        record.Status,
 		LastUpdated:   record.LastUpdated,
 		SchemaVersion: record.SchemaVersion,
 	}

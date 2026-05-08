@@ -38,6 +38,7 @@ Funcionalidade: Busca de Séries
       "genres": ["<any-string>"],
       "seasonCount": 8,
       "tmdbId": 1399,
+      "status": "<any-string>",
       "createdAt": "<any-string>"
     }
     """
@@ -60,6 +61,7 @@ Funcionalidade: Busca de Séries
       "genres": ["<any-string>"],
       "networks": ["<any-string>"],
       "seasonCount": 5,
+      "status": "<any-string>",
       "createdAt": "<any-string>"
     }
     """

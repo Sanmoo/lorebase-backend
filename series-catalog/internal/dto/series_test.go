@@ -17,6 +17,7 @@ func TestFromDomain_Success(t *testing.T) {
 		TotalSeasons: 5,
 		PosterUrl:    "/poster.jpg",
 		TmdbId:       "12345",
+		Status:       "Returning Series",
 		LastUpdated:  time.Now().UTC(),
 	}
 
@@ -29,6 +30,7 @@ func TestFromDomain_Success(t *testing.T) {
 	assert.Equal(t, "/poster.jpg", resp.PosterPath)
 	assert.Equal(t, []string{"Drama"}, resp.Genres)
 	assert.Equal(t, 5, resp.SeasonCount)
+	assert.Equal(t, "Returning Series", resp.Status)
 	assert.Contains(t, resp.CreatedAt, "T")
 }
 
@@ -127,6 +129,7 @@ func TestFromDomain_NewFields(t *testing.T) {
 		FirstAirDate:  "2023-01-15",
 		Networks:      []string{"Netflix", "HBO"},
 		TmdbId:        "12345",
+		Status:        "Returning Series",
 		LastUpdated:   time.Now().UTC(),
 		SchemaVersion: domain.CurrentSchemaVersion,
 	}
@@ -136,6 +139,7 @@ func TestFromDomain_NewFields(t *testing.T) {
 	assert.Equal(t, "/backdrop.jpg", resp.BackdropPath)
 	assert.Equal(t, "2023-01-15", resp.FirstAirDate)
 	assert.Equal(t, []string{"Netflix", "HBO"}, resp.Networks)
+	assert.Equal(t, "Returning Series", resp.Status)
 }
 
 func TestSearchResponse_Struct(t *testing.T) {

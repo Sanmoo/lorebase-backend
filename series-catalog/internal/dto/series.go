@@ -57,6 +57,7 @@ func FromDomain(s *domain.Series) *SeriesResponse {
 		Genres:       genres,
 		Networks:     s.Networks,
 		SeasonCount:  s.TotalSeasons,
+		Status:       s.Status,
 		CreatedAt:    s.LastUpdated.Format(time.RFC3339),
 	}
 }

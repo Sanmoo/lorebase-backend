@@ -44,6 +44,7 @@ func TestToRecord(t *testing.T) {
 			PosterUrl:    "/poster.jpg",
 			TmdbId:       "tmdb-123",
 			LastUpdated:  now,
+			Status:       "Ended",
 		}
 
 		record := r.toRecord(series)
@@ -58,6 +59,7 @@ func TestToRecord(t *testing.T) {
 		assert.Equal(t, "/poster.jpg", record.PosterUrl)
 		assert.Equal(t, "tmdb-123", record.TmdbId)
 		assert.WithinDuration(t, now, record.LastUpdated, time.Second)
+		assert.Equal(t, "Ended", record.Status)
 		assert.Equal(t, "GENRE#Drama", record.GSI1PK)
 		assert.Equal(t, "123", record.GSI1SK)
 		assert.Equal(t, "TITLE", record.GSI2PK)
@@ -106,6 +108,7 @@ func TestToRecord_WithNewFields(t *testing.T) {
 		TmdbId:        "tmdb-123",
 		LastUpdated:   now,
 		SchemaVersion: 1,
+		Status:        "Ended",
 	}
 
 	record := r.toRecord(series)
@@ -114,6 +117,7 @@ func TestToRecord_WithNewFields(t *testing.T) {
 	assert.Equal(t, "2023-01-15", record.FirstAirDate)
 	assert.Equal(t, []string{"Netflix", "HBO"}, record.Networks)
 	assert.Equal(t, 1, record.SchemaVersion)
+	assert.Equal(t, "Ended", record.Status)
 }
 
 func TestToDomain_WithNewFields(t *testing.T) {
@@ -134,6 +138,7 @@ func TestToDomain_WithNewFields(t *testing.T) {
 		TmdbId:        "tmdb-123",
 		LastUpdated:   now,
 		SchemaVersion: 1,
+		Status:        "Ended",
 	}
 
 	series := r.toDomain(record)
@@ -142,6 +147,7 @@ func TestToDomain_WithNewFields(t *testing.T) {
 	assert.Equal(t, "2023-01-15", series.FirstAirDate)
 	assert.Equal(t, []string{"Netflix"}, series.Networks)
 	assert.Equal(t, 1, series.SchemaVersion)
+	assert.Equal(t, "Ended", series.Status)
 }
 
 func TestToDomain_MissingSchemaVersionDefaultsToZero(t *testing.T) {
@@ -176,6 +182,7 @@ func TestToDomain(t *testing.T) {
 			PosterUrl:    "/poster.jpg",
 			TmdbId:       "tmdb-123",
 			LastUpdated:  now,
+			Status:       "Ended",
 		}
 
 		series := r.toDomain(record)
@@ -188,6 +195,7 @@ func TestToDomain(t *testing.T) {
 		assert.Equal(t, "/poster.jpg", series.PosterUrl)
 		assert.Equal(t, "tmdb-123", series.TmdbId)
 		assert.WithinDuration(t, now, series.LastUpdated, time.Second)
+		assert.Equal(t, "Ended", series.Status)
 	})
 
 	t.Run("empty title", func(t *testing.T) {

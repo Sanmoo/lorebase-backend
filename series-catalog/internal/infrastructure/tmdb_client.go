@@ -63,6 +63,7 @@ type tmdbSeriesDetails struct {
 	Networks        []struct {
 		Name string `json:"name"`
 	} `json:"networks"`
+	Status string `json:"status"`
 }
 
 // isJWT detects if the key is a TMDB v4 access token (JWT format)
@@ -177,6 +178,7 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*dom
 		details.FirstAirDate,
 		networks,
 		tmdbIdStr,
+		details.Status,
 	)
 }
 
