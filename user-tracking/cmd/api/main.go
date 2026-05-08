@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -195,11 +196,20 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		}
 	}
 
+	page := 1
+	pageSize := 20
+	if p, err := strconv.Atoi(parseQueryParams(request.RawQueryString)["page"]); err == nil && p > 0 {
+		page = p
+	}
+	if ps, err := strconv.Atoi(parseQueryParams(request.RawQueryString)["pageSize"]); err == nil && ps > 0 {
+		pageSize = ps
+	}
+
 	input := application.ListTrackingInput{
 		UserId:   userIdVo,
 		Status:   statusFilter,
-		Page:     1,
-		PageSize: 20,
+		Page:     page,
+		PageSize: pageSize,
 	}
 
 	output, err := listTrackingUseCase.Execute(ctx, input)
