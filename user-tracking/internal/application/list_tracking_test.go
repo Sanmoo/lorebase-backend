@@ -135,11 +135,11 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 
 	input := ListTrackingInput{
 		UserId:   userId,
-		PageSize: 200,
+		PageSize: 2000,
 	}
 
-	mockItems := make([]*entity.TrackedSeries, 100)
-	for i := 0; i < 100; i++ {
+	mockItems := make([]*entity.TrackedSeries, 1000)
+	for i := 0; i < 1000; i++ {
 		mockItems[i] = makeTrackedSeriesPtr(
 			fmt.Sprintf("track-%d", i+1),
 			"user-123",
@@ -148,15 +148,15 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 		)
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 101).Return(mockItems, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 1001).Return(mockItems, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
-	assert.Equal(t, 100, output.PageSize)
+	assert.Equal(t, 1000, output.PageSize)
 	assert.Equal(t, 1, output.Page)
-	assert.Len(t, output.Items, 100)
+	assert.Len(t, output.Items, 1000)
 	mockRepo.AssertExpectations(t)
 }
 
