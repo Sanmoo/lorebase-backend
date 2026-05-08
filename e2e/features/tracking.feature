@@ -107,7 +107,7 @@ Funcionalidade: Gerenciamento de Tracking
           "series": {
             "tmdbId": 66732,
             "title": "Stranger Things",
-            "status": "Ended"
+            "status": "Returning Series"
           }
         }
       ]
