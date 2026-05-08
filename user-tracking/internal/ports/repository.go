@@ -17,7 +17,22 @@ type TrackingRepository interface {
 	Delete(ctx context.Context, id valueobject.TrackingId) error
 }
 
-// SeriesCatalogClient is the interface for validating series existence
+// SeriesDTO represents series metadata for enrichment
+type SeriesDTO struct {
+	TmdbID       int      `json:"tmdbId"`
+	Title        string   `json:"title"`
+	Overview     string   `json:"overview,omitempty"`
+	PosterPath   string   `json:"posterPath,omitempty"`
+	BackdropPath string   `json:"backdropPath,omitempty"`
+	FirstAirDate string   `json:"firstAirDate,omitempty"`
+	Genres       []string `json:"genres,omitempty"`
+	Networks     []string `json:"networks,omitempty"`
+	SeasonCount  int      `json:"seasonCount"`
+	Status       string   `json:"status,omitempty"`
+}
+
+// SeriesCatalogClient is the interface for interacting with the SeriesCatalog service
 type SeriesCatalogClient interface {
 	SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error)
+	GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]SeriesDTO, error)
 }
