@@ -314,12 +314,19 @@ func TestTrackingRepo_CountByUserAndStatus_Success(t *testing.T) {
 	assert.Equal(t, 5, count)
 }
 
-func TestTrackingRepo_CountByUserAndStatus_InvalidStatus(t *testing.T) {
+func TestTrackingRepo_CountByUserAndStatus_NoStatus(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	_, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatus("INVALID"))
-	assert.Error(t, err)
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.Select == types.SelectCount && in.IndexName == nil
+	})).Return(&dynamodb.QueryOutput{
+		Count: 3,
+	}, nil)
+
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), "")
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
 }
 
 func TestTrackingRepo_CountByUserAndStatus_Error(t *testing.T) {
