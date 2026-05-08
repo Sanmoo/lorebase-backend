@@ -195,6 +195,7 @@ func createTestSeries(id, title, description string, genre domain.Genre, totalSe
 		"",
 		[]string{},
 		"tmdb-123",
+		"",
 	)
 	return series
 }
@@ -266,7 +267,7 @@ func TestSeriesRepositoryIntegration(t *testing.T) {
 		require.NoError(t, err)
 
 		// Update the series
-		err = series.UpdateMetadata("Game of Thrones - Updated", "Updated description", domain.GenreAction, 8, "https://example.com/new-poster.jpg", "", "", []string{})
+		err = series.UpdateMetadata("Game of Thrones - Updated", "Updated description", domain.GenreAction, 8, "https://example.com/new-poster.jpg", "", "", []string{}, "")
 		require.NoError(t, err)
 
 		err = repo.Save(ctx, series)

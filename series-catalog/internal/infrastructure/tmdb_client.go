@@ -177,6 +177,7 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*dom
 		details.FirstAirDate,
 		networks,
 		tmdbIdStr,
+		"",
 	)
 }
 

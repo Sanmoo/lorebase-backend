@@ -6,7 +6,7 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
-const CurrentSchemaVersion = 1
+const CurrentSchemaVersion = 2
 
 type Series struct {
 	SeriesId      SeriesId
@@ -19,11 +19,12 @@ type Series struct {
 	FirstAirDate  string
 	Networks      []string
 	TmdbId        string
+	Status        string
 	LastUpdated   time.Time
 	SchemaVersion int
 }
 
-func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string, tmdbId string) (*Series, error) {
+func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string, tmdbId string, status string) (*Series, error) {
 	if title == "" {
 		return nil, errors.NewValidation("title", "title is required")
 	}
@@ -47,12 +48,13 @@ func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons
 		FirstAirDate:  firstAirDate,
 		Networks:      networks,
 		TmdbId:        tmdbId,
+		Status:        status,
 		LastUpdated:   time.Now().UTC(),
 		SchemaVersion: CurrentSchemaVersion,
 	}, nil
 }
 
-func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string) error {
+func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string, status string) error {
 	if title != "" {
 		s.Title = title
 	}
@@ -76,6 +78,9 @@ func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSea
 	}
 	if networks != nil {
 		s.Networks = networks
+	}
+	if status != "" {
+		s.Status = status
 	}
 
 	s.SchemaVersion = CurrentSchemaVersion

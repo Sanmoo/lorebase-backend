@@ -38,6 +38,7 @@ func TestNewSeries_Success(t *testing.T) {
 		"2008-01-20",
 		[]string{"AMC"},
 		"tmdb-12345",
+		"Returning Series",
 	)
 
 	require.NoError(t, err)
@@ -53,6 +54,7 @@ func TestNewSeries_Success(t *testing.T) {
 	assert.Equal(t, "2008-01-20", series.FirstAirDate)
 	assert.Equal(t, []string{"AMC"}, series.Networks)
 	assert.Equal(t, "tmdb-12345", series.TmdbId)
+	assert.Equal(t, "Returning Series", series.Status)
 	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 	assert.WithinDuration(t, time.Now().UTC(), series.LastUpdated, time.Second)
 }
@@ -70,6 +72,7 @@ func TestNewSeries_EmptyTitle(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 
 	require.Error(t, err)
@@ -94,6 +97,7 @@ func TestNewSeries_InvalidTotalSeasons(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 
 	require.Error(t, err)
@@ -118,6 +122,7 @@ func TestNewSeries_SeasonCountOne(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 
 	require.NoError(t, err)
@@ -138,6 +143,7 @@ func TestNewSeries_TotalSeasonsZero(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 
 	require.NoError(t, err)
@@ -158,6 +164,7 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 	require.NoError(t, err)
 
@@ -175,6 +182,7 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 		"https://example.com/new-backdrop.jpg",
 		"2015-02-08",
 		[]string{"AMC", "Netflix"},
+		"Ended",
 	)
 
 	require.NoError(t, err)
@@ -186,6 +194,7 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 	assert.Equal(t, "https://example.com/new-backdrop.jpg", series.BackdropUrl)
 	assert.Equal(t, "2015-02-08", series.FirstAirDate)
 	assert.Equal(t, []string{"AMC", "Netflix"}, series.Networks)
+	assert.Equal(t, "Ended", series.Status)
 	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 	assert.True(t, series.LastUpdated.After(oldUpdated))
 }
@@ -203,6 +212,7 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 		"2008-01-20",
 		[]string{"AMC"},
 		"tmdb-12345",
+		"",
 	)
 	require.NoError(t, err)
 
@@ -215,7 +225,7 @@ func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {
 	oldNetworks := series.Networks
 
 	// Update only title
-	err = series.UpdateMetadata("Better Call Saul", "", "", 0, "", "", "", nil)
+	err = series.UpdateMetadata("Better Call Saul", "", "", 0, "", "", "", nil, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, "Better Call Saul", series.Title)
@@ -241,11 +251,12 @@ func TestSeries_UpdateMetadata_SeasonCountOne(t *testing.T) {
 		"",
 		nil,
 		"tmdb-12345",
+		"",
 	)
 	require.NoError(t, err)
 
 	// Update with totalSeasons = 1 (boundary: should pass > 0 check)
-	err = series.UpdateMetadata("", "", "", 1, "", "", "", nil)
+	err = series.UpdateMetadata("", "", "", 1, "", "", "", nil, "")
 	require.NoError(t, err)
 	assert.Equal(t, 1, series.TotalSeasons)
 }
@@ -263,13 +274,14 @@ func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
 		"2008-01-20",
 		[]string{"AMC"},
 		"tmdb-12345",
+		"",
 	)
 	require.NoError(t, err)
 
 	originalValues := *series
 
 	// Try to update with empty values - all should be ignored
-	err = series.UpdateMetadata("", "", "", 0, "", "", "", nil)
+	err = series.UpdateMetadata("", "", "", 0, "", "", "", nil, "")
 
 	require.NoError(t, err)
 	assert.Equal(t, originalValues.Title, series.Title)
@@ -293,7 +305,7 @@ func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 	}{
 		{"schema version 0 needs enrichment", 0, 5, true},
 		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, true},
-		{"schema version 1 with valid seasons does not need enrichment", 1, 5, false},
+		{"schema version 1 with valid seasons needs enrichment", 1, 5, true},
 		{"schema version 2 with 0 seasons needs enrichment", 2, 0, true},
 		{"schema version 2 with valid seasons does not need enrichment", 2, 5, false},
 	}

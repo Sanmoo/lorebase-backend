@@ -97,7 +97,7 @@ func TestSeriesDynamoRepository_Save_Success(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewSeriesDynamoRepository(mc, "t")
 
-	s, _ := domain.NewSeries(domain.NewSeriesId("1"), "S", "d", domain.GenreDrama, 1, "", "", "", []string{}, "tmdb-1")
+	s, _ := domain.NewSeries(domain.NewSeriesId("1"), "S", "d", domain.GenreDrama, 1, "", "", "", []string{}, "tmdb-1", "")
 	mc.On("PutItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.PutItemInput) bool {
 		return in.TableName != nil && *in.TableName == "t"
 	})).Return(&dynamodb.PutItemOutput{}, nil)
@@ -109,7 +109,7 @@ func TestSeriesDynamoRepository_Save_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewSeriesDynamoRepository(mc, "t")
 
-	s, _ := domain.NewSeries(domain.NewSeriesId("1"), "S", "d", domain.GenreDrama, 1, "", "", "", []string{}, "tmdb-1")
+	s, _ := domain.NewSeries(domain.NewSeriesId("1"), "S", "d", domain.GenreDrama, 1, "", "", "", []string{}, "tmdb-1", "")
 	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
 	assert.Error(t, repo.Save(context.Background(), s))
