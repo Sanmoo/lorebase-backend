@@ -142,6 +142,21 @@ func TestFromDomain_NewFields(t *testing.T) {
 	assert.Equal(t, "Returning Series", resp.Status)
 }
 
+func TestSeriesBatchResponse_Empty(t *testing.T) {
+	resp := SeriesBatchResponse{Series: []SeriesResponse{}}
+	assert.Empty(t, resp.Series)
+}
+
+func TestSeriesBatchResponse_WithItems(t *testing.T) {
+	resp := SeriesBatchResponse{
+		Series: []SeriesResponse{
+			{TmdbID: 107113, Title: "Test"},
+		},
+	}
+	assert.Len(t, resp.Series, 1)
+	assert.Equal(t, 107113, resp.Series[0].TmdbID)
+}
+
 func TestSearchResponse_Struct(t *testing.T) {
 	resp := SearchResponse{
 		Items: []SearchResultResponse{

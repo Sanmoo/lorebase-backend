@@ -40,6 +40,10 @@ type SearchResponse struct {
 	Count int                    `json:"count"`
 }
 
+type SeriesBatchResponse struct {
+	Series []SeriesResponse `json:"series"`
+}
+
 func FromDomain(s *domain.Series) *SeriesResponse {
 	tmdbID, _ := strconv.Atoi(s.TmdbId)
 	genres := []string{}
