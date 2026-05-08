@@ -186,10 +186,11 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 // handleListTracking handles GET /tracking
 func handleListTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
+	params := parseQueryParams(request.RawQueryString)
 
 	// Parse optional status filter
 	var statusFilter *domain.TrackingStatus
-	if statusParam := parseQueryParams(request.RawQueryString)["status"]; statusParam != "" {
+	if statusParam := params["status"]; statusParam != "" {
 		status := domain.TrackingStatus(statusParam)
 		if status.IsValid() {
 			statusFilter = &status
@@ -198,12 +199,14 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	page := 1
 	pageSize := 20
-	if p, err := strconv.Atoi(parseQueryParams(request.RawQueryString)["page"]); err == nil && p > 0 {
+	if p, err := strconv.Atoi(params["page"]); err == nil && p > 0 {
 		page = p
 	}
-	if ps, err := strconv.Atoi(parseQueryParams(request.RawQueryString)["pageSize"]); err == nil && ps > 0 {
+	if ps, err := strconv.Atoi(params["pageSize"]); err == nil && ps > 0 {
 		pageSize = ps
 	}
+
+	includeSeries := params["includeSeries"] == "true"
 
 	input := application.ListTrackingInput{
 		UserId:   userIdVo,
@@ -217,10 +220,35 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		return mapErrorToResponse(err), nil
 	}
 
+	// Build series map if enrichment requested
+	var seriesMap map[string]ports.SeriesDTO
+	if includeSeries && len(output.Items) > 0 && seriesCatalogClient != nil {
+		ids := make([]valueobject.SeriesId, len(output.Items))
+		for i, tracking := range output.Items {
+			ids[i] = tracking.SeriesId
+		}
+		seriesList, err := seriesCatalogClient.GetSeriesByIDs(ctx, ids)
+		if err != nil {
+			log.Error("failed to enrich series", err, nil)
+		} else {
+			seriesMap = make(map[string]ports.SeriesDTO, len(seriesList))
+			for _, s := range seriesList {
+				seriesMap[strconv.Itoa(s.TmdbID)] = s
+			}
+		}
+	}
+
 	// Convert entities to DTOs
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, tracking := range output.Items {
 		items[i] = trackingResponseDTO(tracking)
+		if seriesMap != nil {
+			if s, ok := seriesMap[tracking.SeriesId.String()]; ok {
+				items[i]["series"] = s
+			} else {
+				items[i]["series"] = nil
+			}
+		}
 	}
 
 	response := map[string]interface{}{
