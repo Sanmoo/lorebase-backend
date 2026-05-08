@@ -54,6 +54,11 @@ func (m *MockTrackingRepository) Delete(ctx context.Context, id valueobject.Trac
 	return args.Error(0)
 }
 
+func (m *MockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error) {
+	args := m.Called(ctx, userId, status)
+	return args.Int(0), args.Error(1)
+}
+
 // MockSeriesCatalogClient is a mock implementation of SeriesCatalogClient
 type MockSeriesCatalogClient struct {
 	mock.Mock

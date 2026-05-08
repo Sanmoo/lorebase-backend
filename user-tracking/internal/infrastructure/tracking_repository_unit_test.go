@@ -299,6 +299,39 @@ func TestTrackingRepo_ListByStatus_LimitZero(t *testing.T) {
 	assert.Len(t, r, 1)
 }
 
+func TestTrackingRepo_CountByUserAndStatus_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.Select == types.SelectCount && in.IndexName != nil && *in.IndexName == "status-index"
+	})).Return(&dynamodb.QueryOutput{
+		Count: 5,
+	}, nil)
+
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching)
+	require.NoError(t, err)
+	assert.Equal(t, 5, count)
+}
+
+func TestTrackingRepo_CountByUserAndStatus_InvalidStatus(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	_, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatus("INVALID"))
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_CountByUserAndStatus_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching)
+	assert.Error(t, err)
+}
+
 func TestTrackingRepo_ListByStatus_UnmarshalContinue(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
