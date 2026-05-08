@@ -39,7 +39,7 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	dashboard, err := h.builder.Build(ctx, userID, 10, authToken)
+	dashboard, err := h.builder.Build(ctx, userID, 1000, authToken)
 	if err != nil {
 		return h.serviceError("build dashboard failed", err), nil
 	}
