@@ -184,6 +184,7 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 						Description:     "Full details",
 						NumberOfSeasons: 5,
 						PosterPath:      "/details.jpg",
+						Status:          "Ended",
 						Genres: []struct {
 							Id   int    `json:"id"`
 							Name string `json:"name"`
@@ -204,6 +205,7 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 	assert.Equal(t, 5, series.TotalSeasons)
 	assert.Equal(t, "https://image.tmdb.org/t/p/w500/details.jpg", series.PosterUrl)
 	assert.Equal(t, "789", series.TmdbId)
+	assert.Equal(t, "Ended", series.Status)
 
 	require.NotNil(t, capturedReq)
 	assert.Equal(t, "/3/tv/789", capturedReq.URL.Path)
@@ -448,7 +450,8 @@ func TestHttpTmdbClient_GetSeriesDetails_WithNewFields(t *testing.T) {
 		"poster_path": "/poster.jpg",
 		"backdrop_path": "/backdrop.jpg",
 		"first_air_date": "2023-01-15",
-		"networks": [{"name": "Netflix"}, {"name": "HBO"}]
+		"networks": [{"name": "Netflix"}, {"name": "HBO"}],
+		"status": "Ended"
 	}`
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -472,6 +475,7 @@ func TestHttpTmdbClient_GetSeriesDetails_WithNewFields(t *testing.T) {
 	assert.Equal(t, "https://image.tmdb.org/t/p/w1280/backdrop.jpg", series.BackdropUrl)
 	assert.Equal(t, "2023-01-15", series.FirstAirDate)
 	assert.Equal(t, []string{"Netflix", "HBO"}, series.Networks)
+	assert.Equal(t, "Ended", series.Status)
 }
 
 func TestHttpTmdbClient_buildBackdropUrl(t *testing.T) {

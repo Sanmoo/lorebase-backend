@@ -66,7 +66,7 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 	sid := domain.NewSeriesId(seriesIdStr)
 	existing, _ := uc.repository.GetById(ctx, sid)
 	if existing != nil {
-		existing.UpdateMetadata(details.Title, details.Description, details.Genre, details.TotalSeasons, details.PosterUrl, details.BackdropUrl, details.FirstAirDate, details.Networks, "")
+		existing.UpdateMetadata(details.Title, details.Description, details.Genre, details.TotalSeasons, details.PosterUrl, details.BackdropUrl, details.FirstAirDate, details.Networks, details.Status)
 		if saveErr := uc.repository.Save(ctx, existing); saveErr != nil {
 			return existing, saveErr
 		}
