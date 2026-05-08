@@ -242,6 +242,46 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 	}
 }
 
+func (d *DynamoHelper) GetSeries(ctx context.Context, seriesId string) (map[string]interface{}, error) {
+	if err := d.ensureClient(); err != nil {
+		return nil, err
+	}
+
+	result, err := d.client.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(d.cfg.SeriesTableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: "SERIES#" + seriesId},
+			"SK": &types.AttributeValueMemberS{Value: "META#" + seriesId},
+		},
+		ConsistentRead: aws.Bool(true),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to get series %q: %w", seriesId, err)
+	}
+	if result.Item == nil {
+		return nil, nil
+	}
+
+	item := make(map[string]interface{})
+	for k, v := range result.Item {
+		switch attr := v.(type) {
+		case *types.AttributeValueMemberS:
+			item[k] = attr.Value
+		case *types.AttributeValueMemberN:
+			item[k] = attr.Value
+		case *types.AttributeValueMemberSS:
+			item[k] = attr.Value
+		case *types.AttributeValueMemberNS:
+			item[k] = attr.Value
+		case *types.AttributeValueMemberBOOL:
+			item[k] = attr.Value
+		default:
+			item[k] = fmt.Sprintf("%v", v)
+		}
+	}
+	return item, nil
+}
+
 func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) error {
 	if err := d.ensureClient(); err != nil {
 		return err

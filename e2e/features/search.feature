@@ -43,17 +43,24 @@ Funcionalidade: Busca de Séries
     """
 
   Cenário: Backfill de metadados da TMDB inclui novos campos
-    Dado que a série "Game of Thrones" existe no catálogo com metadados incompletos
-    Quando faço `GET /series/1399`
+    Dado que a série "Stranger Things" existe no catálogo com metadados incompletos
+    E o DynamoDB contém a série "66732" com metadados incompletos
+    Quando faço `GET /series/66732`
     Então o status é `200`
     E o body da resposta contém:
     """
     {
-      "seriesId": "1399",
-      "title": "Game of Thrones",
+      "seriesId": "66732",
+      "tmdbId": 66732,
+      "title": "Stranger Things",
+      "overview": "<any-string>",
+      "posterPath": "<any-string>",
       "backdropPath": "<any-string>",
       "firstAirDate": "<any-string>",
-      "networks": ["<any-string>"]
+      "genres": ["<any-string>"],
+      "networks": ["<any-string>"],
+      "seasonCount": 5,
+      "createdAt": "<any-string>"
     }
     """
 

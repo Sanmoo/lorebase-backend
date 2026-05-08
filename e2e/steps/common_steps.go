@@ -40,6 +40,23 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
+	sc.Step(`^o DynamoDB contém a série "([^"]*)" com metadados incompletos$`, func(ctx context.Context, seriesId string) error {
+		item, err := dynamo.GetSeries(ctx, seriesId)
+		if err != nil {
+			return fmt.Errorf("failed to read series %q from DynamoDB: %w", seriesId, err)
+		}
+		if item == nil {
+			return fmt.Errorf("series %q not found in DynamoDB", seriesId)
+		}
+		for _, field := range []string{"posterUrl", "backdropUrl", "firstAirDate"} {
+			val, ok := item[field]
+			if ok && val != "" {
+				return fmt.Errorf("series %q has %s=%v in DynamoDB, expected empty", seriesId, field, val)
+			}
+		}
+		return nil
+	})
+
 	sc.Step(`^que a série "([^"]*)" existe no catálogo com metadados incompletos$`, func(ctx context.Context, title string) error {
 		s, ok := testdata.FindSeries(title)
 		if !ok {
