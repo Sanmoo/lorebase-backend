@@ -11,6 +11,7 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
 
 // MockTrackingRepository is a mock implementation of TrackingRepository
@@ -67,6 +68,14 @@ type MockSeriesCatalogClient struct {
 func (m *MockSeriesCatalogClient) SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error) {
 	args := m.Called(ctx, seriesId)
 	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockSeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]ports.SeriesDTO, error) {
+	args := m.Called(ctx, ids)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).([]ports.SeriesDTO), args.Error(1)
 }
 
 func TestStartTrackingUseCase_Execute_Success(t *testing.T) {
