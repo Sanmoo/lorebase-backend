@@ -239,3 +239,86 @@ func TestSeriesDynamoRepository_SearchByGenre_LimitZero(t *testing.T) {
 	_, err := repo.SearchByGenre(context.Background(), domain.GenreDrama, 0)
 	assert.NoError(t, err)
 }
+
+func TestSeriesDynamoRepository_BatchGetByIDs_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	mc.On("BatchGetItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.BatchGetItemInput) bool {
+		_, ok := in.RequestItems["t"]
+		return ok
+	})).Return(&dynamodb.BatchGetItemOutput{
+		Responses: map[string][]map[string]types.AttributeValue{
+			"t": {
+				makeSeriesItem("SERIES#1", "META#1", "1", "Show One", "Drama"),
+				makeSeriesItem("SERIES#2", "META#2", "2", "Show Two", "Comedy"),
+			},
+		},
+	}, nil)
+
+	ids := []domain.SeriesId{domain.NewSeriesId("1"), domain.NewSeriesId("2")}
+	result, err := repo.BatchGetByIDs(context.Background(), ids)
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Show One", result[domain.NewSeriesId("1")].Title)
+	assert.Equal(t, "Show Two", result[domain.NewSeriesId("2")].Title)
+}
+
+func TestSeriesDynamoRepository_BatchGetByIDs_PartialResults(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{
+		Responses: map[string][]map[string]types.AttributeValue{
+			"t": {
+				makeSeriesItem("SERIES#1", "META#1", "1", "Only Show", "Drama"),
+			},
+		},
+	}, nil)
+
+	ids := []domain.SeriesId{domain.NewSeriesId("1"), domain.NewSeriesId("2"), domain.NewSeriesId("3")}
+	result, err := repo.BatchGetByIDs(context.Background(), ids)
+	require.NoError(t, err)
+	assert.Len(t, result, 1)
+	assert.Equal(t, "Only Show", result[domain.NewSeriesId("1")].Title)
+}
+
+func TestSeriesDynamoRepository_BatchGetByIDs_EmptyList(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	result, err := repo.BatchGetByIDs(context.Background(), []domain.SeriesId{})
+	require.NoError(t, err)
+	assert.Len(t, result, 0)
+	mc.AssertNotCalled(t, "BatchGetItem", mock.Anything, mock.Anything)
+}
+
+func TestSeriesDynamoRepository_BatchGetByIDs_UnmarshalError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	badItem := map[string]types.AttributeValue{
+		"PK":          &types.AttributeValueMemberS{Value: "SERIES#1"},
+		"SK":          &types.AttributeValueMemberS{Value: "META#1"},
+		"lastUpdated": &types.AttributeValueMemberS{Value: "not-a-valid-time"},
+	}
+
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{
+		Responses: map[string][]map[string]types.AttributeValue{
+			"t": {badItem},
+		},
+	}, nil)
+
+	_, err := repo.BatchGetByIDs(context.Background(), []domain.SeriesId{domain.NewSeriesId("1")})
+	assert.Error(t, err)
+}
+
+func TestSeriesDynamoRepository_BatchGetByIDs_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.BatchGetByIDs(context.Background(), []domain.SeriesId{domain.NewSeriesId("1")})
+	assert.Error(t, err)
+}

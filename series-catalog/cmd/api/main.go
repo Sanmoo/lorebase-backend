@@ -209,23 +209,16 @@ func handleGetSeriesBatch(ctx context.Context, request events.APIGatewayV2HTTPRe
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "too many ids, max 200"), nil
 	}
 
-	seriesList := make([]dto.SeriesResponse, 0, len(ids))
-	for _, id := range ids {
-		id = strings.TrimSpace(id)
-		if id == "" {
-			continue
-		}
-		series, err := getSeriesUseCase.Execute(ctx, id)
-		if err != nil {
-			if errors.IsNotFound(err) {
-				continue
+	seriesMap, err := getSeriesUseCase.GetSeriesByIDs(ctx, ids)
+	seriesList := make([]dto.SeriesResponse, 0, len(seriesMap))
+	if err != nil {
+		log.Error("batch get series failed", err, nil)
+	} else {
+		for _, id := range ids {
+			if series, ok := seriesMap[id]; ok {
+				seriesList = append(seriesList, *dto.FromDomain(series))
 			}
-			log.Error("get series failed in batch", err, map[string]interface{}{
-				"seriesId": id,
-			})
-			continue
 		}
-		seriesList = append(seriesList, *dto.FromDomain(series))
 	}
 
 	response := dto.SeriesBatchResponse{Series: seriesList}

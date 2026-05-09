@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
@@ -50,6 +51,60 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string) (*domain.Ser
 	}
 
 	return series, nil
+}
+
+func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string) (map[string]*domain.Series, error) {
+	if len(ids) == 0 {
+		return map[string]*domain.Series{}, nil
+	}
+
+	domainIDs := make([]domain.SeriesId, len(ids))
+	for i, id := range ids {
+		domainIDs[i] = domain.NewSeriesId(id)
+	}
+
+	dbResults, err := uc.repository.BatchGetByIDs(ctx, domainIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to batch get series: %w", err)
+	}
+
+	result := make(map[string]*domain.Series, len(ids))
+
+	for _, id := range ids {
+		seriesID := domain.NewSeriesId(id)
+
+		series, found := dbResults[seriesID]
+		if !found {
+			fetched, err := uc.refreshFromTmdb(ctx, id)
+			if err != nil {
+				continue
+			}
+			result[id] = fetched
+			continue
+		}
+
+		if series.NeedsMetadataEnrichment() {
+			enriched, enrichErr := uc.refreshFromTmdb(ctx, id)
+			if enrichErr == nil {
+				result[id] = enriched
+				continue
+			}
+			result[id] = series
+			continue
+		}
+
+		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
+			go func(sid string) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+				defer cancel()
+				uc.refreshFromTmdb(bgCtx, sid)
+			}(id)
+		}
+
+		result[id] = series
+	}
+
+	return result, nil
 }
 
 func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr string) (*domain.Series, error) {

@@ -59,3 +59,11 @@ func (m *MockSeriesRepository) Delete(ctx context.Context, id domain.SeriesId) e
 	args := m.Called(ctx, id)
 	return args.Error(0)
 }
+
+func (m *MockSeriesRepository) BatchGetByIDs(ctx context.Context, ids []domain.SeriesId) (map[domain.SeriesId]*domain.Series, error) {
+	args := m.Called(ctx, ids)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[domain.SeriesId]*domain.Series), args.Error(1)
+}

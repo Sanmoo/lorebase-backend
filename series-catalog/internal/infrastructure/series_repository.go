@@ -161,6 +161,58 @@ func (r *SeriesDynamoRepository) Delete(ctx context.Context, id domain.SeriesId)
 	return err
 }
 
+func (r *SeriesDynamoRepository) BatchGetByIDs(ctx context.Context, ids []domain.SeriesId) (map[domain.SeriesId]*domain.Series, error) {
+	if len(ids) == 0 {
+		return map[domain.SeriesId]*domain.Series{}, nil
+	}
+
+	const maxBatchSize = 100
+	result := make(map[domain.SeriesId]*domain.Series, len(ids))
+
+	for i := 0; i < len(ids); i += maxBatchSize {
+		end := i + maxBatchSize
+		if end > len(ids) {
+			end = len(ids)
+		}
+		batch := ids[i:end]
+
+		keys := make([]map[string]types.AttributeValue, 0, len(batch))
+		for _, id := range batch {
+			keys = append(keys, map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("SERIES#%s", id.String())},
+				"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("META#%s", id.String())},
+			})
+		}
+
+		input := &dynamodb.BatchGetItemInput{
+			RequestItems: map[string]types.KeysAndAttributes{
+				r.tableName: {
+					Keys: keys,
+				},
+			},
+		}
+
+		output, err := r.client.BatchGetItem(ctx, input)
+		if err != nil {
+			return nil, fmt.Errorf("failed to batch get series: %w", err)
+		}
+
+		responses := output.Responses[r.tableName]
+		for _, item := range responses {
+			var record seriesRecord
+			if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+				return nil, fmt.Errorf("failed to unmarshal series record: %w", err)
+			}
+			series := r.toDomain(record)
+			if series != nil {
+				result[series.SeriesId] = series
+			}
+		}
+	}
+
+	return result, nil
+}
+
 func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
 	return seriesRecord{
 		PK:            fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
