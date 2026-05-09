@@ -19,9 +19,9 @@ type RecommendationHandler struct {
 
 // RecommendationResponse represents a recommendation with series details
 type RecommendationResponse struct {
-	SeriesID      string         `json:"seriesId"`
-	RecommendedAt string         `json:"recommendedAt"`
-	Reason        string         `json:"reason,omitempty"`
+	SeriesID      string          `json:"seriesId"`
+	RecommendedAt string          `json:"recommendedAt"`
+	Reason        string          `json:"reason,omitempty"`
 	Series        *clients.Series `json:"series,omitempty"`
 }
 
