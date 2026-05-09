@@ -204,9 +204,17 @@ func handleGetSeriesBatch(ctx context.Context, request events.APIGatewayV2HTTPRe
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "query parameter 'ids' is required"), nil
 	}
 
-	ids := strings.Split(idsParam, ",")
-	if len(ids) > 200 {
+	rawIDs := strings.Split(idsParam, ",")
+	if len(rawIDs) > 200 {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "too many ids, max 200"), nil
+	}
+
+	ids := make([]string, 0, len(rawIDs))
+	for _, id := range rawIDs {
+		id = strings.TrimSpace(id)
+		if id != "" {
+			ids = append(ids, id)
+		}
 	}
 
 	seriesMap, err := getSeriesUseCase.GetSeriesByIDs(ctx, ids)
