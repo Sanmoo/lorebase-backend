@@ -152,6 +152,19 @@ func TestSeriesCatalogClient_GetSeriesByIDs_TooMany(t *testing.T) {
 	assert.Contains(t, err.Error(), "too many ids")
 }
 
+func TestSeriesCatalogClient_GetSeriesByIDs_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{invalid json}`))
+	}))
+	defer ts.Close()
+
+	c := &SeriesCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
+	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1")}
+	_, err := c.GetSeriesByIDs(context.Background(), ids)
+	assert.Error(t, err)
+}
+
 func TestSeriesCatalogClient_GetSeriesByIDs_Error(t *testing.T) {
 	c := &SeriesCatalogClient{
 		lambdaClient: sharedaws.NewLambdaClientWithHTTP(&http.Client{}, false),
