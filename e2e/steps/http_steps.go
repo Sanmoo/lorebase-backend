@@ -24,12 +24,13 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
 	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
 	sc.Step("^o campo `([^`]+)` contém `([^`]+)`$", assertFieldContains(state))
+	sc.Step("^que uso o cabeçalho \"([^\"]+)\"$", useHeader(state))
 }
 
 func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string) error {
 	return func(ctx context.Context, method, rawPath string) error {
 		resolvedPath := resolveVars(rawPath, state)
-		resp, err := client.Request(method, resolvedPath, nil)
+		resp, err := client.Request(method, resolvedPath, nil, state.GetHeaders())
 		if err != nil {
 			return err
 		}
@@ -57,11 +58,22 @@ func httpDoWithBody(state *support.TestState, client *support.HTTPClient) func(c
 		if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
 			return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
 		}
-		resp, err := client.Request(method, resolvedPath, bodyObj)
+		resp, err := client.Request(method, resolvedPath, bodyObj, state.GetHeaders())
 		if err != nil {
 			return err
 		}
 		state.LastResponse = resp
+		return nil
+	}
+}
+
+func useHeader(state *support.TestState) func(ctx context.Context, header string) error {
+	return func(ctx context.Context, header string) error {
+		parts := strings.SplitN(header, ":", 2)
+		if len(parts) != 2 {
+			return fmt.Errorf("invalid header format %q (expected 'Name: value')", header)
+		}
+		state.SetHeader(strings.TrimSpace(parts[0]), strings.TrimSpace(parts[1]))
 		return nil
 	}
 }

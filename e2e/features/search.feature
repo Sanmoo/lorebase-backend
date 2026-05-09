@@ -64,6 +64,22 @@ Funcionalidade: Busca de Séries
       "genres": ["<any-string>"],
       "networks": ["<any-string>"],
       "seasonCount": 5,
+      "voteAverage": "<any-number>",
+      "voteCount": "<any-number>",
+      "popularity": "<any-number>",
+      "originCountry": ["<any-string>"],
+      "episodeRunTime": ["<any-number>"],
+      "numberOfEpisodes": "<any-number>",
+      "createdBy": ["<any-string>"],
+      "type": "<any-string>",
+      "lastEpisodeToAir": {
+        "airDate": "<any-string>",
+        "episodeNumber": "<any-number>",
+        "seasonNumber": "<any-number>",
+        "name": "<any-string>",
+        "overview": "<any-string>"
+      },
+      "nextEpisodeToAir": "<present>",
       "status": "<any-string>",
       "createdAt": "<any-string>"
     }
@@ -102,5 +118,45 @@ Funcionalidade: Busca de Séries
       "items": [
         {"title": "<any-string>"}
       ]
+    }
+    """
+
+  Cenário: Ver detalhes de uma série em português
+    Dado que estou autenticado
+    E que a série "Stranger Things" existe no catálogo
+    E que uso o cabeçalho "Accept-Language: pt-BR"
+    Quando faço `GET /series/66732`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "seriesId": "66732",
+      "title": "Stranger Things",
+      "overview": "<any-string>",
+      "voteAverage": "<any-number>",
+      "voteCount": "<any-number>",
+      "popularity": "<any-number>",
+      "originCountry": ["<any-string>"],
+      "seasonCount": 5
+    }
+    """
+
+  Cenário: Ver detalhes de uma série em inglês
+    Dado que estou autenticado
+    E que a série "Stranger Things" existe no catálogo
+    E que uso o cabeçalho "Accept-Language: en-US"
+    Quando faço `GET /series/66732`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "seriesId": "66732",
+      "title": "Stranger Things",
+      "overview": "<any-string>",
+      "voteAverage": "<any-number>",
+      "voteCount": "<any-number>",
+      "popularity": "<any-number>",
+      "originCountry": ["<any-string>"],
+      "seasonCount": 5
     }
     """

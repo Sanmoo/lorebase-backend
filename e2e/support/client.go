@@ -32,7 +32,7 @@ func NewHTTPClient(cfg *Config, auth *AuthManager) *HTTPClient {
 	}
 }
 
-func (c *HTTPClient) do(method, path string, body interface{}) (*APIResponse, error) {
+func (c *HTTPClient) do(method, path string, body interface{}, headers map[string]string) (*APIResponse, error) {
 	return c.doWithHeaders(method, path, body, nil)
 }
 
@@ -54,6 +54,10 @@ func (c *HTTPClient) doWithHeaders(method, path string, body interface{}, extraH
 
 	req.Header.Set("Authorization", "Bearer "+c.auth.Token())
 	req.Header.Set("Content-Type", "application/json")
+
+	for k, v := range headers {
+		req.Header.Set(k, v)
+	}
 
 	for k, v := range extraHeaders {
 		req.Header.Set(k, v)
@@ -95,22 +99,22 @@ func (c *HTTPClient) RequestWithHeaders(method, path string, body interface{}, h
 }
 
 func (c *HTTPClient) Get(path string) (*APIResponse, error) {
-	return c.do(http.MethodGet, path, nil)
+	return c.do(http.MethodGet, path, nil, nil)
 }
 
 func (c *HTTPClient) Post(path string, body interface{}) (*APIResponse, error) {
-	return c.do(http.MethodPost, path, body)
+	return c.do(http.MethodPost, path, body, nil)
 }
 
 func (c *HTTPClient) Put(path string, body interface{}) (*APIResponse, error) {
-	return c.do(http.MethodPut, path, body)
+	return c.do(http.MethodPut, path, body, nil)
 }
 
 func (c *HTTPClient) Delete(path string) (*APIResponse, error) {
-	return c.do(http.MethodDelete, path, nil)
+	return c.do(http.MethodDelete, path, nil, nil)
 }
 
-func (c *HTTPClient) Request(method, path string, body interface{}) (*APIResponse, error) {
+func (c *HTTPClient) Request(method, path string, body interface{}, headers ...map[string]string) (*APIResponse, error) {
 	parsed, err := url.Parse(path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to parse path %q: %w", path, err)
@@ -124,7 +128,11 @@ func (c *HTTPClient) Request(method, path string, body interface{}) (*APIRespons
 		}
 		parsed.RawQuery = reencoded.Encode()
 	}
-	return c.do(method, parsed.String(), body)
+	extraHeaders := map[string]string{}
+	if len(headers) > 0 {
+		extraHeaders = headers[0]
+	}
+	return c.do(method, parsed.String(), body, extraHeaders)
 }
 
 func (r *APIResponse) JSON(target interface{}) error {
