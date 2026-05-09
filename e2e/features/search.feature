@@ -38,6 +38,7 @@ Funcionalidade: Busca de Séries
       "tmdbId": 1399,
       "title": "Game of Thrones",
       "overview": "Seven noble families fight for control of the mythical land of Westeros.",
+      "posterPath": "https://image.tmdb.org/t/p/w500/1XS1oqL8op9tv2cusWj5G3n2Fb.jpg",
       "seasonCount": 8,
       "genres": ["Drama"],
       "status": "Ended",

@@ -27,6 +27,7 @@ Funcionalidade: Recomendações
         "tmdbId": 46260,
         "title": "O Ensaio",
         "overview": "Brazilian comedy sketch series.",
+        "posterPath": "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
         "genres": ["Comedy"],
         "seasonCount": 4,
         "status": "Ended",
