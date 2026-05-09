@@ -35,10 +35,12 @@ data "terraform_remote_state" "series_catalog" {
 
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
-  name         = "user-tracking-${terraform.workspace}"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "PK"
-  range_key    = "SK"
+  name           = "user-tracking-${terraform.workspace}"
+  billing_mode   = "PROVISIONED"
+  read_capacity  = 1
+  write_capacity = 1
+  hash_key       = "PK"
+  range_key      = "SK"
 
   attribute {
     name = "PK"
@@ -90,6 +92,146 @@ resource "aws_dynamodb_table" "user_tracking" {
     Name        = "user-tracking"
     Environment = terraform.workspace
     Project     = "lorebase"
+  }
+}
+
+# ── Auto Scaling: user-tracking table ──
+
+resource "aws_appautoscaling_target" "user_tracking_table_read" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
+  scalable_dimension = "dynamodb:table:ReadCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "user_tracking_table_write" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
+  scalable_dimension = "dynamodb:table:WriteCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+# ── Auto Scaling: user-tracking GSIs ──
+
+resource "aws_appautoscaling_target" "user_tracking_gsi1_read" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "user_tracking_gsi1_write" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "user_tracking_gsi2_read" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "user_tracking_gsi2_write" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+# ── Scaling policies: user-tracking table ──
+
+resource "aws_appautoscaling_policy" "user_tracking_table_read" {
+  name               = "user-tracking-table-read-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
+  scalable_dimension = "dynamodb:table:ReadCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_table_write" {
+  name               = "user-tracking-table-write-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
+  scalable_dimension = "dynamodb:table:WriteCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+# ── Scaling policies: user-tracking GSIs ──
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi1_read" {
+  name               = "user-tracking-gsi1-read-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi1_write" {
+  name               = "user-tracking-gsi1-write-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi2_read" {
+  name               = "user-tracking-gsi2-read-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi2_write" {
+  name               = "user-tracking-gsi2-write-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+
+  target_tracking_scaling_policy_configuration {
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
   }
 }
 
