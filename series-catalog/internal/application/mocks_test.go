@@ -67,3 +67,8 @@ func (m *MockSeriesRepository) BatchGetByIDs(ctx context.Context, ids []domain.S
 	}
 	return args.Get(0).(map[domain.SeriesId]*domain.Series), args.Error(1)
 }
+
+func (m *MockSeriesRepository) SaveLocalized(ctx context.Context, id domain.SeriesId, locale string, data domain.LocalizedData) error {
+	args := m.Called(ctx, id, locale, data)
+	return args.Error(0)
+}
