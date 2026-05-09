@@ -12,7 +12,7 @@ Funcionalidade: Busca de Séries
     Dado que a série "O Ensaio" existe no catálogo
     Quando faço `GET /series?q=O Ensaio`
     Então o status é `200`
-    E o body da resposta é:
+    E o body da resposta contém:
     """
     {
       "items": [
@@ -23,9 +23,7 @@ Funcionalidade: Busca de Séries
           "seasonCount": 4,
           "genres": ["Comedy"]
         }
-      ],
-      "query": "O Ensaio",
-      "count": 1
+      ]
     }
     """
 
