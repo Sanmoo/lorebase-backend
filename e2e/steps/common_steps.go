@@ -89,14 +89,6 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 			return fmt.Errorf("unknown test series: %s", title)
 		}
 
-		if state.Get("seededSeries:"+title) == "" {
-			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
-				return fmt.Errorf("failed to seed series %q: %w", title, err)
-			}
-			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
-			state.Set("seededSeries:"+title, s.SeriesID)
-		}
-
 		if err := dynamo.SeedTracking(ctx, client.UserID(), s.SeriesID, status); err != nil {
 			return fmt.Errorf("failed to seed tracking for %q: %w", title, err)
 		}

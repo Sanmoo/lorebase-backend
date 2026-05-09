@@ -42,16 +42,14 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 		return enriched, nil
 	}
 
-	if series.Localized != nil {
-		if _, hasLocale := series.Localized[locale]; !hasLocale {
-			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
-			if enrichErr != nil {
-				series.ApplyLocale(locale)
-				return series, nil
-			}
-			enriched.ApplyLocale(locale)
-			return enriched, nil
+	if _, hasLocale := series.Localized[locale]; !hasLocale {
+		enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
+		if enrichErr != nil {
+			series.ApplyLocale(locale)
+			return series, nil
 		}
+		enriched.ApplyLocale(locale)
+		return enriched, nil
 	}
 
 	if time.Since(series.LastUpdated) > uc.stalenessThreshold {
@@ -107,17 +105,15 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 			continue
 		}
 
-		if series.Localized != nil {
-			if _, hasLocale := series.Localized[locale]; !hasLocale {
-				enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
-				if enrichErr == nil {
-					result[id] = enriched
-					continue
-				}
-				series.ApplyLocale(locale)
-				result[id] = series
+		if _, hasLocale := series.Localized[locale]; !hasLocale {
+			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
+			if enrichErr == nil {
+				result[id] = enriched
 				continue
 			}
+			series.ApplyLocale(locale)
+			result[id] = series
+			continue
 		}
 
 		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
