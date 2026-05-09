@@ -284,66 +284,6 @@ func (d *DynamoHelper) GetSeries(ctx context.Context, seriesId string) (map[stri
 	return item, nil
 }
 
-func (d *DynamoHelper) ClearSeriesCatalog(ctx context.Context) error {
-	if err := d.ensureClient(); err != nil {
-		return err
-	}
-
-	const maxBatchSize = 25
-	var lastKey map[string]types.AttributeValue
-
-	for {
-		result, err := d.client.Scan(ctx, &dynamodb.ScanInput{
-			TableName: aws.String(d.cfg.SeriesTableName),
-			FilterExpression: aws.String("begins_with(PK, :prefix)"),
-			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":prefix": &types.AttributeValueMemberS{Value: "SERIES#"},
-			},
-			ExclusiveStartKey: lastKey,
-		})
-		if err != nil {
-			return err
-		}
-
-		items := result.Items
-		for i := 0; i < len(items); i += maxBatchSize {
-			end := i + maxBatchSize
-			if end > len(items) {
-				end = len(items)
-			}
-			batch := items[i:end]
-
-			deleteReqs := make([]types.WriteRequest, len(batch))
-			for j, item := range batch {
-				deleteReqs[j] = types.WriteRequest{
-					DeleteRequest: &types.DeleteRequest{
-						Key: map[string]types.AttributeValue{
-							"PK": item["PK"],
-							"SK": item["SK"],
-						},
-					},
-				}
-			}
-
-			_, err = d.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{
-				RequestItems: map[string][]types.WriteRequest{
-					d.cfg.SeriesTableName: deleteReqs,
-				},
-			})
-			if err != nil {
-				return fmt.Errorf("failed to batch delete series: %w", err)
-			}
-		}
-
-		lastKey = result.LastEvaluatedKey
-		if lastKey == nil {
-			break
-		}
-	}
-
-	return nil
-}
-
 func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) error {
 	if err := d.ensureClient(); err != nil {
 		return err
