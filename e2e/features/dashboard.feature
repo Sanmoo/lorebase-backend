@@ -35,20 +35,44 @@ Funcionalidade: Dashboard
     E que eu acompanho "Breaking Bad" como "WANT_TO_WATCH"
     Quando faço `GET /dashboard`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "watching": {
         "items": [
-          {"title": "Stranger Things", "seriesId": "66732", "status": "WATCHING"}
+          {
+            "seriesId": "66732",
+            "title": "Stranger Things",
+            "status": "WATCHING",
+            "seasonCount": 5,
+            "addedAt": "<any-string>"
+          }
         ],
-        "total": 1
+        "total": 1,
+        "hasMore": false
       },
       "wantToWatch": {
         "items": [
-          {"title": "Breaking Bad", "seriesId": "1416", "status": "WANT_TO_WATCH"}
+          {
+            "seriesId": "1416",
+            "title": "Breaking Bad",
+            "status": "WANT_TO_WATCH",
+            "seasonCount": 5,
+            "addedAt": "<any-string>"
+          }
         ],
-        "total": 1
+        "total": 1,
+        "hasMore": false
+      },
+      "completed": {
+        "items": [],
+        "total": 0,
+        "hasMore": false
+      },
+      "dropped": {
+        "items": [],
+        "total": 0,
+        "hasMore": false
       },
       "stats": {
         "watchingCount": 1,
