@@ -284,6 +284,46 @@ func (d *DynamoHelper) GetSeries(ctx context.Context, seriesId string) (map[stri
 	return item, nil
 }
 
+func (d *DynamoHelper) ClearSeriesCatalog(ctx context.Context) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	var lastKey map[string]types.AttributeValue
+	for {
+		result, err := d.client.Scan(ctx, &dynamodb.ScanInput{
+			TableName: aws.String(d.cfg.SeriesTableName),
+			FilterExpression: aws.String("begins_with(PK, :prefix)"),
+			ExpressionAttributeValues: map[string]types.AttributeValue{
+				":prefix": &types.AttributeValueMemberS{Value: "SERIES#"},
+			},
+			ExclusiveStartKey: lastKey,
+		})
+		if err != nil {
+			return err
+		}
+
+		for _, item := range result.Items {
+			pk := item["PK"].(*types.AttributeValueMemberS).Value
+			sk := item["SK"].(*types.AttributeValueMemberS).Value
+			_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+				TableName: aws.String(d.cfg.SeriesTableName),
+				Key: map[string]types.AttributeValue{
+					"PK": &types.AttributeValueMemberS{Value: pk},
+					"SK": &types.AttributeValueMemberS{Value: sk},
+				},
+			})
+		}
+
+		lastKey = result.LastEvaluatedKey
+		if lastKey == nil {
+			break
+		}
+	}
+
+	return nil
+}
+
 func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) error {
 	if err := d.ensureClient(); err != nil {
 		return err

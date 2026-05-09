@@ -33,6 +33,9 @@ func TestE2E(t *testing.T) {
 				if err := auth.Authenticate(); err != nil {
 					panic("failed to authenticate: " + err.Error())
 				}
+				if err := dynamo.ClearSeriesCatalog(context.Background()); err != nil {
+					panic("failed to clear series catalog: " + err.Error())
+				}
 				dynamo.ClearUserTracking(context.Background(), auth.UserID())
 			})
 		},
