@@ -37,6 +37,7 @@ var (
 	listTrackingUseCase   *application.ListTrackingUseCase
 	trackingRepo          ports.TrackingRepository
 	seriesCatalogClient   ports.SeriesCatalogClient
+	trackingCache         *infrastructure.TrackingCache
 	log                   *logger.Logger
 )
 
@@ -101,6 +102,8 @@ func init() {
 		// Log warning but don't panic - client will validate at runtime
 		seriesCatalogClient = nil
 	}
+
+	trackingCache = infrastructure.NewTrackingCache()
 
 	// Initialize use cases
 	startTrackingUseCase = application.NewStartTrackingUseCase(trackingRepo, seriesCatalogClient)
@@ -208,6 +211,11 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	includeSeries := params["includeSeries"] == "true"
 
+	cacheKey := fmt.Sprintf("%s:%s:%t", userId, params["status"], includeSeries)
+	if cached := trackingCache.Get(cacheKey); cached != nil {
+		return successResponseFromBytes(cached)
+	}
+
 	input := application.ListTrackingInput{
 		UserId:   userIdVo,
 		Status:   statusFilter,
@@ -258,7 +266,12 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		"pageSize":   output.PageSize,
 	}
 
-	return successResponse(response)
+	responseBody, marshalErr := json.Marshal(response)
+	if marshalErr == nil {
+		trackingCache.Set(cacheKey, responseBody)
+	}
+
+	return successResponseFromBytes(responseBody)
 }
 
 // handleGetTracking handles GET /tracking/{seriesId}
@@ -306,6 +319,7 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		return mapErrorToResponse(err), nil
 	}
 
+	trackingCache.InvalidateByUser(userId)
 	return successResponseWithStatus(trackingResponseDTO(output.Tracking), http.StatusCreated)
 }
 
@@ -372,6 +386,7 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 		return mapErrorToResponse(err), nil
 	}
 
+	trackingCache.InvalidateByUser(userId)
 	return successResponse(trackingResponseDTO(output.Tracking))
 }
 
@@ -391,6 +406,7 @@ func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (
 		return mapErrorToResponse(err), nil
 	}
 
+	trackingCache.InvalidateByUser(userId)
 	return successResponseWithStatus(map[string]string{"message": "deleted"}, http.StatusOK)
 }
 
@@ -413,6 +429,16 @@ func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {
 }
 
 // successResponse returns a successful response with 200 OK
+func successResponseFromBytes(body []byte) (events.APIGatewayV2HTTPResponse, error) {
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers: map[string]string{
+			"Content-Type": "application/json",
+		},
+	}, nil
+}
+
 func successResponse(data interface{}) (events.APIGatewayV2HTTPResponse, error) {
 	return successResponseWithStatus(data, http.StatusOK)
 }
