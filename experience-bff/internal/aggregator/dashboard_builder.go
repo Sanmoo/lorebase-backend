@@ -12,7 +12,6 @@ import (
 // DashboardBuilder aggregates data from multiple domain contexts to create
 // optimized dashboard responses for the Flutter app.
 type DashboardBuilder struct {
-	seriesGetter         SeriesGetter
 	trackingLister       TrackingLister
 	recommendationClient *clients.RecommendationClient
 }
@@ -26,12 +25,10 @@ type sectionResult struct {
 
 // NewDashboardBuilder creates a new DashboardBuilder with the required clients
 func NewDashboardBuilder(
-	seriesCatalogClient *clients.SeriesCatalogClient,
 	userTrackingClient *clients.UserTrackingClient,
 	recommendationClient *clients.RecommendationClient,
 ) *DashboardBuilder {
 	return &DashboardBuilder{
-		seriesGetter:         seriesCatalogClient,
 		trackingLister:       userTrackingClient,
 		recommendationClient: recommendationClient,
 	}
@@ -40,12 +37,10 @@ func NewDashboardBuilder(
 // NewDashboardBuilderWithInterfaces creates a DashboardBuilder using interfaces,
 // primarily for testing with mocks.
 func NewDashboardBuilderWithInterfaces(
-	seriesGetter SeriesGetter,
 	trackingLister TrackingLister,
 	recommendationClient *clients.RecommendationClient,
 ) *DashboardBuilder {
 	return &DashboardBuilder{
-		seriesGetter:         seriesGetter,
 		trackingLister:       trackingLister,
 		recommendationClient: recommendationClient,
 	}
@@ -125,7 +120,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 	}
 
 	// Fetch tracking entries from User Tracking service
-	trackingResponse, err := b.trackingLister.ListTracking(ctx, userID, status, page, pageSize, authToken)
+	trackingResponse, err := b.trackingLister.ListTracking(ctx, userID, status, page, pageSize, authToken, true)
 	if err != nil {
 		return section, fmt.Errorf("failed to fetch tracking list for status %s: %w", status, err)
 	}
@@ -142,8 +137,9 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status stri
 	return section, nil
 }
 
-// buildSeriesSummary creates a SeriesSummary from tracking data enriched with catalog data
-func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clients.TrackedSeries) dto.SeriesSummary {
+// buildSeriesSummary creates a SeriesSummary from tracking data enriched with
+// embedded series data from batch enrichment
+func (b *DashboardBuilder) buildSeriesSummary(_ context.Context, tracked clients.TrackedSeries) dto.SeriesSummary {
 	summary := dto.SeriesSummary{
 		SeriesID:       tracked.SeriesID,
 		Status:         tracked.Status,
@@ -151,18 +147,13 @@ func (b *DashboardBuilder) buildSeriesSummary(ctx context.Context, tracked clien
 		AddedAt:        tracked.AddedAt,
 	}
 
-	// Fetch series details from Series Catalog service
-	series, err := b.seriesGetter.Get(ctx, tracked.SeriesID)
-	if err != nil {
-		// Return partial summary if catalog fetch fails
-		// The UI can handle missing catalog data gracefully
+	if tracked.Series == nil {
 		return summary
 	}
 
-	// Enrich summary with catalog data
-	summary.Title = series.Title
-	summary.PosterPath = series.PosterPath
-	summary.SeasonCount = series.SeasonCount
+	summary.Title = tracked.Series.Title
+	summary.PosterPath = tracked.Series.PosterPath
+	summary.SeasonCount = tracked.Series.SeasonCount
 
 	return summary
 }

@@ -69,7 +69,7 @@ func init() {
 	}
 
 	// Initialize aggregator
-	dashboardBuilder := aggregator.NewDashboardBuilder(seriesCatalogClient, userTrackingClient, recommendationClient)
+	dashboardBuilder := aggregator.NewDashboardBuilder(userTrackingClient, recommendationClient)
 
 	// Initialize handlers
 	dashboardHandler = handlers.NewDashboardHandler(dashboardBuilder, log)

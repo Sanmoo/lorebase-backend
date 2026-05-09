@@ -11,23 +11,26 @@ import (
 
 func TestDashboardBuilder_Build_Success(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "token").
 			Return(&clients.ListTrackingResponse{
 				Items: []clients.TrackedSeries{
-					{TrackingID: "t-1", SeriesID: "s-" + status, Status: status},
+					{
+						TrackingID: "t-1",
+						SeriesID:   "s-" + status,
+						Status:     status,
+						Series: &clients.SeriesInfo{
+							Title:       "Series " + status,
+							SeasonCount: 5,
+						},
+					},
 				},
 				TotalCount: 1,
 			}, nil)
 	}
 
-	mockSeries.On("Get", mock.Anything, mock.Anything).Return(&clients.Series{
-		SeriesID: "s-mock", Title: "Mock Series",
-	}, nil)
-
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	result, err := builder.Build(context.Background(), "user-1", 1000, "token")
 	assert.NoError(t, err)
@@ -43,19 +46,17 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 	assert.Equal(t, 4, result.Stats.TotalTracked)
 
 	mockTracking.AssertExpectations(t)
-	mockSeries.AssertExpectations(t)
 }
 
 func TestDashboardBuilder_Build_DefaultPageSize(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "").
 			Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 	}
 
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	result, err := builder.Build(context.Background(), "user-1", 0, "")
 	assert.NoError(t, err)
@@ -64,7 +65,6 @@ func TestDashboardBuilder_Build_DefaultPageSize(t *testing.T) {
 
 func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, 1, 1000, "").
@@ -73,7 +73,7 @@ func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "DROPPED", 1, 1000, "").
 		Return(nil, assert.AnError)
 
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	result, err := builder.Build(context.Background(), "user-1", 1000, "")
 	assert.NoError(t, err)
@@ -81,18 +81,17 @@ func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 }
 
 func TestNewDashboardBuilder(t *testing.T) {
-	builder := NewDashboardBuilder(nil, nil, nil)
+	builder := NewDashboardBuilder(nil, nil)
 	assert.NotNil(t, builder)
 }
 
 func TestDashboardBuilder_BuildPaginated(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", 2, 5, "").
 		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	section, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 2, 5, "")
 	assert.NoError(t, err)
@@ -101,12 +100,11 @@ func TestDashboardBuilder_BuildPaginated(t *testing.T) {
 
 func TestDashboardBuilder_BuildPaginated_Defaults(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", 1, 10, "").
 		Return(&clients.ListTrackingResponse{Items: []clients.TrackedSeries{}, TotalCount: 0}, nil)
 
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	section, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 0, 0, "")
 	assert.NoError(t, err)
@@ -115,12 +113,11 @@ func TestDashboardBuilder_BuildPaginated_Defaults(t *testing.T) {
 
 func TestDashboardBuilder_BuildPaginated_Error(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
-	mockSeries := new(MockSeriesGetter)
 
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", 1, 10, "").
 		Return(nil, assert.AnError)
 
-	builder := NewDashboardBuilderWithInterfaces(mockSeries, mockTracking, nil)
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	_, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 1, 10, "")
 	assert.Error(t, err)
