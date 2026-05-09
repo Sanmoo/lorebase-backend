@@ -344,15 +344,21 @@ func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 		name          string
 		schemaVersion int
 		totalSeasons  int
+		language      string
+		seriesLang    string
 		expected      bool
 	}{
-		{"schema version 0 needs enrichment", 0, 5, true},
-		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, true},
-		{"schema version 1 with valid seasons needs enrichment", 1, 5, true},
-		{"schema version 2 with 0 seasons needs enrichment", 2, 0, true},
-		{"schema version 2 with valid seasons still needs enrichment (current is 3)", 2, 5, true},
-		{"schema version 3 with 0 seasons needs enrichment", 3, 0, true},
-		{"schema version 3 with valid seasons does not need enrichment", 3, 5, false},
+		{"schema version 0 needs enrichment", 0, 5, "", "", true},
+		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, "", "", true},
+		{"schema version 1 with valid seasons needs enrichment", 1, 5, "", "", true},
+		{"schema version 2 with 0 seasons needs enrichment", 2, 0, "", "", true},
+		{"schema version 2 with valid seasons still needs enrichment (current is 3)", 2, 5, "", "", true},
+		{"schema version 3 with 0 seasons needs enrichment", 3, 0, "", "", true},
+		{"schema version 3 with valid seasons does not need enrichment", 3, 5, "", "", false},
+		{"language match does not need enrichment", 3, 5, "en", "en", false},
+		{"language mismatch needs enrichment", 3, 5, "en", "pt", true},
+		{"empty series language skips language check", 3, 5, "en", "", false},
+		{"empty param language skips language check", 3, 5, "", "en", false},
 	}
 
 	for _, tt := range tests {
@@ -362,8 +368,28 @@ func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 				Title:         "Test",
 				TotalSeasons:  tt.totalSeasons,
 				SchemaVersion: tt.schemaVersion,
+				Language:      tt.seriesLang,
 			}
-			assert.Equal(t, tt.expected, s.NeedsMetadataEnrichment())
+			assert.Equal(t, tt.expected, s.NeedsMetadataEnrichment(tt.language))
 		})
 	}
+}
+
+func TestSeries_UpdateEnrichment(t *testing.T) {
+	s := &Series{
+		SeriesId:      NewSeriesId("123"),
+		Title:         "Test",
+		SchemaVersion: 2,
+	}
+
+	enrichment := &TmdbEnrichment{
+		VoteAverage: 8.5,
+		VoteCount:   100,
+	}
+
+	s.UpdateEnrichment(enrichment)
+
+	assert.Equal(t, enrichment, s.TmdbEnrichment)
+	assert.Equal(t, CurrentSchemaVersion, s.SchemaVersion)
+	assert.False(t, s.LastUpdated.IsZero())
 }

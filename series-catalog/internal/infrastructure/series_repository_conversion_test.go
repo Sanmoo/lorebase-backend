@@ -163,7 +163,7 @@ func TestToDomain_MissingSchemaVersionDefaultsToZero(t *testing.T) {
 	series := r.toDomain(record)
 
 	assert.Equal(t, 0, series.SchemaVersion)
-	assert.True(t, series.NeedsMetadataEnrichment())
+	assert.True(t, series.NeedsMetadataEnrichment(""))
 }
 
 func TestToDomain(t *testing.T) {

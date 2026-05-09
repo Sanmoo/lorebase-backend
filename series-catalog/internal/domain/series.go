@@ -26,6 +26,8 @@ type Series struct {
 	Networks        []string
 	TmdbId          string
 	Status          string
+	Language         string
+	TmdbEnrichment   *TmdbEnrichment
 	LastUpdated     time.Time
 	SchemaVersion   int
 	Localized       map[string]LocalizedData    `json:"localized,omitempty"`
@@ -96,8 +98,14 @@ func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSea
 	return nil
 }
 
-func (s *Series) NeedsMetadataEnrichment() bool {
-	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0
+func (s *Series) UpdateEnrichment(e *TmdbEnrichment) {
+	s.TmdbEnrichment = e
+	s.SchemaVersion = CurrentSchemaVersion
+	s.LastUpdated = time.Now().UTC()
+}
+
+func (s *Series) NeedsMetadataEnrichment(language string) bool {
+	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0 || (language != "" && s.Language != "" && s.Language != language)
 }
 
 func (s *Series) SetLocalizedData(locale, title, description, posterUrl string) {
