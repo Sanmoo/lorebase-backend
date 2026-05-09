@@ -15,6 +15,10 @@ type TmdbSearchResult struct {
 	BackdropUrl  string
 	FirstAirDate string
 	Networks     []string
+	VoteAverage  float64
+	VoteCount    int
+	Popularity   float64
+	OriginCountry []string
 }
 
 type TmdbClient interface {
