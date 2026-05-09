@@ -267,7 +267,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 
 	responseBody, marshalErr := json.Marshal(response)
-	if marshalErr == nil {
+	if marshalErr == nil && output.TotalCount > 0 {
 		trackingCache.Set(cacheKey, responseBody)
 	}
 
