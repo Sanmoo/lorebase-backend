@@ -15,14 +15,14 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/dto"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/infrastructure"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
-	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
-	"github.com/lorebase/lorebase-backend/series-catalog/internal/dto"
-	"github.com/lorebase/lorebase-backend/series-catalog/internal/infrastructure"
 )
 
 var (

@@ -146,6 +146,8 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 	existing, _ := uc.repository.GetById(ctx, sid)
 	if existing != nil {
 		existing.UpdateMetadata(details.Title, details.Description, details.Genre, details.TotalSeasons, details.PosterUrl, details.BackdropUrl, details.FirstAirDate, details.Networks, details.Status)
+		existing.UpdateEnrichment(details.TmdbEnrichment)
+		existing.Language = locale
 		existing.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 		if saveErr := uc.repository.Save(ctx, existing); saveErr != nil {
 			return existing, saveErr
@@ -154,6 +156,7 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 		return existing, nil
 	}
 
+	details.Language = locale
 	details.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 	if saveErr := uc.repository.Save(ctx, details); saveErr != nil {
 		return nil, saveErr
