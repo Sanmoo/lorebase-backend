@@ -12,16 +12,20 @@ Funcionalidade: Busca de Séries
     Dado que a série "O Ensaio" existe no catálogo
     Quando faço `GET /series?q=O Ensaio`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "items": [
         {
+          "tmdbId": 46260,
           "title": "O Ensaio",
-          "tmdbId": "<any-number>",
-          "seasonCount": "<any-number>"
+          "overview": "Brazilian comedy sketch series.",
+          "seasonCount": 4,
+          "genres": ["Comedy"]
         }
-      ]
+      ],
+      "query": "O Ensaio",
+      "count": 1
     }
     """
 
@@ -29,16 +33,16 @@ Funcionalidade: Busca de Séries
     Dado que a série "Game of Thrones" existe no catálogo
     Quando faço `GET /series/1399`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "seriesId": "1399",
-      "title": "Game of Thrones",
-      "overview": "<any-string>",
-      "genres": ["<any-string>"],
-      "seasonCount": 8,
       "tmdbId": 1399,
-      "status": "<any-string>",
+      "title": "Game of Thrones",
+      "overview": "Seven noble families fight for control of the mythical land of Westeros.",
+      "seasonCount": 8,
+      "genres": ["Drama"],
+      "status": "Ended",
       "createdAt": "<any-string>"
     }
     """
