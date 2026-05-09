@@ -17,10 +17,20 @@ Funcionalidade: Recomendações
     E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
     Quando faço `GET /recommendation/next`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
-      "seriesId": "<any-string>",
-      "recommendedAt": "<any-string>"
+      "seriesId": "46260",
+      "recommendedAt": "<any-string>",
+      "series": {
+        "seriesId": "46260",
+        "tmdbId": 46260,
+        "title": "O Ensaio",
+        "overview": "Brazilian comedy sketch series.",
+        "genres": ["Comedy"],
+        "seasonCount": 4,
+        "status": "Ended",
+        "createdAt": "<any-string>"
+      }
     }
     """
