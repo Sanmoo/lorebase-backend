@@ -90,6 +90,47 @@ func TestSeriesCatalogClient_Get(t *testing.T) {
 	assert.Equal(t, 3, result.SeasonCount)
 }
 
+func TestSeriesCatalogClient_Search_WithLanguage(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "en-US", r.Header.Get("Accept-Language"))
+		assert.Equal(t, "/search", r.URL.Path)
+		resp := SearchResponse{
+			Items: []SearchResult{{TmdbID: 123, Title: "Test", VoteAverage: 8.0}},
+			Query: "test", Count: 1,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
+
+	result, err := client.Search(context.Background(), "test", 10, "en-US")
+	require.NoError(t, err)
+	require.Len(t, result.Items, 1)
+	assert.Equal(t, 8.0, result.Items[0].VoteAverage)
+}
+
+func TestSeriesCatalogClient_Get_WithLanguage(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "pt-BR", r.Header.Get("Accept-Language"))
+		resp := Series{
+			SeriesID: "123", Title: "Test", VoteAverage: 9.0,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
+
+	result, err := client.Get(context.Background(), "123", "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, 9.0, result.VoteAverage)
+}
+
 func TestSeriesCatalogClient_ValidateSeries(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := Series{SeriesID: "series-1", Title: "Test"}
