@@ -152,6 +152,7 @@ func (b *DashboardBuilder) buildSeriesSummary(_ context.Context, tracked clients
 	}
 
 	summary.Title = tracked.Series.Title
+	summary.Overview = tracked.Series.Overview
 	summary.PosterPath = tracked.Series.PosterPath
 	summary.SeasonCount = tracked.Series.SeasonCount
 
