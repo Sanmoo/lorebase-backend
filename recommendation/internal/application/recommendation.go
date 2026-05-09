@@ -30,6 +30,7 @@ type NextRecommendationInput struct {
 
 type NextRecommendationOutput struct {
 	SeriesId string
+	Reason   string
 }
 
 func (uc *RecommendationUseCase) Execute(ctx context.Context, input NextRecommendationInput) (*NextRecommendationOutput, error) {
@@ -46,5 +47,6 @@ func (uc *RecommendationUseCase) Execute(ctx context.Context, input NextRecommen
 
 	return &NextRecommendationOutput{
 		SeriesId: seriesIds[selectedIndex],
+		Reason:   "reason.from_watchlist",
 	}, nil
 }
