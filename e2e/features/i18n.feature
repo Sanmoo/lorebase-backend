@@ -8,6 +8,12 @@ Funcionalidade: Internacionalização
   Contexto:
     Dado que estou autenticado no sistema
 
+  # A verificação de idioma usa GET /series/{id} porque o retorno tem overview
+  # (texto longo) que difere entre idiomas. Search não é usado porque a ordenação
+  # dos resultados do TMDB varia por popularidade, não garantindo o primeiro item.
+  # Dashboard não tem overview no response (SeriesSummary só tem title/posterPath/etc),
+  # e o title de séries como "Game of Thrones" é igual em pt-BR e en-US.
+
   Cenário: Detalhes da série retornam em português com Accept-Language: pt-BR
     Quando faço `GET /series/1399` com header "Accept-Language: pt-BR"
     Então o status é `200`
@@ -29,33 +35,3 @@ Funcionalidade: Internacionalização
     Quando faço `GET /recommendation/next`
     Então o status é `200`
     E o campo `reason` contém `Quero Assistir`
-
-  # Search: o BFF propaga Accept-Language para series-catalog, que usa o locale
-  # nas queries ao TMDB. O overview do primeiro resultado deve vir no idioma solicitado.
-
-  Cenário: Busca retorna overview em português com Accept-Language: pt-BR
-    Quando faço `GET /series?q=Game of Thrones` com header "Accept-Language: pt-BR"
-    Então o status é `200`
-    E o campo `items[0].overview` contém `Em uma terra onde os verões`
-
-  Cenário: Busca retorna overview em inglês com Accept-Language: en-US
-    Quando faço `GET /series?q=Game of Thrones` com header "Accept-Language: en-US"
-    Então o status é `200`
-    E o campo `items[0].overview` contém `Seven noble families`
-
-  # Dashboard: o enrichment de séries passa pelo user-tracking, que agora
-  # propaga Accept-Language para series-catalog.
-
-  Cenário: Dashboard funciona com Accept-Language: pt-BR
-    Dado que a série "Game of Thrones" existe no catálogo
-    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
-    Quando faço `GET /dashboard` com header "Accept-Language: pt-BR"
-    Então o status é `200`
-    E o campo `wantToWatch.items[0].title` é igual a "Game of Thrones"
-
-  Cenário: Dashboard funciona com Accept-Language: en-US
-    Dado que a série "Game of Thrones" existe no catálogo
-    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
-    Quando faço `GET /dashboard` com header "Accept-Language: en-US"
-    Então o status é `200`
-    E o campo `wantToWatch.items[0].title` é igual a "Game of Thrones"
