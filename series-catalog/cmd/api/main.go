@@ -152,7 +152,8 @@ func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (
 	}
 
 	// Execute search use case
-	results, err := searchUseCase.Execute(ctx, query, limit)
+	locale := resolveLocale(request)
+	results, err := searchUseCase.Execute(ctx, query, limit, locale)
 	if err != nil {
 		log.Error("Search failed", err, map[string]interface{}{
 			"query": query,
@@ -217,7 +218,7 @@ func handleGetSeriesBatch(ctx context.Context, request events.APIGatewayV2HTTPRe
 		}
 	}
 
-	seriesMap, err := getSeriesUseCase.GetSeriesByIDs(ctx, ids)
+	seriesMap, err := getSeriesUseCase.GetSeriesByIDs(ctx, ids, resolveLocale(request))
 	seriesList := make([]dto.SeriesResponse, 0, len(seriesMap))
 	if err != nil {
 		log.Error("batch get series failed", err, nil)
@@ -247,7 +248,7 @@ func handleGetSeries(ctx context.Context, request events.APIGatewayV2HTTPRequest
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "series ID is required"), nil
 	}
 
-	series, err := getSeriesUseCase.Execute(ctx, id)
+	series, err := getSeriesUseCase.Execute(ctx, id, resolveLocale(request))
 	if err != nil {
 		if errors.IsNotFound(err) {
 			return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "Series not found"), nil
@@ -265,6 +266,18 @@ func handleGetSeries(ctx context.Context, request events.APIGatewayV2HTTPRequest
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 	}, nil
+}
+
+func resolveLocale(request events.APIGatewayV2HTTPRequest) string {
+	if locale := request.QueryStringParameters["locale"]; locale != "" {
+		return locale
+	}
+	if headers := request.Headers; headers != nil {
+		if locale := headers["accept-language"]; locale != "" {
+			return locale
+		}
+	}
+	return "pt-BR"
 }
 
 func parseQueryParams(raw string) map[string]string {

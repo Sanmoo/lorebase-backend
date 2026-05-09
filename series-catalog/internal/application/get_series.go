@@ -25,35 +25,48 @@ func NewGetSeriesUseCase(tmdb ports.TmdbClient, repo ports.SeriesRepository, ttl
 	}
 }
 
-func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string) (*domain.Series, error) {
+func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale string) (*domain.Series, error) {
 	seriesID := domain.NewSeriesId(id)
 
 	series, err := uc.repository.GetById(ctx, seriesID)
 	if err != nil {
-		return uc.refreshFromTmdb(ctx, id)
+		return uc.refreshFromTmdb(ctx, id, locale)
 	}
 
 	if series.NeedsMetadataEnrichment() {
-		enriched, enrichErr := uc.refreshFromTmdb(ctx, id)
+		enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 		if enrichErr != nil {
 			return series, nil
 		}
+		enriched.ApplyLocale(locale)
 		return enriched, nil
+	}
+
+	if series.Localized != nil {
+		if _, hasLocale := series.Localized[locale]; !hasLocale {
+			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
+			if enrichErr != nil {
+				series.ApplyLocale(locale)
+				return series, nil
+			}
+			enriched.ApplyLocale(locale)
+			return enriched, nil
+		}
 	}
 
 	if time.Since(series.LastUpdated) > uc.stalenessThreshold {
 		go func() {
 			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 			defer cancel()
-			if _, bgErr := uc.refreshFromTmdb(bgCtx, id); bgErr != nil {
-			}
+			uc.refreshFromTmdb(bgCtx, id, locale)
 		}()
 	}
 
+	series.ApplyLocale(locale)
 	return series, nil
 }
 
-func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string) (map[string]*domain.Series, error) {
+func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, locale string) (map[string]*domain.Series, error) {
 	if len(ids) == 0 {
 		return map[string]*domain.Series{}, nil
 	}
@@ -75,7 +88,7 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string) (m
 
 		series, found := dbResults[seriesID]
 		if !found {
-			fetched, err := uc.refreshFromTmdb(ctx, id)
+			fetched, err := uc.refreshFromTmdb(ctx, id, locale)
 			if err != nil {
 				continue
 			}
@@ -84,11 +97,12 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string) (m
 		}
 
 		if series.NeedsMetadataEnrichment() {
-			enriched, enrichErr := uc.refreshFromTmdb(ctx, id)
+			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 			if enrichErr == nil {
 				result[id] = enriched
 				continue
 			}
+			series.ApplyLocale(locale)
 			result[id] = series
 			continue
 		}
@@ -97,23 +111,24 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string) (m
 			go func(sid string) {
 				bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 				defer cancel()
-				uc.refreshFromTmdb(bgCtx, sid)
+				uc.refreshFromTmdb(bgCtx, sid, locale)
 			}(id)
 		}
 
+		series.ApplyLocale(locale)
 		result[id] = series
 	}
 
 	return result, nil
 }
 
-func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr string) (*domain.Series, error) {
+func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr string, locale string) (*domain.Series, error) {
 	tmdbId, err := strconv.Atoi(seriesIdStr)
 	if err != nil {
 		return nil, errors.NewValidation("id", "invalid series ID")
 	}
 
-	details, err := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, "")
+	details, err := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -122,15 +137,18 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 	existing, _ := uc.repository.GetById(ctx, sid)
 	if existing != nil {
 		existing.UpdateMetadata(details.Title, details.Description, details.Genre, details.TotalSeasons, details.PosterUrl, details.BackdropUrl, details.FirstAirDate, details.Networks, details.Status)
+		existing.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 		if saveErr := uc.repository.Save(ctx, existing); saveErr != nil {
 			return existing, saveErr
 		}
+		existing.ApplyLocale(locale)
 		return existing, nil
 	}
 
+	details.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 	if saveErr := uc.repository.Save(ctx, details); saveErr != nil {
 		return nil, saveErr
 	}
-
+	details.ApplyLocale(locale)
 	return details, nil
 }

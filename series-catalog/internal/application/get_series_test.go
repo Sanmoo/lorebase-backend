@@ -35,7 +35,7 @@ func TestGetSeriesUseCase_CompleteAndFresh(t *testing.T) {
 
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(freshSeries, nil)
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -82,7 +82,7 @@ func TestGetSeriesUseCase_CompleteAndStale(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(updatedSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.AnythingOfType("*domain.Series")).Return(nil).Maybe()
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 	time.Sleep(100 * time.Millisecond)
 
 	assert.NoError(t, err)
@@ -130,7 +130,7 @@ func TestGetSeriesUseCase_PartialRecord(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(enrichedSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -178,7 +178,7 @@ func TestGetSeriesUseCase_OldSchemaVersion(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(enrichedSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -214,7 +214,7 @@ func TestGetSeriesUseCase_NotInCache(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(newSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -234,7 +234,7 @@ func TestGetSeriesUseCase_NotInCacheTmdbFails(t *testing.T) {
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(nil, errors.New("not found"))
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(nil, errors.New("tmdb API error"))
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.Error(t, err)
 	assert.Nil(t, result)
@@ -264,7 +264,7 @@ func TestGetSeriesUseCase_PartialTmdbFails(t *testing.T) {
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(partialSeries, nil)
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(nil, errors.New("tmdb API error"))
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -283,7 +283,7 @@ func TestGetSeriesUseCase_InvalidSeriesID(t *testing.T) {
 
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(nil, errors.New("not found"))
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.Error(t, err)
 	assert.Nil(t, result)
@@ -328,7 +328,7 @@ func TestGetSeriesUseCase_PartialRecordSaveFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(enrichedSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(errors.New("save error"))
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
@@ -363,7 +363,7 @@ func TestGetSeriesUseCase_NotInCacheSaveFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(newSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(errors.New("save error"))
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 
 	assert.Error(t, err)
 	assert.Nil(t, result)
@@ -378,7 +378,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_DBError(t *testing.T) {
 
 	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(nil, errors.New("db error"))
 
-	_, err := uc.GetSeriesByIDs(context.Background(), []string{"1"})
+	_, err := uc.GetSeriesByIDs(context.Background(), []string{"1"}, "pt-BR")
 	assert.Error(t, err)
 	mockRepo.AssertExpectations(t)
 }
@@ -413,7 +413,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_NeedsEnrichment(t *testing.T) {
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(partialSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
 
-	result, err := uc.GetSeriesByIDs(ctx, []string{"1"})
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, "Enriched Series", result["1"].Title)
 	mockRepo.AssertExpectations(t)
@@ -442,7 +442,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_Stale(t *testing.T) {
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(staleSeries, nil).Maybe()
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil).Maybe()
 
-	result, err := uc.GetSeriesByIDs(ctx, []string{"1"})
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, "Stale Series", result["1"].Title)
 	mockRepo.AssertExpectations(t)
@@ -468,7 +468,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_MissingFromDBTmdbFails(t *testing.T) {
 	}, nil)
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 2, mock.Anything).Return(nil, errors.New("tmdb error"))
 
-	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"})
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "pt-BR")
 	require.NoError(t, err)
 	assert.Len(t, result, 1)
 	assert.Equal(t, "Series One", result["1"].Title)
@@ -514,7 +514,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_EnrichmentSaveFails(t *testing.T) {
 	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(existingSeries, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(errors.New("save error"))
 
-	result, err := uc.GetSeriesByIDs(ctx, []string{"1"})
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, "Partial Series", result["1"].Title)
 	mockRepo.AssertExpectations(t)
@@ -549,7 +549,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_AllFresh(t *testing.T) {
 		domain.NewSeriesId("2"): series2,
 	}, nil)
 
-	result, err := uc.GetSeriesByIDs(ctx, ids)
+	result, err := uc.GetSeriesByIDs(ctx, ids, "pt-BR")
 	require.NoError(t, err)
 	assert.Len(t, result, 2)
 	assert.Equal(t, "Series One", result["1"].Title)
@@ -588,7 +588,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_SomeMissingFromDB(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 2, mock.Anything).Return(fetched2, nil)
 	mockRepo.On("Save", mock.Anything, fetched2).Return(nil)
 
-	result, err := uc.GetSeriesByIDs(ctx, ids)
+	result, err := uc.GetSeriesByIDs(ctx, ids, "pt-BR")
 	require.NoError(t, err)
 	assert.Len(t, result, 2)
 	assert.Equal(t, "Series One", result["1"].Title)
@@ -602,7 +602,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_EmptyList(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
 
-	result, err := uc.GetSeriesByIDs(context.Background(), []string{})
+	result, err := uc.GetSeriesByIDs(context.Background(), []string{}, "pt-BR")
 	require.NoError(t, err)
 	assert.Len(t, result, 0)
 	mockRepo.AssertNotCalled(t, "BatchGetByIDs", mock.Anything, mock.Anything)
@@ -632,7 +632,7 @@ func TestGetSeriesUseCase_StaleBackgroundRefreshFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(nil, errors.New("tmdb API error"))
 	mockRepo.On("Save", mock.Anything, mock.AnythingOfType("*domain.Series")).Return(nil).Maybe()
 
-	result, err := uc.Execute(ctx, id)
+	result, err := uc.Execute(ctx, id, "pt-BR")
 	time.Sleep(100 * time.Millisecond)
 
 	assert.NoError(t, err)

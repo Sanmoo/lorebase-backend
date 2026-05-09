@@ -27,7 +27,7 @@ func TestSearchSeriesUseCase_CacheOnly(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1)
+	results, err := uc.Execute(context.Background(), query, 1, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
@@ -53,7 +53,7 @@ func TestSearchSeriesUseCase_TMDBFallback(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Unknown Series", results[0].Series.Title)
@@ -73,7 +73,7 @@ func TestSearchSeriesUseCase_TMDBError(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Empty(t, results)
 
@@ -94,7 +94,7 @@ func TestSearchSeriesUseCase_CacheError(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Only from TMDB", results[0].Series.Title)
@@ -117,7 +117,7 @@ func TestSearchSeriesUseCase_LimitBoundary(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 3)
+	results, err := uc.Execute(context.Background(), query, 3, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 3)
 	mockRepo.AssertExpectations(t)
@@ -139,7 +139,7 @@ func TestSearchSeriesUseCase_CacheErrorWithMultipleTmdb(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 2)
 	mockRepo.AssertExpectations(t)
@@ -162,7 +162,7 @@ func TestSearchSeriesUseCase_Limit(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 3)
+	results, err := uc.Execute(context.Background(), query, 3, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 3)
 }
@@ -182,7 +182,7 @@ func TestSearchSeriesUseCase_PlaceholderSeasons(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, 0, results[0].Series.TotalSeasons)
@@ -217,7 +217,7 @@ func TestSearchSeriesUseCase_DeduplicationWithMultipleTmdb(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	// Should have all 3: 1 cached + 2 from TMDB (1 is duplicate)
 	assert.Len(t, results, 3)
@@ -244,7 +244,7 @@ func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10)
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.True(t, results[0].InCache)
@@ -274,7 +274,7 @@ func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 	mockRepo.On("SearchByTitle", mock.Anything, "test", 20).Return([]*domain.Series{}, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
 
-	results, err := uc.Execute(ctx, "test", 20)
+	results, err := uc.Execute(ctx, "test", 20, "pt-BR")
 
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
@@ -300,7 +300,7 @@ func TestSearchSeriesUseCase_CachedSeasonCount(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1)
+	results, err := uc.Execute(context.Background(), query, 1, "pt-BR")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.True(t, results[0].InCache)
