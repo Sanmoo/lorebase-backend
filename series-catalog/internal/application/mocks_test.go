@@ -14,13 +14,13 @@ type MockTmdbClient struct {
 	mock.Mock
 }
 
-func (m *MockTmdbClient) SearchSeries(ctx context.Context, query string) ([]ports.TmdbSearchResult, error) {
-	args := m.Called(ctx, query)
+func (m *MockTmdbClient) SearchSeries(ctx context.Context, query string, locale string) ([]ports.TmdbSearchResult, error) {
+	args := m.Called(ctx, query, locale)
 	return args.Get(0).([]ports.TmdbSearchResult), args.Error(1)
 }
 
-func (m *MockTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*domain.Series, error) {
-	args := m.Called(ctx, tmdbId)
+func (m *MockTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int, locale string) (*domain.Series, error) {
+	args := m.Called(ctx, tmdbId, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

@@ -75,7 +75,7 @@ func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "test-show")
+	results, err := client.SearchSeries(context.Background(), "test-show", "en-US")
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	assert.Equal(t, 123, results[0].Id)
@@ -88,7 +88,7 @@ func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
 	assert.Equal(t, "/3/search/tv", capturedReq.URL.Path)
 	assert.Equal(t, "test-show", capturedReq.URL.Query().Get("query"))
 	assert.Equal(t, "fake-key", capturedReq.URL.Query().Get("api_key"))
-	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
+	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("language"))
 }
 
 func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
@@ -104,7 +104,7 @@ func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "nonexistent")
+	results, err := client.SearchSeries(context.Background(), "nonexistent", "")
 	require.NoError(t, err)
 	assert.Empty(t, results)
 }
@@ -125,7 +125,7 @@ func TestHttpTmdbClient_SearchSeries_Non200(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "test")
+	results, err := client.SearchSeries(context.Background(), "test", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "401")
 	assert.Nil(t, results)
@@ -156,7 +156,7 @@ func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "jwt-show")
+	results, err := client.SearchSeries(context.Background(), "jwt-show", "en-US")
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	assert.Equal(t, "JWT Show", results[0].Title)
@@ -166,7 +166,7 @@ func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
 	assert.Empty(t, capturedReq.URL.Query().Get("api_key"))
 	assert.Equal(t, "Bearer eyJhbGciOiJIUzI1NiJ9.test", capturedReq.Header.Get("Authorization"))
 	assert.Equal(t, "application/json;charset=utf-8", capturedReq.Header.Get("Content-Type"))
-	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
+	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("language"))
 }
 
 func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
@@ -197,7 +197,7 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 789)
+	series, err := client.GetSeriesDetails(context.Background(), 789, "")
 	require.NoError(t, err)
 	assert.Equal(t, "Detailed Show", series.Title)
 	assert.Equal(t, "Full details", series.Description)
@@ -236,7 +236,7 @@ func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 101)
+	series, err := client.GetSeriesDetails(context.Background(), 101, "")
 	require.NoError(t, err)
 	assert.Equal(t, domain.GenreComedy, series.Genre)
 }
@@ -257,7 +257,7 @@ func TestHttpTmdbClient_GetSeriesDetails_Non200(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 999)
+	series, err := client.GetSeriesDetails(context.Background(), 999, "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 	assert.Nil(t, series)
@@ -355,7 +355,7 @@ func TestHttpTmdbClient_SearchSeries_HttpError(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "test")
+	results, err := client.SearchSeries(context.Background(), "test", "")
 	assert.Error(t, err)
 	assert.Nil(t, results)
 }
@@ -376,7 +376,7 @@ func TestHttpTmdbClient_SearchSeries_DecodeError(t *testing.T) {
 		},
 	}
 
-	results, err := client.SearchSeries(context.Background(), "test")
+	results, err := client.SearchSeries(context.Background(), "test", "")
 	assert.Error(t, err)
 	assert.Nil(t, results)
 }
@@ -394,7 +394,7 @@ func TestHttpTmdbClient_GetSeriesDetails_HttpError(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 123)
+	series, err := client.GetSeriesDetails(context.Background(), 123, "")
 	assert.Error(t, err)
 	assert.Nil(t, series)
 }
@@ -415,7 +415,7 @@ func TestHttpTmdbClient_GetSeriesDetails_DecodeError(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 123)
+	series, err := client.GetSeriesDetails(context.Background(), 123, "")
 	assert.Error(t, err)
 	assert.Nil(t, series)
 }
@@ -467,7 +467,7 @@ func TestHttpTmdbClient_GetSeriesDetails_WithNewFields(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	series, err := client.GetSeriesDetails(ctx, 123)
+	series, err := client.GetSeriesDetails(ctx, 123, "")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, series)

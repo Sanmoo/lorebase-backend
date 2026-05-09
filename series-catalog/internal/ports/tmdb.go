@@ -18,6 +18,6 @@ type TmdbSearchResult struct {
 }
 
 type TmdbClient interface {
-	SearchSeries(ctx context.Context, query string) ([]TmdbSearchResult, error)
-	GetSeriesDetails(ctx context.Context, tmdbId int) (*domain.Series, error)
+	SearchSeries(ctx context.Context, query string, locale string) ([]TmdbSearchResult, error)
+	GetSeriesDetails(ctx context.Context, tmdbId int, locale string) (*domain.Series, error)
 }

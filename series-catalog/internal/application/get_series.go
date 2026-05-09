@@ -113,7 +113,7 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 		return nil, errors.NewValidation("id", "invalid series ID")
 	}
 
-	details, err := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId)
+	details, err := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, "")
 	if err != nil {
 		return nil, err
 	}

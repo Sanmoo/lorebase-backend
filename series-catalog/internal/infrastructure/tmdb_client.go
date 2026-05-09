@@ -72,17 +72,24 @@ func (c *HttpTmdbClient) isJWT() bool {
 }
 
 // newTmdbRequest creates an HTTP request for TMDB, handling both v3 (api_key) and v4 (Bearer token) auth
-func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryParams map[string]string) *http.Request {
+func (c *HttpTmdbClient) resolveLanguage(locale string) string {
+	if locale == "" {
+		return "pt-BR"
+	}
+	return locale
+}
+
+func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryParams map[string]string, locale string) *http.Request {
 	var url string
 	if c.isJWT() {
 		// v4 auth: use Bearer token header, no api_key in query
-		url = fmt.Sprintf("%s%s?language=pt-BR", c.baseURL, path)
+		url = fmt.Sprintf("%s%s?language=%s", c.baseURL, path, locale)
 		for k, v := range queryParams {
 			url = url + "&" + k + "=" + v
 		}
 	} else {
 		// v3 auth: api_key in query string
-		url = fmt.Sprintf("%s%s?api_key=%s&language=pt-BR", c.baseURL, path, c.apiKey)
+		url = fmt.Sprintf("%s%s?api_key=%s&language=%s", c.baseURL, path, c.apiKey, locale)
 		for k, v := range queryParams {
 			url = url + "&" + k + "=" + v
 		}
@@ -98,10 +105,11 @@ func (c *HttpTmdbClient) newTmdbRequest(ctx context.Context, path string, queryP
 	return req
 }
 
-func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]ports.TmdbSearchResult, error) {
+func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string, locale string) ([]ports.TmdbSearchResult, error) {
+	lang := c.resolveLanguage(locale)
 	req := c.newTmdbRequest(ctx, "/search/tv", map[string]string{
 		"query": query,
-	})
+	}, lang)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -134,8 +142,9 @@ func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string) ([]port
 	return results, nil
 }
 
-func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int) (*domain.Series, error) {
-	req := c.newTmdbRequest(ctx, fmt.Sprintf("/tv/%d", tmdbId), nil)
+func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int, locale string) (*domain.Series, error) {
+	lang := c.resolveLanguage(locale)
+	req := c.newTmdbRequest(ctx, fmt.Sprintf("/tv/%d", tmdbId), nil, lang)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

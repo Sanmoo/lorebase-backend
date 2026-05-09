@@ -56,7 +56,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 
 	// If we need more results, search TMDB
 	if len(results) < limit {
-		tmdbResults, err := uc.tmdbClient.SearchSeries(ctx, query)
+		tmdbResults, err := uc.tmdbClient.SearchSeries(ctx, query, "")
 		if err != nil {
 			// Log error but continue with cache-only results
 			// We don't want to fail the search if TMDB is temporarily unavailable

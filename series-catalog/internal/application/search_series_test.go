@@ -43,7 +43,7 @@ func TestSearchSeriesUseCase_TMDBFallback(t *testing.T) {
 
 	query := "unknown series"
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 999, Title: "Unknown Series", Description: "Found on TMDB", Genre: "Mystery"},
 	}, nil)
 
@@ -69,7 +69,7 @@ func TestSearchSeriesUseCase_TMDBError(t *testing.T) {
 
 	query := "something"
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{}, assert.AnError)
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{}, assert.AnError)
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
@@ -87,7 +87,7 @@ func TestSearchSeriesUseCase_CacheError(t *testing.T) {
 
 	query := "something"
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, assert.AnError)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 1, Title: "Only from TMDB"},
 	}, nil)
 	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
@@ -131,7 +131,7 @@ func TestSearchSeriesUseCase_CacheErrorWithMultipleTmdb(t *testing.T) {
 	query := "multi tmdb"
 	// Cache returns error, so we fallback to TMDB
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, assert.AnError)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 1, Title: "First"},
 		{Id: 2, Title: "Second"},
 	}, nil)
@@ -173,7 +173,7 @@ func TestSearchSeriesUseCase_PlaceholderSeasons(t *testing.T) {
 
 	query := "placeholder test"
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 456, Title: "Placeholder Series", Description: "Some desc", Genre: "Drama"},
 	}, nil)
 	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(s *domain.Series) bool {
@@ -206,7 +206,7 @@ func TestSearchSeriesUseCase_DeduplicationWithMultipleTmdb(t *testing.T) {
 	}
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
 	// TMDB returns 3 results, one matches cache, two are new
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 100, Title: "Cached Only", Description: "Already in cache"},
 		{Id: 200, Title: "New From TMDB 1", Description: "Fresh 1", Genre: "Drama"},
 		{Id: 300, Title: "New From TMDB 2", Description: "Fresh 2", Genre: "Comedy"},
@@ -238,7 +238,7 @@ func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
 		},
 	}
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
-	mockTmdb.On("SearchSeries", mock.Anything, query).Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 1396, Title: "Breaking Bad", Description: "Already cached"},
 	}, nil)
 
@@ -259,7 +259,7 @@ func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 
 	ctx := context.Background()
 
-	mockTmdb.On("SearchSeries", mock.Anything, "test").Return([]ports.TmdbSearchResult{
+	mockTmdb.On("SearchSeries", mock.Anything, "test", mock.Anything).Return([]ports.TmdbSearchResult{
 		{
 			Id:           123,
 			Title:        "Test Show",
