@@ -49,22 +49,23 @@ Funcionalidade: Internacionalização
     """
 
   # ── Dashboard ──────────────────────────────────────────────────────────
-  # O enrichment passa pelo user-tracking, que tem cache in-memory com 60s
-  # de TTL. Cenários anteriores podem poluir o cache, então não verificamos
-  # overview de um item específico — apenas que o dashboard responde 200.
-  # A verificação de idioma propriamente dita é feita via GET /series/{id}.
+  # Usamos seed direto no DynamoDB (diretamente) para bypassar o cache
+  # in-memory do user-tracking, garantindo que a consulta vá ao banco
+  # e retorne dados frescos com o overview no idioma solicitado.
 
-  Cenário: Dashboard funciona com Accept-Language: pt-BR
+  Cenário: Dashboard retorna overview em português com Accept-Language: pt-BR
     Dado que a série "Game of Thrones" existe no catálogo
-    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
+    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH" diretamente
     Quando faço `GET /dashboard` com header "Accept-Language: pt-BR"
     Então o status é `200`
+    E o campo `wantToWatch.items[0].overview` contém `Em uma terra onde os verões`
 
-  Cenário: Dashboard funciona com Accept-Language: en-US
+  Cenário: Dashboard retorna overview em inglês com Accept-Language: en-US
     Dado que a série "Game of Thrones" existe no catálogo
-    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
+    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH" diretamente
     Quando faço `GET /dashboard` com header "Accept-Language: en-US"
     Então o status é `200`
+    E o campo `wantToWatch.items[0].overview` contém `Seven noble families`
 
   # ── Verificação de tradução do reason na recomendação ──────────────────
   # O reason é gerado por template e traduzido via bundle i18n.

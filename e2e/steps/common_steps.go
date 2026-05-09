@@ -16,6 +16,10 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		if err := dynamo.ClearUserTracking(ctx, client.UserID()); err != nil {
 			return ctx, fmt.Errorf("failed to clear user tracking: %w", err)
 		}
+		// Invalidate user-tracking in-memory cache via HTTP DELETE for a
+		// non-existent tracking entry. Isso chama InvalidateByUser na
+		// instância Lambda que receber a requisição.
+		client.Request("DELETE", "/tracking/__cache_invalidate__", nil)
 		return ctx, nil
 	})
 
@@ -76,6 +80,29 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 		state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
 		state.Set("seededSeries:"+title, s.SeriesID)
+		return nil
+	})
+
+	sc.Step(`^que eu acompanho "([^"]*)" como "([^"]*)" diretamente$`, func(ctx context.Context, title, status string) error {
+		s, ok := testdata.FindSeries(title)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", title)
+		}
+
+		if state.Get("seededSeries:"+title) == "" {
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			state.Set("seededSeries:"+title, s.SeriesID)
+		}
+
+		if err := dynamo.SeedTracking(ctx, client.UserID(), s.SeriesID, status); err != nil {
+			return fmt.Errorf("failed to seed tracking for %q: %w", title, err)
+		}
+		state.TrackCleanup("tracking", "USER#"+client.UserID(), "TRACKING#"+s.SeriesID)
+		state.Set("trackedSeries:"+title, s.SeriesID)
+		state.LastTrackedSeriesID = s.SeriesID
 		return nil
 	})
 
