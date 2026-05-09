@@ -181,6 +181,13 @@ func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (
 			Networks:     r.Series.Networks,
 			SeasonCount:  r.Series.TotalSeasons,
 		}
+		if r.Series.TmdbEnrichment != nil {
+			e := r.Series.TmdbEnrichment
+			items[i].VoteAverage = e.VoteAverage
+			items[i].VoteCount = e.VoteCount
+			items[i].Popularity = e.Popularity
+			items[i].OriginCountry = e.OriginCountry
+		}
 	}
 	response := dto.SearchResponse{
 		Items: items,
