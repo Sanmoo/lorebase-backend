@@ -94,7 +94,7 @@ func (d *DynamoHelper) ensureClient() error {
 	return nil
 }
 
-func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, description, genre, tmdbId string, totalSeasons int, status string) error {
+func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, description, genre, tmdbId string, totalSeasons int, status string, posterUrl string) error {
 	if err := d.ensureClient(); err != nil {
 		return err
 	}
@@ -109,7 +109,7 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		Description:   description,
 		Genre:         genre,
 		TotalSeasons:  totalSeasons,
-		PosterUrl:     "",
+		PosterUrl:     posterUrl,
 		BackdropUrl:   "",
 		FirstAirDate:  "",
 		Networks:      []string{},
