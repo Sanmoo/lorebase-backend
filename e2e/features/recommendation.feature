@@ -22,6 +22,7 @@ Funcionalidade: Recomendações
     {
       "seriesId": "46260",
       "recommendedAt": "<any-string>",
+      "reason": "<any-string>",
       "series": {
         "seriesId": "46260",
         "tmdbId": 46260,
