@@ -10,6 +10,7 @@ type SeriesFixture struct {
 	TmdbID       string
 	TotalSeasons int
 	Status       string
+	PosterUrl    string
 }
 
 var TestSeries = []SeriesFixture{
@@ -21,6 +22,7 @@ var TestSeries = []SeriesFixture{
 		TmdbID:       "1399",
 		TotalSeasons: 8,
 		Status:       "Ended",
+		PosterUrl:    "https://image.tmdb.org/t/p/w500/1XS1oqL8op9tv2cusWj5G3n2Fb.jpg",
 	},
 	{
 		SeriesID:     "66732",
@@ -30,6 +32,7 @@ var TestSeries = []SeriesFixture{
 		TmdbID:       "66732",
 		TotalSeasons: 5,
 		Status:       "Returning Series",
+		PosterUrl:    "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
 	},
 	{
 		SeriesID:     "1416",
@@ -39,6 +42,7 @@ var TestSeries = []SeriesFixture{
 		TmdbID:       "1416",
 		TotalSeasons: 5,
 		Status:       "Ended",
+		PosterUrl:    "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",
 	},
 	{
 		SeriesID:     "46260",
@@ -48,6 +52,7 @@ var TestSeries = []SeriesFixture{
 		TmdbID:       "46260",
 		TotalSeasons: 4,
 		Status:       "Ended",
+		PosterUrl:    "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
 	},
 }
 
