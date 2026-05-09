@@ -43,7 +43,19 @@ Funcionalidade: Internacionalização
     Então o status é `200`
     E o campo `items[0].overview` contém `Seven noble families`
 
-  # Dashboard: não cobre i18n porque user-tracking (responsável pelo enrichment de
-  # séries no dashboard) não propaga Accept-Language para series-catalog. O
-  # enrichment sempre usa locale default (pt-BR). Se no futuro o user-tracking
-  # passar a propagar locale, adicionar cenários aqui.
+  # Dashboard: o enrichment de séries passa pelo user-tracking, que agora
+  # propaga Accept-Language para series-catalog.
+
+  Cenário: Dashboard funciona com Accept-Language: pt-BR
+    Dado que a série "Game of Thrones" existe no catálogo
+    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
+    Quando faço `GET /dashboard` com header "Accept-Language: pt-BR"
+    Então o status é `200`
+    E o campo `wantToWatch.items[0].title` é igual a "Game of Thrones"
+
+  Cenário: Dashboard funciona com Accept-Language: en-US
+    Dado que a série "Game of Thrones" existe no catálogo
+    E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH"
+    Quando faço `GET /dashboard` com header "Accept-Language: en-US"
+    Então o status é `200`
+    E o campo `wantToWatch.items[0].title` é igual a "Game of Thrones"

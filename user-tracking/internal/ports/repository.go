@@ -34,5 +34,5 @@ type SeriesDTO struct {
 // SeriesCatalogClient is the interface for interacting with the SeriesCatalog service
 type SeriesCatalogClient interface {
 	SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error)
-	GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]SeriesDTO, error)
+	GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId, locale string) ([]SeriesDTO, error)
 }

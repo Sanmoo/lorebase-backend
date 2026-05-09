@@ -70,8 +70,8 @@ func (m *MockSeriesCatalogClient) SeriesExists(ctx context.Context, seriesId val
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockSeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]ports.SeriesDTO, error) {
-	args := m.Called(ctx, ids)
+func (m *MockSeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId, locale string) ([]ports.SeriesDTO, error) {
+	args := m.Called(ctx, ids, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
