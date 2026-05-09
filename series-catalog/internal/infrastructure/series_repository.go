@@ -34,28 +34,51 @@ type localizedRecord struct {
 	PosterUrl   string `dynamodbav:"posterUrl"`
 }
 
+type episodeAirRecord struct {
+	AirDate       string `dynamodbav:"airDate,omitempty"`
+	EpisodeNumber int    `dynamodbav:"episodeNumber,omitempty"`
+	SeasonNumber  int    `dynamodbav:"seasonNumber,omitempty"`
+	Name          string `dynamodbav:"name,omitempty"`
+	Overview      string `dynamodbav:"overview,omitempty"`
+}
+
+type tmdbEnrichmentRecord struct {
+	VoteAverage      float64           `dynamodbav:"voteAverage,omitempty"`
+	VoteCount        int               `dynamodbav:"voteCount,omitempty"`
+	Popularity       float64           `dynamodbav:"popularity,omitempty"`
+	OriginCountry    []string          `dynamodbav:"originCountry,omitempty"`
+	EpisodeRunTime   []int             `dynamodbav:"episodeRunTime,omitempty"`
+	NumberOfEpisodes int               `dynamodbav:"numberOfEpisodes,omitempty"`
+	CreatedBy        []string          `dynamodbav:"createdBy,omitempty"`
+	Type             string            `dynamodbav:"type,omitempty"`
+	LastEpisodeToAir *episodeAirRecord `dynamodbav:"lastEpisodeToAir,omitempty"`
+	NextEpisodeToAir *episodeAirRecord `dynamodbav:"nextEpisodeToAir,omitempty"`
+}
+
 type seriesRecord struct {
-	PK              string                       `dynamodbav:"PK"`
-	SK              string                       `dynamodbav:"SK"`
-	SeriesId        string                       `dynamodbav:"seriesId"`
-	Title           string                       `dynamodbav:"title"`
-	Description     string                       `dynamodbav:"description"`
-	Genre           string                       `dynamodbav:"genre"`
-	TotalSeasons    int                          `dynamodbav:"totalSeasons"`
-	PosterUrl       string                       `dynamodbav:"posterUrl"`
-	BackdropUrl     string                       `dynamodbav:"backdropUrl"`
-	FirstAirDate    string                       `dynamodbav:"firstAirDate"`
-	Networks        []string                     `dynamodbav:"networks"`
-	TmdbId          string                       `dynamodbav:"tmdbId"`
-	Status          string                       `dynamodbav:"status"`
-	LastUpdated     time.Time                    `dynamodbav:"lastUpdated"`
-	SchemaVersion   int                          `dynamodbav:"schemaVersion"`
-	GSI1PK          string                       `dynamodbav:"GSI1PK"`
-	GSI1SK          string                       `dynamodbav:"GSI1SK"`
-	GSI2PK          string                       `dynamodbav:"GSI2PK"`
-	GSI2SK          string                       `dynamodbav:"GSI2SK"`
-	Localized       map[string]localizedRecord   `dynamodbav:"localized,omitempty"`
-	LocaleFetchedAt map[string]time.Time         `dynamodbav:"localeFetchedAt,omitempty"`
+	PK              string                     `dynamodbav:"PK"`
+	SK              string                     `dynamodbav:"SK"`
+	SeriesId        string                     `dynamodbav:"seriesId"`
+	Title           string                     `dynamodbav:"title"`
+	Description     string                     `dynamodbav:"description"`
+	Genre           string                     `dynamodbav:"genre"`
+	TotalSeasons    int                        `dynamodbav:"totalSeasons"`
+	PosterUrl       string                     `dynamodbav:"posterUrl"`
+	BackdropUrl     string                     `dynamodbav:"backdropUrl"`
+	FirstAirDate    string                     `dynamodbav:"firstAirDate"`
+	Networks        []string                   `dynamodbav:"networks"`
+	TmdbId          string                     `dynamodbav:"tmdbId"`
+	Status          string                     `dynamodbav:"status"`
+	Language        string                     `dynamodbav:"language,omitempty"`
+	TmdbEnrichment  *tmdbEnrichmentRecord      `dynamodbav:"tmdbEnrichment,omitempty"`
+	LastUpdated     time.Time                  `dynamodbav:"lastUpdated"`
+	SchemaVersion   int                        `dynamodbav:"schemaVersion"`
+	GSI1PK          string                     `dynamodbav:"GSI1PK"`
+	GSI1SK          string                     `dynamodbav:"GSI1SK"`
+	GSI2PK          string                     `dynamodbav:"GSI2PK"`
+	GSI2SK          string                     `dynamodbav:"GSI2SK"`
+	Localized       map[string]localizedRecord `dynamodbav:"localized,omitempty"`
+	LocaleFetchedAt map[string]time.Time       `dynamodbav:"localeFetchedAt,omitempty"`
 }
 
 func (r *SeriesDynamoRepository) GetById(ctx context.Context, id domain.SeriesId) (*domain.Series, error) {
@@ -247,43 +270,80 @@ func (r *SeriesDynamoRepository) BatchGetByIDs(ctx context.Context, ids []domain
 }
 
 func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
-	title := s.Title
-	if s.Localized != nil {
-		if ld, ok := s.Localized["pt-BR"]; ok && ld.Title != "" {
-			title = ld.Title
+	rec := seriesRecord{
+		PK:            fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
+		SK:            fmt.Sprintf("META#%s", s.SeriesId.String()),
+		SeriesId:      s.SeriesId.String(),
+		Title:         s.Title,
+		Description:   s.Description,
+		Genre:         string(s.Genre),
+		TotalSeasons:  s.TotalSeasons,
+		PosterUrl:     s.PosterUrl,
+		BackdropUrl:   s.BackdropUrl,
+		FirstAirDate:  s.FirstAirDate,
+		Networks:      s.Networks,
+		TmdbId:        s.TmdbId,
+		Status:        s.Status,
+		Language:      s.Language,
+		LastUpdated:   s.LastUpdated,
+		SchemaVersion: s.SchemaVersion,
+		GSI1PK:        fmt.Sprintf("GENRE#%s", s.Genre),
+		GSI1SK:        s.SeriesId.String(),
+		GSI2PK:        "TITLE",
+		GSI2SK:        strings.ToLower(s.Title),
+	}
+
+	if len(s.Localized) > 0 {
+		rec.Localized = make(map[string]localizedRecord, len(s.Localized))
+		for locale, ld := range s.Localized {
+			rec.Localized[locale] = localizedRecord{
+				Title:       ld.Title,
+				Description: ld.Description,
+				PosterUrl:   ld.PosterUrl,
+			}
 		}
 	}
 
-	rec := seriesRecord{
-		PK:              fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
-		SK:              fmt.Sprintf("META#%s", s.SeriesId.String()),
-		SeriesId:        s.SeriesId.String(),
-		Title:           s.Title,
-		Description:     s.Description,
-		Genre:           string(s.Genre),
-		TotalSeasons:    s.TotalSeasons,
-		PosterUrl:       s.PosterUrl,
-		BackdropUrl:     s.BackdropUrl,
-		FirstAirDate:    s.FirstAirDate,
-		Networks:        s.Networks,
-		TmdbId:          s.TmdbId,
-		Status:          s.Status,
-		LastUpdated:     s.LastUpdated,
-		SchemaVersion:   s.SchemaVersion,
-		GSI1PK:          fmt.Sprintf("GENRE#%s", s.Genre),
-		GSI1SK:          s.SeriesId.String(),
-		GSI2PK:          "TITLE",
-		GSI2SK:          strings.ToLower(title),
-		Localized:       make(map[string]localizedRecord, len(s.Localized)),
-		LocaleFetchedAt: s.LocaleFetchedAt,
-	}
-	for locale, ld := range s.Localized {
-		rec.Localized[locale] = localizedRecord{
-			Title:       ld.Title,
-			Description: ld.Description,
-			PosterUrl:   ld.PosterUrl,
+	if len(s.LocaleFetchedAt) > 0 {
+		rec.LocaleFetchedAt = make(map[string]time.Time, len(s.LocaleFetchedAt))
+		for locale, fetchedAt := range s.LocaleFetchedAt {
+			rec.LocaleFetchedAt[locale] = fetchedAt
 		}
 	}
+
+	if s.TmdbEnrichment != nil {
+		e := s.TmdbEnrichment
+		record := &tmdbEnrichmentRecord{
+			VoteAverage:      e.VoteAverage,
+			VoteCount:        e.VoteCount,
+			Popularity:       e.Popularity,
+			OriginCountry:    e.OriginCountry,
+			EpisodeRunTime:   e.EpisodeRunTime,
+			NumberOfEpisodes: e.NumberOfEpisodes,
+			CreatedBy:        e.CreatedBy,
+			Type:             e.Type,
+		}
+		if e.LastEpisodeToAir != nil {
+			record.LastEpisodeToAir = &episodeAirRecord{
+				AirDate:       e.LastEpisodeToAir.AirDate,
+				EpisodeNumber: e.LastEpisodeToAir.EpisodeNumber,
+				SeasonNumber:  e.LastEpisodeToAir.SeasonNumber,
+				Name:          e.LastEpisodeToAir.Name,
+				Overview:      e.LastEpisodeToAir.Overview,
+			}
+		}
+		if e.NextEpisodeToAir != nil {
+			record.NextEpisodeToAir = &episodeAirRecord{
+				AirDate:       e.NextEpisodeToAir.AirDate,
+				EpisodeNumber: e.NextEpisodeToAir.EpisodeNumber,
+				SeasonNumber:  e.NextEpisodeToAir.SeasonNumber,
+				Name:          e.NextEpisodeToAir.Name,
+				Overview:      e.NextEpisodeToAir.Overview,
+			}
+		}
+		rec.TmdbEnrichment = record
+	}
+
 	return rec
 }
 
@@ -300,9 +360,11 @@ func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 		Networks:      record.Networks,
 		TmdbId:        record.TmdbId,
 		Status:        record.Status,
+		Language:      record.Language,
 		LastUpdated:   record.LastUpdated,
 		SchemaVersion: record.SchemaVersion,
 	}
+
 	if record.Localized != nil {
 		s.Localized = make(map[string]domain.LocalizedData, len(record.Localized))
 		for locale, lr := range record.Localized {
@@ -313,9 +375,44 @@ func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 			}
 		}
 	}
+
 	if record.LocaleFetchedAt != nil {
 		s.LocaleFetchedAt = record.LocaleFetchedAt
 	}
+
+	if record.TmdbEnrichment != nil {
+		e := record.TmdbEnrichment
+		enrich := &domain.TmdbEnrichment{
+			VoteAverage:      e.VoteAverage,
+			VoteCount:        e.VoteCount,
+			Popularity:       e.Popularity,
+			OriginCountry:    e.OriginCountry,
+			EpisodeRunTime:   e.EpisodeRunTime,
+			NumberOfEpisodes: e.NumberOfEpisodes,
+			CreatedBy:        e.CreatedBy,
+			Type:             e.Type,
+		}
+		if e.LastEpisodeToAir != nil {
+			enrich.LastEpisodeToAir = &domain.EpisodeAirInfo{
+				AirDate:       e.LastEpisodeToAir.AirDate,
+				EpisodeNumber: e.LastEpisodeToAir.EpisodeNumber,
+				SeasonNumber:  e.LastEpisodeToAir.SeasonNumber,
+				Name:          e.LastEpisodeToAir.Name,
+				Overview:      e.LastEpisodeToAir.Overview,
+			}
+		}
+		if e.NextEpisodeToAir != nil {
+			enrich.NextEpisodeToAir = &domain.EpisodeAirInfo{
+				AirDate:       e.NextEpisodeToAir.AirDate,
+				EpisodeNumber: e.NextEpisodeToAir.EpisodeNumber,
+				SeasonNumber:  e.NextEpisodeToAir.SeasonNumber,
+				Name:          e.NextEpisodeToAir.Name,
+				Overview:      e.NextEpisodeToAir.Overview,
+			}
+		}
+		s.TmdbEnrichment = enrich
+	}
+
 	return s
 }
 

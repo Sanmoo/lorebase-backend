@@ -6,6 +6,7 @@ import (
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestMin(t *testing.T) {
@@ -96,16 +97,29 @@ func TestToRecord_WithNewFields(t *testing.T) {
 	now := time.Now().UTC()
 	r := &SeriesDynamoRepository{}
 	series := &domain.Series{
-		SeriesId:      domain.NewSeriesId("123"),
-		Title:         "Test Show",
-		Description:   "A test description",
-		Genre:         domain.GenreDrama,
-		TotalSeasons:  5,
-		PosterUrl:     "/poster.jpg",
-		BackdropUrl:   "/backdrop.jpg",
-		FirstAirDate:  "2023-01-15",
-		Networks:      []string{"Netflix", "HBO"},
-		TmdbId:        "tmdb-123",
+		SeriesId:     domain.NewSeriesId("123"),
+		Title:        "Test Show",
+		Description:  "A test description",
+		Genre:        domain.GenreDrama,
+		TotalSeasons: 5,
+		PosterUrl:    "/poster.jpg",
+		BackdropUrl:  "/backdrop.jpg",
+		FirstAirDate: "2023-01-15",
+		Networks:     []string{"Netflix", "HBO"},
+		TmdbId:       "tmdb-123",
+		Language:     "pt-BR",
+		TmdbEnrichment: &domain.TmdbEnrichment{
+			VoteAverage:      8.5,
+			VoteCount:        100,
+			Popularity:       99.1,
+			OriginCountry:    []string{"US"},
+			EpisodeRunTime:   []int{42},
+			NumberOfEpisodes: 10,
+			CreatedBy:        []string{"Creator One"},
+			Type:             "Scripted",
+			LastEpisodeToAir: &domain.EpisodeAirInfo{AirDate: "2024-01-01", EpisodeNumber: 10, SeasonNumber: 1, Name: "Finale", Overview: "The end"},
+			NextEpisodeToAir: &domain.EpisodeAirInfo{AirDate: "2024-01-08", EpisodeNumber: 11, SeasonNumber: 1, Name: "Next", Overview: "The next one"},
+		},
 		LastUpdated:   now,
 		SchemaVersion: 1,
 		Status:        "Ended",
@@ -118,24 +132,51 @@ func TestToRecord_WithNewFields(t *testing.T) {
 	assert.Equal(t, []string{"Netflix", "HBO"}, record.Networks)
 	assert.Equal(t, 1, record.SchemaVersion)
 	assert.Equal(t, "Ended", record.Status)
+	assert.Equal(t, "pt-BR", record.Language)
+	require.NotNil(t, record.TmdbEnrichment)
+	assert.Equal(t, 8.5, record.TmdbEnrichment.VoteAverage)
+	assert.Equal(t, 100, record.TmdbEnrichment.VoteCount)
+	assert.Equal(t, 99.1, record.TmdbEnrichment.Popularity)
+	assert.Equal(t, []string{"US"}, record.TmdbEnrichment.OriginCountry)
+	assert.Equal(t, []int{42}, record.TmdbEnrichment.EpisodeRunTime)
+	assert.Equal(t, 10, record.TmdbEnrichment.NumberOfEpisodes)
+	assert.Equal(t, []string{"Creator One"}, record.TmdbEnrichment.CreatedBy)
+	assert.Equal(t, "Scripted", record.TmdbEnrichment.Type)
+	require.NotNil(t, record.TmdbEnrichment.LastEpisodeToAir)
+	assert.Equal(t, "Finale", record.TmdbEnrichment.LastEpisodeToAir.Name)
+	require.NotNil(t, record.TmdbEnrichment.NextEpisodeToAir)
+	assert.Equal(t, "Next", record.TmdbEnrichment.NextEpisodeToAir.Name)
 }
 
 func TestToDomain_WithNewFields(t *testing.T) {
 	now := time.Now().UTC()
 	r := &SeriesDynamoRepository{}
 	record := seriesRecord{
-		PK:            "SERIES#123",
-		SK:            "META#123",
-		SeriesId:      "123",
-		Title:         "Test Show",
-		Description:   "A test description",
-		Genre:         "Drama",
-		TotalSeasons:  5,
-		PosterUrl:     "/poster.jpg",
-		BackdropUrl:   "/backdrop.jpg",
-		FirstAirDate:  "2023-01-15",
-		Networks:      []string{"Netflix"},
-		TmdbId:        "tmdb-123",
+		PK:           "SERIES#123",
+		SK:           "META#123",
+		SeriesId:     "123",
+		Title:        "Test Show",
+		Description:  "A test description",
+		Genre:        "Drama",
+		TotalSeasons: 5,
+		PosterUrl:    "/poster.jpg",
+		BackdropUrl:  "/backdrop.jpg",
+		FirstAirDate: "2023-01-15",
+		Networks:     []string{"Netflix"},
+		TmdbId:       "tmdb-123",
+		Language:     "en-US",
+		TmdbEnrichment: &tmdbEnrichmentRecord{
+			VoteAverage:      8.5,
+			VoteCount:        100,
+			Popularity:       99.1,
+			OriginCountry:    []string{"US"},
+			EpisodeRunTime:   []int{42},
+			NumberOfEpisodes: 10,
+			CreatedBy:        []string{"Creator One"},
+			Type:             "Scripted",
+			LastEpisodeToAir: &episodeAirRecord{AirDate: "2024-01-01", EpisodeNumber: 10, SeasonNumber: 1, Name: "Finale", Overview: "The end"},
+			NextEpisodeToAir: &episodeAirRecord{AirDate: "2024-01-08", EpisodeNumber: 11, SeasonNumber: 1, Name: "Next", Overview: "The next one"},
+		},
 		LastUpdated:   now,
 		SchemaVersion: 1,
 		Status:        "Ended",
@@ -148,6 +189,20 @@ func TestToDomain_WithNewFields(t *testing.T) {
 	assert.Equal(t, []string{"Netflix"}, series.Networks)
 	assert.Equal(t, 1, series.SchemaVersion)
 	assert.Equal(t, "Ended", series.Status)
+	assert.Equal(t, "en-US", series.Language)
+	require.NotNil(t, series.TmdbEnrichment)
+	assert.Equal(t, 8.5, series.TmdbEnrichment.VoteAverage)
+	assert.Equal(t, 100, series.TmdbEnrichment.VoteCount)
+	assert.Equal(t, 99.1, series.TmdbEnrichment.Popularity)
+	assert.Equal(t, []string{"US"}, series.TmdbEnrichment.OriginCountry)
+	assert.Equal(t, []int{42}, series.TmdbEnrichment.EpisodeRunTime)
+	assert.Equal(t, 10, series.TmdbEnrichment.NumberOfEpisodes)
+	assert.Equal(t, []string{"Creator One"}, series.TmdbEnrichment.CreatedBy)
+	assert.Equal(t, "Scripted", series.TmdbEnrichment.Type)
+	require.NotNil(t, series.TmdbEnrichment.LastEpisodeToAir)
+	assert.Equal(t, "Finale", series.TmdbEnrichment.LastEpisodeToAir.Name)
+	require.NotNil(t, series.TmdbEnrichment.NextEpisodeToAir)
+	assert.Equal(t, "Next", series.TmdbEnrichment.NextEpisodeToAir.Name)
 }
 
 func TestToDomain_MissingSchemaVersionDefaultsToZero(t *testing.T) {

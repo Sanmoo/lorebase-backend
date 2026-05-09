@@ -33,7 +33,7 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 		return uc.refreshFromTmdb(ctx, id, locale)
 	}
 
-	if series.NeedsMetadataEnrichment("") {
+	if series.NeedsMetadataEnrichment(locale) {
 		enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 		if enrichErr != nil {
 			return series, nil
@@ -94,7 +94,7 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 			continue
 		}
 
-		if series.NeedsMetadataEnrichment("") {
+		if series.NeedsMetadataEnrichment(locale) {
 			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 			if enrichErr == nil {
 				result[id] = enriched
