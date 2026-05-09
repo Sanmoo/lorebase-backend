@@ -140,6 +140,7 @@ Funcionalidade: Gerenciamento de Tracking
             "tmdbId": 46260,
             "title": "O Ensaio",
             "overview": "Brazilian comedy sketch series.",
+            "posterPath": "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
             "genres": ["Comedy"],
             "seasonCount": 4,
             "status": "Ended"
@@ -156,6 +157,7 @@ Funcionalidade: Gerenciamento de Tracking
             "tmdbId": 66732,
             "title": "Stranger Things",
             "overview": "When a young boy vanishes, a small town uncovers a mystery.",
+            "posterPath": "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
             "genres": ["Drama"],
             "seasonCount": 5,
             "status": "Returning Series"
