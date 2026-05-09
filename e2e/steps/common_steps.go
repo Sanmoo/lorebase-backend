@@ -3,6 +3,7 @@ package steps
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -12,13 +13,18 @@ import (
 func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper) {
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		state.Reset()
-		if err := dynamo.ClearUserTracking(ctx, client.UserID()); err != nil {
-			return ctx, fmt.Errorf("failed to clear user tracking: %w", err)
-		}
 		return ctx, nil
 	})
 
 	sc.After(func(ctx context.Context, s *godog.Scenario, err error) (context.Context, error) {
+		// Delete tracking entries via HTTP to invalidate user-tracking's in-memory cache
+		for _, k := range state.CleanupKeys {
+			if k.Table == "tracking" {
+				seriesID := strings.TrimPrefix(k.SK, "TRACKING#")
+				client.Request("DELETE", "/tracking/"+seriesID, nil)
+			}
+		}
+		// Clean up remaining DynamoDB items (series data)
 		dynamo.Cleanup(ctx, state.CleanupKeys)
 		return ctx, nil
 	})
