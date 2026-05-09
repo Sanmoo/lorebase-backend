@@ -12,6 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBuildLocaleHeaders(t *testing.T) {
+	h := buildLocaleHeaders("")
+	assert.Nil(t, h)
+
+	h = buildLocaleHeaders("pt-BR")
+	assert.Equal(t, map[string]string{"Accept-Language": "pt-BR"}, h)
+
+	h = buildLocaleHeaders("en-US")
+	assert.Equal(t, map[string]string{"Accept-Language": "en-US"}, h)
+}
+
 func TestSeriesCatalogClient_Search(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/search", r.URL.Path)

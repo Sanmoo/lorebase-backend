@@ -10,7 +10,6 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/recommendation/internal/application"
 	"github.com/lorebase/lorebase-backend/recommendation/internal/clients"
-	"github.com/lorebase/lorebase-backend/recommendation/locales"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
@@ -22,12 +21,7 @@ type RecommendationHandler struct {
 	bundle  *i18n.Bundle
 }
 
-func NewRecommendationHandler(userTrackingClient *clients.UserTrackingClient, log *logger.Logger) *RecommendationHandler {
-	bundle, err := i18n.New(locales.FS, "*.json")
-	if err != nil {
-		log.Error("failed to load i18n bundle", err, nil)
-		bundle = nil
-	}
+func NewRecommendationHandler(userTrackingClient *clients.UserTrackingClient, log *logger.Logger, bundle *i18n.Bundle) *RecommendationHandler {
 	return &RecommendationHandler{
 		useCase: application.NewRecommendationUseCase(
 			userTrackingClient,

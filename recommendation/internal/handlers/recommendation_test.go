@@ -17,7 +17,7 @@ import (
 )
 
 func TestNewRecommendationHandler(t *testing.T) {
-	h := NewRecommendationHandler(nil, logger.New("test"))
+	h := NewRecommendationHandler(nil, logger.New("test"), nil)
 	assert.NotNil(t, h)
 }
 
