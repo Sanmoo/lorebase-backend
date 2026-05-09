@@ -95,20 +95,60 @@ Funcionalidade: Dashboard
     E que eu acompanho "O Ensaio" como "DROPPED"
     Quando faço `GET /dashboard`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "watching": {
-        "total": 1
+        "items": [
+          {
+            "seriesId": "66732",
+            "title": "Stranger Things",
+            "status": "WATCHING",
+            "seasonCount": 5,
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1,
+        "hasMore": false
       },
       "wantToWatch": {
-        "total": 1
+        "items": [
+          {
+            "seriesId": "1416",
+            "title": "Breaking Bad",
+            "status": "WANT_TO_WATCH",
+            "seasonCount": 5,
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1,
+        "hasMore": false
       },
       "completed": {
-        "total": 1
+        "items": [
+          {
+            "seriesId": "1399",
+            "title": "Game of Thrones",
+            "status": "COMPLETED",
+            "seasonCount": 8,
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1,
+        "hasMore": false
       },
       "dropped": {
-        "total": 1
+        "items": [
+          {
+            "seriesId": "46260",
+            "title": "O Ensaio",
+            "status": "DROPPED",
+            "seasonCount": 4,
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1,
+        "hasMore": false
       },
       "stats": {
         "watchingCount": 1,
