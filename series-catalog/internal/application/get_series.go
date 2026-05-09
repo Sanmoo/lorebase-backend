@@ -107,6 +107,19 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 			continue
 		}
 
+		if series.Localized != nil {
+			if _, hasLocale := series.Localized[locale]; !hasLocale {
+				enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
+				if enrichErr == nil {
+					result[id] = enriched
+					continue
+				}
+				series.ApplyLocale(locale)
+				result[id] = series
+				continue
+			}
+		}
+
 		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
 			go func(sid string) {
 				bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

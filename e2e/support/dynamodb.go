@@ -115,7 +115,7 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		Networks:      []string{},
 		TmdbId:        tmdbId,
 		LastUpdated:   now,
-		SchemaVersion: 2,
+		SchemaVersion: 3,
 		Status:        status,
 		GSI1PK:        "GENRE#" + genre,
 		GSI1SK:        seriesId,
