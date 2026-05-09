@@ -68,6 +68,8 @@ resource "aws_dynamodb_table" "series_catalog" {
     hash_key        = "GSI1PK"
     range_key       = "GSI1SK"
     projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
   }
 
   # GSI2: Title prefix index - for searching series by title
@@ -76,6 +78,8 @@ resource "aws_dynamodb_table" "series_catalog" {
     hash_key        = "GSI2PK"
     range_key       = "GSI2SK"
     projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
   }
 
   tags = {
@@ -145,8 +149,12 @@ resource "aws_appautoscaling_policy" "series_catalog_table_read" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}"
   scalable_dimension = "dynamodb:table:ReadCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_table_read]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBReadCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
@@ -159,8 +167,12 @@ resource "aws_appautoscaling_policy" "series_catalog_table_write" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}"
   scalable_dimension = "dynamodb:table:WriteCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_table_write]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
@@ -175,8 +187,12 @@ resource "aws_appautoscaling_policy" "series_catalog_gsi1_read" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}/index/genre-index"
   scalable_dimension = "dynamodb:index:ReadCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_gsi1_read]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBReadCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
@@ -189,8 +205,12 @@ resource "aws_appautoscaling_policy" "series_catalog_gsi1_write" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}/index/genre-index"
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_gsi1_write]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
@@ -203,8 +223,12 @@ resource "aws_appautoscaling_policy" "series_catalog_gsi2_read" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}/index/title-index"
   scalable_dimension = "dynamodb:index:ReadCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_gsi2_read]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBReadCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
@@ -217,8 +241,12 @@ resource "aws_appautoscaling_policy" "series_catalog_gsi2_write" {
   resource_id        = "table/${aws_dynamodb_table.series_catalog.name}/index/title-index"
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
   policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.series_catalog_gsi2_write]
 
   target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
+    }
     target_value       = 70
     scale_in_cooldown  = 60
     scale_out_cooldown = 60
