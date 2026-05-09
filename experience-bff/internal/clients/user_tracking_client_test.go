@@ -35,7 +35,7 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token")
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
@@ -54,7 +54,7 @@ func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "", 1, 10, "my-token")
+	result, err := client.ListTracking(context.Background(), "user-1", "", 1, 10, "my-token", "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -71,7 +71,7 @@ func TestUserTrackingClient_ListTracking_WithIncludeSeries(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token", true)
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token", "", true)
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -100,7 +100,7 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.StartTracking(context.Background(), "user-1", "s-1", "WATCHING", "token")
+	result, err := client.StartTracking(context.Background(), "user-1", "s-1", "WATCHING", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "s-1", result.SeriesID)
@@ -125,7 +125,7 @@ func TestUserTrackingClient_GetTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "token")
+	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "s-1", result.SeriesID)
@@ -144,7 +144,7 @@ func TestUserTrackingClient_GetTracking_WithAuthHeader(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "my-token")
+	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "my-token", "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -158,7 +158,7 @@ func TestUserTrackingClient_GetTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetTracking(context.Background(), "user-1", "s-1", "token")
+	_, err := client.GetTracking(context.Background(), "user-1", "s-1", "token", "")
 	assert.Error(t, err)
 }
 
@@ -187,7 +187,7 @@ func TestUserTrackingClient_UpdateProgress(t *testing.T) {
 
 	status := "COMPLETED"
 	req := UpdateProgressRequest{Status: &status}
-	result, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token")
+	result, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "COMPLETED", result.Status)
@@ -203,7 +203,7 @@ func TestUserTrackingClient_UpdateProgress_Error(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
 	req := UpdateProgressRequest{}
-	_, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token")
+	_, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token", "")
 	assert.Error(t, err)
 }
 
@@ -219,7 +219,7 @@ func TestUserTrackingClient_DeleteTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token")
+	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token", "")
 	assert.NoError(t, err)
 }
 
@@ -232,7 +232,7 @@ func TestUserTrackingClient_DeleteTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token")
+	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token", "")
 	assert.Error(t, err)
 }
 
@@ -259,7 +259,7 @@ func TestUserTrackingClient_RateSeries(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token")
+	result, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	require.NotNil(t, result.SeriesRating)
@@ -275,7 +275,7 @@ func TestUserTrackingClient_RateSeries_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token")
+	_, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token", "")
 	assert.Error(t, err)
 }
 
@@ -289,7 +289,7 @@ func TestUserTrackingClient_StartTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.StartTracking(context.Background(), "user-1", "s-1", "INVALID", "token")
+	_, err := client.StartTracking(context.Background(), "user-1", "s-1", "INVALID", "token", "")
 	assert.Error(t, err)
 }
 
@@ -309,7 +309,7 @@ func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "token")
+	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "token", "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"s-10", "s-20"}, ids)
 }
@@ -324,7 +324,7 @@ func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "")
+	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "", "")
 	require.NoError(t, err)
 	assert.Empty(t, ids)
 }
@@ -353,7 +353,7 @@ func TestUserTrackingClient_RateSeason_NewSeason(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 8, "")
+	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 8, "", "")
 	require.NoError(t, err)
 	assert.Equal(t, "s-season", result.SeriesID)
 	assert.Len(t, result.SeasonRatings, 1)
@@ -369,7 +369,7 @@ func TestUserTrackingClient_RateSeason_GetTrackingError(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	_, err := client.RateSeason(context.Background(), "user-1", "s-nonexistent", 1, 8, "")
+	_, err := client.RateSeason(context.Background(), "user-1", "s-nonexistent", 1, 8, "", "")
 	assert.Error(t, err)
 }
 
@@ -404,7 +404,7 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 9, "")
+	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 9, "", "")
 	require.NoError(t, err)
 	assert.Len(t, result.SeasonRatings, 2)
 	assert.Equal(t, 9, result.SeasonRatings[0].Rating)

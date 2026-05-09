@@ -20,7 +20,7 @@ func TestSeriesCatalogClient_Search_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	_, err := client.Search(context.Background(), "q", 10)
+	_, err := client.Search(context.Background(), "q", 10, "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse series catalog response")
 }
@@ -35,7 +35,7 @@ func TestSeriesCatalogClient_Get_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	_, err := client.Get(context.Background(), "s-1")
+	_, err := client.Get(context.Background(), "s-1", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse series response")
 }
@@ -50,7 +50,7 @@ func TestRecommendationClient_GetNextRecommendation_UnmarshalError(t *testing.T)
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	_, err := client.GetNextRecommendation(context.Background(), "u1", "tok")
+	_, err := client.GetNextRecommendation(context.Background(), "u1", "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse recommendation response")
 }
@@ -65,7 +65,7 @@ func TestUserTrackingClient_ListTracking_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.ListTracking(context.Background(), "u1", "", 1, 10, "tok")
+	_, err := client.ListTracking(context.Background(), "u1", "", 1, 10, "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse user tracking response")
 }
@@ -80,7 +80,7 @@ func TestUserTrackingClient_GetTracking_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetTracking(context.Background(), "u1", "s-1", "tok")
+	_, err := client.GetTracking(context.Background(), "u1", "s-1", "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse tracking response")
 }
@@ -95,7 +95,7 @@ func TestUserTrackingClient_StartTracking_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.StartTracking(context.Background(), "u1", "s-1", "WATCHING", "tok")
+	_, err := client.StartTracking(context.Background(), "u1", "s-1", "WATCHING", "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse tracking response")
 }
@@ -111,7 +111,7 @@ func TestUserTrackingClient_UpdateProgress_UnmarshalError(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
 	req := UpdateProgressRequest{}
-	_, err := client.UpdateProgress(context.Background(), "u1", "s-1", req, "tok")
+	_, err := client.UpdateProgress(context.Background(), "u1", "s-1", req, "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse tracking response")
 }
@@ -125,7 +125,7 @@ func TestUserTrackingClient_GetWantToWatchList_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetWantToWatchList(context.Background(), "u1", "tok")
+	_, err := client.GetWantToWatchList(context.Background(), "u1", "tok", "")
 	assert.Error(t, err)
 }
 
@@ -138,6 +138,6 @@ func TestUserTrackingClient_RateSeason_GetError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.RateSeason(context.Background(), "u1", "s-missing", 1, 8, "tok")
+	_, err := client.RateSeason(context.Background(), "u1", "s-missing", 1, 8, "tok", "")
 	assert.Error(t, err)
 }

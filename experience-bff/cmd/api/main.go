@@ -15,6 +15,7 @@ import (
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/handlers"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
+	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 )
 
@@ -98,6 +99,17 @@ func redactHeaderValue(value string) string {
 	return "[REDACTED]"
 }
 
+func resolveLocale(request events.APIGatewayV2HTTPRequest) string {
+	locale := request.Headers["accept-language"]
+	if locale == "" {
+		locale = request.Headers["Accept-Language"]
+	}
+	if locale == "" {
+		return "pt-BR"
+	}
+	return i18n.ParseAcceptLanguage(locale, "pt-BR", "pt-BR", "en-US", "es")
+}
+
 func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	log.Info("Received request", map[string]interface{}{
 		"path":                  request.RawPath,
@@ -142,20 +154,22 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	path := request.RawPath
 	method := request.RequestContext.HTTP.Method
 
+	locale := resolveLocale(request)
+
 	// Dashboard routes
 	if path == "/dashboard" && method == "GET" {
-		resp, handlerErr := dashboardHandler.Handle(ctx, request)
+		resp, handlerErr := dashboardHandler.Handle(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
 	// Series routes
 	if path == "/series" && method == "GET" {
-		resp, handlerErr := seriesHandler.HandleSearch(ctx, request)
+		resp, handlerErr := seriesHandler.HandleSearch(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 	if strings.HasPrefix(path, "/series/") && method == "GET" {
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/series/")
-		resp, handlerErr := seriesHandler.HandleGet(ctx, request)
+		resp, handlerErr := seriesHandler.HandleGet(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
@@ -163,10 +177,10 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if path == "/tracking" {
 		switch method {
 		case "GET":
-			resp, handlerErr := trackingHandler.HandleList(ctx, request)
+			resp, handlerErr := trackingHandler.HandleList(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		case "POST":
-			resp, handlerErr := trackingHandler.HandleCreate(ctx, request)
+			resp, handlerErr := trackingHandler.HandleCreate(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}
 	}
@@ -174,17 +188,17 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/tracking/")
 		switch method {
 		case "PUT":
-			resp, handlerErr := trackingHandler.HandleUpdate(ctx, request)
+			resp, handlerErr := trackingHandler.HandleUpdate(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		case "DELETE":
-			resp, handlerErr := trackingHandler.HandleDelete(ctx, request)
+			resp, handlerErr := trackingHandler.HandleDelete(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}
 	}
 
 	// Recommendation routes
 	if path == "/recommendation/next" && method == "GET" {
-		resp, handlerErr := recommendationHandler.Handle(ctx, request)
+		resp, handlerErr := recommendationHandler.Handle(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 

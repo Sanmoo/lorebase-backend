@@ -23,7 +23,7 @@ func NewTrackingHandler(client *clients.UserTrackingClient, log httputil.Logger)
 }
 
 // HandleList handles GET /tracking?status={status} requests
-func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
@@ -50,7 +50,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 	}
 
 	includeSeries := request.QueryStringParameters["includeSeries"] == "true"
-	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken, includeSeries)
+	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken, locale, includeSeries)
 	if err != nil {
 		return h.serviceError("list tracking failed", err), nil
 	}
@@ -71,7 +71,7 @@ type CreateTrackingRequest struct {
 }
 
 // HandleCreate handles POST /tracking requests
-func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
@@ -94,7 +94,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		req.Status = "WANT_TO_WATCH"
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken)
+	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}
@@ -117,7 +117,7 @@ type UpdateTrackingRequest struct {
 }
 
 // HandleUpdate handles PUT /tracking/{id} requests
-func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
@@ -145,7 +145,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 		SeasonRatings: req.SeasonRatings,
 	}
 
-	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken)
+	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken, locale)
 	if err != nil {
 		return h.serviceError("update tracking failed", err), nil
 	}
@@ -160,7 +160,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 }
 
 // HandleDelete handles DELETE /tracking/{id} requests
-func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
@@ -176,7 +176,7 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
 	}
 
-	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken); err != nil {
+	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken, locale); err != nil {
 		return h.serviceError("delete tracking failed", err), nil
 	}
 

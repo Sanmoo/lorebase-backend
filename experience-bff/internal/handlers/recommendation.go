@@ -35,7 +35,7 @@ func NewRecommendationHandler(client *clients.RecommendationClient, seriesCatalo
 }
 
 // Handle handles GET /recommendation/next requests
-func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
@@ -46,7 +46,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	recommendation, err := h.client.GetNextRecommendation(ctx, userID, authToken)
+	recommendation, err := h.client.GetNextRecommendation(ctx, userID, authToken, locale)
 	if err != nil {
 		return h.serviceError("get recommendation failed", err), nil
 	}
@@ -57,7 +57,7 @@ func (h *RecommendationHandler) Handle(ctx context.Context, request events.APIGa
 		Reason:        recommendation.Reason,
 	}
 
-	series, err := h.seriesCatalogClient.Get(ctx, recommendation.SeriesID)
+	series, err := h.seriesCatalogClient.Get(ctx, recommendation.SeriesID, locale)
 	if err == nil {
 		response.Series = series
 	}

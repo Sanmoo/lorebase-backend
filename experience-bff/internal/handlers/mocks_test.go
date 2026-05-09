@@ -10,8 +10,8 @@ import (
 
 type MockDashboardBuilder struct{ mock.Mock }
 
-func (m *MockDashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string) (*dto.DashboardResponse, error) {
-	args := m.Called(ctx, userID, pageSize, authToken)
+func (m *MockDashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string, locale string) (*dto.DashboardResponse, error) {
+	args := m.Called(ctx, userID, pageSize, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -20,16 +20,16 @@ func (m *MockDashboardBuilder) Build(ctx context.Context, userID string, pageSiz
 
 type MockSeriesGetter struct{ mock.Mock }
 
-func (m *MockSeriesGetter) Search(ctx context.Context, query string, limit int) (*clients.SearchResponse, error) {
-	args := m.Called(ctx, query, limit)
+func (m *MockSeriesGetter) Search(ctx context.Context, query string, limit int, locale string) (*clients.SearchResponse, error) {
+	args := m.Called(ctx, query, limit, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.SearchResponse), args.Error(1)
 }
 
-func (m *MockSeriesGetter) Get(ctx context.Context, seriesID string) (*clients.Series, error) {
-	args := m.Called(ctx, seriesID)
+func (m *MockSeriesGetter) Get(ctx context.Context, seriesID string, locale string) (*clients.Series, error) {
+	args := m.Called(ctx, seriesID, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -38,39 +38,39 @@ func (m *MockSeriesGetter) Get(ctx context.Context, seriesID string) (*clients.S
 
 type MockTrackingOperator struct{ mock.Mock }
 
-func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, includeSeries ...bool) (*clients.ListTrackingResponse, error) {
-	args := m.Called(ctx, userID, status, page, pageSize, authToken)
+func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error) {
+	args := m.Called(ctx, userID, status, page, pageSize, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.ListTrackingResponse), args.Error(1)
 }
 
-func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, seriesID, status, authToken string) (*clients.TrackedSeries, error) {
-	args := m.Called(ctx, userID, seriesID, status, authToken)
+func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, seriesID, status, authToken string, locale string) (*clients.TrackedSeries, error) {
+	args := m.Called(ctx, userID, seriesID, status, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.TrackedSeries), args.Error(1)
 }
 
-func (m *MockTrackingOperator) UpdateProgress(ctx context.Context, userID, seriesID string, req clients.UpdateProgressRequest, authToken string) (*clients.TrackedSeries, error) {
-	args := m.Called(ctx, userID, seriesID, req, authToken)
+func (m *MockTrackingOperator) UpdateProgress(ctx context.Context, userID, seriesID string, req clients.UpdateProgressRequest, authToken string, locale string) (*clients.TrackedSeries, error) {
+	args := m.Called(ctx, userID, seriesID, req, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.TrackedSeries), args.Error(1)
 }
 
-func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, seriesID, authToken string) error {
-	args := m.Called(ctx, userID, seriesID, authToken)
+func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, seriesID, authToken string, locale string) error {
+	args := m.Called(ctx, userID, seriesID, authToken, locale)
 	return args.Error(0)
 }
 
 type MockRecGetter struct{ mock.Mock }
 
-func (m *MockRecGetter) GetNextRecommendation(ctx context.Context, userID string, authToken string) (*clients.Recommendation, error) {
-	args := m.Called(ctx, userID, authToken)
+func (m *MockRecGetter) GetNextRecommendation(ctx context.Context, userID string, authToken string, locale string) (*clients.Recommendation, error) {
+	args := m.Called(ctx, userID, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}

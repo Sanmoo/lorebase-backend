@@ -41,7 +41,7 @@ func Test_buildSeriesSummary_WithSeriesData(t *testing.T) {
 func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
 
-	mockTracking.On("ListTracking", mock.Anything, "u1", "WATCHING", 1, 1000, "tok").
+	mockTracking.On("ListTracking", mock.Anything, "u1", "WATCHING", 1, 1000, "tok", "pt-BR").
 		Return(&clients.ListTrackingResponse{
 			Items: []clients.TrackedSeries{
 				{
@@ -66,7 +66,7 @@ func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 
 	builder := &DashboardBuilder{trackingLister: mockTracking}
 
-	section, err := builder.fetchSection(context.Background(), "u1", "WATCHING", 1, 1000, "tok")
+	section, err := builder.fetchSection(context.Background(), "u1", "WATCHING", 1, 1000, "tok", "pt-BR")
 	assert.NoError(t, err)
 	assert.Equal(t, 2, section.Total)
 	assert.Len(t, section.Items, 2)

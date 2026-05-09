@@ -30,7 +30,7 @@ func TestRecommendationClient_GetNextRecommendation(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	result, err := client.GetNextRecommendation(context.Background(), "user-1", "token")
+	result, err := client.GetNextRecommendation(context.Background(), "user-1", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "s-rec", result.SeriesID)
@@ -49,7 +49,7 @@ func TestRecommendationClient_GetNextRecommendation_WithAuthHeader(t *testing.T)
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	result, err := client.GetNextRecommendation(context.Background(), "user-1", "auth-token")
+	result, err := client.GetNextRecommendation(context.Background(), "user-1", "auth-token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 }
@@ -70,7 +70,7 @@ func TestRecommendationClient_GetRecommendations(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	results, err := client.GetRecommendations(context.Background(), "user-1", 1, "token")
+	results, err := client.GetRecommendations(context.Background(), "user-1", 1, "token", "")
 	require.NoError(t, err)
 	require.Len(t, results, 1)
 	assert.Equal(t, "s-rec", results[0].SeriesID)
@@ -86,7 +86,7 @@ func TestRecommendationClient_GetRecommendations_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	_, err := client.GetRecommendations(context.Background(), "user-1", 1, "token")
+	_, err := client.GetRecommendations(context.Background(), "user-1", 1, "token", "")
 	assert.Error(t, err)
 }
 
@@ -116,7 +116,7 @@ func TestRecommendationClient_GetRecommendationWithDetails(t *testing.T) {
 	recClient := NewRecommendationClient(lambdaClient, ts.URL)
 	catClient := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token")
+	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, rec)
 	require.NotNil(t, series)
@@ -144,7 +144,7 @@ func TestRecommendationClient_GetRecommendationWithDetails_SeriesNotFound(t *tes
 	recClient := NewRecommendationClient(lambdaClient, ts.URL)
 	catClient := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token")
+	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, rec)
 	assert.Nil(t, series)
@@ -160,7 +160,7 @@ func TestRecommendationClient_GetRecommendationWithDetails_RecError(t *testing.T
 	recClient := NewRecommendationClient(lambdaClient, ts.URL)
 	catClient := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token")
+	rec, series, err := recClient.GetRecommendationWithDetails(context.Background(), "user-1", catClient, "token", "")
 	assert.Error(t, err)
 	assert.Nil(t, rec)
 	assert.Nil(t, series)
@@ -176,6 +176,6 @@ func TestRecommendationClient_GetNextRecommendation_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewRecommendationClient(lambdaClient, ts.URL)
 
-	_, err := client.GetNextRecommendation(context.Background(), "user-1", "token")
+	_, err := client.GetNextRecommendation(context.Background(), "user-1", "token", "")
 	assert.Error(t, err)
 }
