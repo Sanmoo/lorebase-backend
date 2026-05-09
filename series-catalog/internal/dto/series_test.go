@@ -6,6 +6,7 @@ import (
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFromDomain_Success(t *testing.T) {
@@ -140,6 +141,54 @@ func TestFromDomain_NewFields(t *testing.T) {
 	assert.Equal(t, "2023-01-15", resp.FirstAirDate)
 	assert.Equal(t, []string{"Netflix", "HBO"}, resp.Networks)
 	assert.Equal(t, "Returning Series", resp.Status)
+}
+
+func TestFromDomain_WithEnrichment(t *testing.T) {
+	s := &domain.Series{
+		SeriesId:      domain.NewSeriesId("789"),
+		Title:         "Enriched Show",
+		Description:   "A show with TMDB data",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "/poster.jpg",
+		BackdropUrl:   "/backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix"},
+		TmdbId:        "789",
+		Status:        "Ended",
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		TmdbEnrichment: &domain.TmdbEnrichment{
+			VoteAverage:      9.0,
+			VoteCount:        2000,
+			Popularity:       150.0,
+			OriginCountry:    []string{"US"},
+			EpisodeRunTime:   []int{50},
+			NumberOfEpisodes: 50,
+			CreatedBy:        []string{"Showrunner"},
+			Type:             "Scripted",
+			LastEpisodeToAir: &domain.EpisodeAirInfo{
+				AirDate:       "2024-01-01",
+				EpisodeNumber: 50,
+				SeasonNumber:  5,
+				Name:          "The End",
+				Overview:      "Series finale",
+			},
+		},
+	}
+
+	resp := FromDomain(s)
+	assert.Equal(t, 9.0, resp.VoteAverage)
+	assert.Equal(t, 2000, resp.VoteCount)
+	assert.Equal(t, 150.0, resp.Popularity)
+	assert.Equal(t, []string{"US"}, resp.OriginCountry)
+	assert.Equal(t, []int{50}, resp.EpisodeRunTime)
+	assert.Equal(t, 50, resp.NumberOfEpisodes)
+	assert.Equal(t, []string{"Showrunner"}, resp.CreatedBy)
+	assert.Equal(t, "Scripted", resp.Type)
+	require.NotNil(t, resp.LastEpisodeToAir)
+	assert.Equal(t, "The End", resp.LastEpisodeToAir.Name)
+	assert.Nil(t, resp.NextEpisodeToAir)
 }
 
 func TestSeriesBatchResponse_Empty(t *testing.T) {
