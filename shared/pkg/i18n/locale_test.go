@@ -40,3 +40,18 @@ func TestParseAcceptLanguage_NoSupportedReturnsDefault(t *testing.T) {
 	locale := ParseAcceptLanguage("fr-FR,de-DE", "en-US", "pt-BR", "es")
 	assert.Equal(t, "en-US", locale)
 }
+
+func TestParseAcceptLanguage_ZeroQualitySkipped(t *testing.T) {
+	locale := ParseAcceptLanguage("de-DE;q=0, pt-BR;q=1.0", "en-US", "pt-BR", "es")
+	assert.Equal(t, "pt-BR", locale)
+}
+
+func TestParseAcceptLanguage_MalformedQualityIgnored(t *testing.T) {
+	locale := ParseAcceptLanguage("pt-BR;q=abc", "en-US", "pt-BR", "es")
+	assert.Equal(t, "pt-BR", locale)
+}
+
+func TestParseAcceptLanguage_EmptyPartsIgnored(t *testing.T) {
+	locale := ParseAcceptLanguage("pt-BR,,en-US", "en-US", "pt-BR", "es")
+	assert.Equal(t, "pt-BR", locale)
+}

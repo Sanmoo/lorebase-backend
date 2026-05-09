@@ -15,6 +15,7 @@ var varPattern = regexp.MustCompile(`<([^>]+)>`)
 
 func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient) {
 	sc.Step("^faço `(GET|DELETE) ([^`]+)`$", httpDo(state, client))
+	sc.Step("^faço `(GET|DELETE) ([^`]+)` com header \"([^:]+): ([^\"]+)\"$", httpDoWithHeader(state, client))
 	sc.Step("^faço `(POST|PUT) ([^`]+)`$", httpDoWithBody(state, client))
 	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
@@ -27,6 +28,18 @@ func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx conte
 	return func(ctx context.Context, method, rawPath string) error {
 		resolvedPath := resolveVars(rawPath, state)
 		resp, err := client.Request(method, resolvedPath, nil)
+		if err != nil {
+			return err
+		}
+		state.LastResponse = resp
+		return nil
+	}
+}
+
+func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
+	return func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
+		resolvedPath := resolveVars(rawPath, state)
+		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, map[string]string{headerKey: headerValue})
 		if err != nil {
 			return err
 		}

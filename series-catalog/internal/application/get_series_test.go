@@ -273,6 +273,92 @@ func TestGetSeriesUseCase_PartialTmdbFails(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestGetSeriesUseCase_PartialLocaleMiss(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "12345"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Original Title",
+		Description:   "Original description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Original", Description: "Descrição", PosterUrl: "http://poster-pt.jpg"},
+		},
+	}
+
+	enrichedDetails := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "English Title",
+		Description:   "English description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		BackdropUrl:   "http://backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix"},
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 12345, "en-US").Return(enrichedDetails, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "en-US")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "English Title", result.Title)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_PartialLocaleMissTmdbFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "12345"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Original Title",
+		Description:   "Original description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Original", Description: "Descrição", PosterUrl: "http://poster-pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 12345, "en-US").Return(nil, errors.New("tmdb API error"))
+
+	result, err := uc.Execute(ctx, id, "en-US")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "Original Title", result.Title)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestGetSeriesUseCase_InvalidSeriesID(t *testing.T) {
 	mockTmdb := new(MockTmdbClient)
 	mockRepo := new(MockSeriesRepository)
