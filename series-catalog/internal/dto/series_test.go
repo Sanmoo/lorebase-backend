@@ -191,6 +191,37 @@ func TestFromDomain_WithEnrichment(t *testing.T) {
 	assert.Nil(t, resp.NextEpisodeToAir)
 }
 
+func TestFromDomain_WithNextEpisodeOnly(t *testing.T) {
+	s := &domain.Series{
+		SeriesId:      domain.NewSeriesId("999"),
+		Title:         "Ongoing Show",
+		Description:   "Still airing",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  3,
+		TmdbId:        "999",
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		TmdbEnrichment: &domain.TmdbEnrichment{
+			VoteAverage: 7.5,
+			VoteCount:   500,
+			Popularity:  80.0,
+			NextEpisodeToAir: &domain.EpisodeAirInfo{
+				AirDate:       "2024-06-01",
+				EpisodeNumber: 4,
+				SeasonNumber:  3,
+				Name:          "Upcoming",
+				Overview:      "Next episode",
+			},
+		},
+	}
+
+	resp := FromDomain(s)
+	assert.Nil(t, resp.LastEpisodeToAir)
+	require.NotNil(t, resp.NextEpisodeToAir)
+	assert.Equal(t, "Upcoming", resp.NextEpisodeToAir.Name)
+	assert.Equal(t, 7.5, resp.VoteAverage)
+}
+
 func TestSeriesBatchResponse_Empty(t *testing.T) {
 	resp := SeriesBatchResponse{Series: []SeriesResponse{}}
 	assert.Empty(t, resp.Series)

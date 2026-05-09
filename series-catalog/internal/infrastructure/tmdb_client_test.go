@@ -192,7 +192,40 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 						Description:     "Full details",
 						NumberOfSeasons: 5,
 						PosterPath:      "/details.jpg",
+						BackdropPath:    "/backdrop.jpg",
+						FirstAirDate:    "2023-01-15",
+						Networks: []struct {
+							Name string `json:"name"`
+						}{
+							{Name: "Netflix"},
+						},
 						Status:          "Ended",
+						VoteAverage:     8.2,
+						VoteCount:       500,
+						Popularity:      100.0,
+						OriginCountry:   []string{"US"},
+						EpisodeRunTime:  []int{60},
+						NumberOfEpisodes: 10,
+						CreatedBy: []struct {
+							Name string `json:"name"`
+						}{
+							{Name: "Creator Name"},
+						},
+						Type: "Scripted",
+						LastEpisodeToAir: &tmdbEpisodeAirInfo{
+							AirDate:       "2024-01-01",
+							EpisodeNumber: 10,
+							SeasonNumber:  5,
+							Name:          "Finale",
+							Overview:      "The finale",
+						},
+						NextEpisodeToAir: &tmdbEpisodeAirInfo{
+							AirDate:       "2024-06-01",
+							EpisodeNumber: 11,
+							SeasonNumber:  6,
+							Name:          "Next Ep",
+							Overview:      "Upcoming episode",
+						},
 						Genres: []struct {
 							Id   int    `json:"id"`
 							Name string `json:"name"`
@@ -214,9 +247,32 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 	assert.Equal(t, "https://image.tmdb.org/t/p/w500/details.jpg", series.PosterUrl)
 	assert.Equal(t, "789", series.TmdbId)
 	assert.Equal(t, "Ended", series.Status)
+	assert.Equal(t, "pt-BR", series.Language)
+	require.NotNil(t, series.TmdbEnrichment)
+	assert.Equal(t, 8.2, series.TmdbEnrichment.VoteAverage)
+	assert.Equal(t, 500, series.TmdbEnrichment.VoteCount)
+	assert.Equal(t, 100.0, series.TmdbEnrichment.Popularity)
+	assert.Equal(t, []string{"US"}, series.TmdbEnrichment.OriginCountry)
+	assert.Equal(t, []int{60}, series.TmdbEnrichment.EpisodeRunTime)
+	assert.Equal(t, 10, series.TmdbEnrichment.NumberOfEpisodes)
+	assert.Equal(t, []string{"Creator Name"}, series.TmdbEnrichment.CreatedBy)
+	assert.Equal(t, "Scripted", series.TmdbEnrichment.Type)
+	require.NotNil(t, series.TmdbEnrichment.LastEpisodeToAir)
+	assert.Equal(t, "Finale", series.TmdbEnrichment.LastEpisodeToAir.Name)
+	assert.Equal(t, "2024-01-01", series.TmdbEnrichment.LastEpisodeToAir.AirDate)
+	assert.Equal(t, 10, series.TmdbEnrichment.LastEpisodeToAir.EpisodeNumber)
+	assert.Equal(t, 5, series.TmdbEnrichment.LastEpisodeToAir.SeasonNumber)
+	assert.Equal(t, "The finale", series.TmdbEnrichment.LastEpisodeToAir.Overview)
+	require.NotNil(t, series.TmdbEnrichment.NextEpisodeToAir)
+	assert.Equal(t, "Next Ep", series.TmdbEnrichment.NextEpisodeToAir.Name)
+	assert.Equal(t, "2024-06-01", series.TmdbEnrichment.NextEpisodeToAir.AirDate)
+	assert.Equal(t, 11, series.TmdbEnrichment.NextEpisodeToAir.EpisodeNumber)
+	assert.Equal(t, 6, series.TmdbEnrichment.NextEpisodeToAir.SeasonNumber)
+	assert.Equal(t, "Upcoming episode", series.TmdbEnrichment.NextEpisodeToAir.Overview)
 
 	require.NotNil(t, capturedReq)
 	assert.Equal(t, "/3/tv/789", capturedReq.URL.Path)
+	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
 }
 
 func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
@@ -244,9 +300,10 @@ func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
 		},
 	}
 
-	series, err := client.GetSeriesDetails(context.Background(), 101, "")
+	series, err := client.GetSeriesDetails(context.Background(), 101, "en-US")
 	require.NoError(t, err)
 	assert.Equal(t, domain.GenreComedy, series.Genre)
+	assert.Equal(t, "en-US", series.Language)
 }
 
 func TestHttpTmdbClient_GetSeriesDetails_Non200(t *testing.T) {
@@ -424,6 +481,35 @@ func TestHttpTmdbClient_GetSeriesDetails_DecodeError(t *testing.T) {
 	}
 
 	series, err := client.GetSeriesDetails(context.Background(), 123, "")
+	assert.Error(t, err)
+	assert.Nil(t, series)
+}
+
+func TestHttpTmdbClient_GetSeriesDetails_EmptyTitle(t *testing.T) {
+	client := &HttpTmdbClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return jsonResponse(tmdbSeriesDetails{
+						Id:              999,
+						Title:           "",
+						Description:     "No title",
+						NumberOfSeasons: 1,
+						Genres: []struct {
+							Id   int    `json:"id"`
+							Name string `json:"name"`
+						}{
+							{Id: 18, Name: "Drama"},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	series, err := client.GetSeriesDetails(context.Background(), 999, "")
 	assert.Error(t, err)
 	assert.Nil(t, series)
 }
