@@ -302,15 +302,19 @@ func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 		Status:        record.Status,
 		LastUpdated:   record.LastUpdated,
 		SchemaVersion: record.SchemaVersion,
-		Localized:     make(map[string]domain.LocalizedData, len(record.Localized)),
-		LocaleFetchedAt: record.LocaleFetchedAt,
 	}
-	for locale, lr := range record.Localized {
-		s.Localized[locale] = domain.LocalizedData{
-			Title:       lr.Title,
-			Description: lr.Description,
-			PosterUrl:   lr.PosterUrl,
+	if record.Localized != nil {
+		s.Localized = make(map[string]domain.LocalizedData, len(record.Localized))
+		for locale, lr := range record.Localized {
+			s.Localized[locale] = domain.LocalizedData{
+				Title:       lr.Title,
+				Description: lr.Description,
+				PosterUrl:   lr.PosterUrl,
+			}
 		}
+	}
+	if record.LocaleFetchedAt != nil {
+		s.LocaleFetchedAt = record.LocaleFetchedAt
 	}
 	return s
 }
