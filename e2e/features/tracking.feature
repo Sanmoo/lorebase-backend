@@ -18,12 +18,15 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
     Então o status é `201`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "trackingId": "<any-string>",
+      "userId": "<any-string>",
       "seriesId": "46260",
-      "status": "WANT_TO_WATCH"
+      "status": "WANT_TO_WATCH",
+      "addedAt": "<any-string>",
+      "lastUpdated": "<any-string>"
     }
     """
 
@@ -38,11 +41,16 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
+      "trackingId": "<any-string>",
+      "userId": "<any-string>",
+      "seriesId": "46260",
       "status": "COMPLETED",
-      "seriesRating": 8
+      "seriesRating": 8,
+      "addedAt": "<any-string>",
+      "lastUpdated": "<any-string>"
     }
     """
     Quando faço `PUT /tracking/46260`
@@ -56,11 +64,33 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
+      "trackingId": "<any-string>",
+      "userId": "<any-string>",
+      "seriesId": "46260",
       "status": "COMPLETED",
-      "seriesRating": 8
+      "seriesRating": 8,
+      "seasonRatings": [
+        {
+          "seasonNumber": 1,
+          "rating": 7,
+          "ratedAt": "<any-string>"
+        },
+        {
+          "seasonNumber": 2,
+          "rating": 8,
+          "ratedAt": "<any-string>"
+        },
+        {
+          "seasonNumber": 3,
+          "rating": 9,
+          "ratedAt": "<any-string>"
+        }
+      ],
+      "addedAt": "<any-string>",
+      "lastUpdated": "<any-string>"
     }
     """
 
@@ -71,13 +101,22 @@ Funcionalidade: Gerenciamento de Tracking
     E que eu acompanho "Stranger Things" como "WANT_TO_WATCH"
     Quando faço `GET /tracking?status=COMPLETED`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "items": [
-        {"seriesId": "46260", "status": "COMPLETED"}
+        {
+          "trackingId": "<any-string>",
+          "userId": "<any-string>",
+          "seriesId": "46260",
+          "status": "COMPLETED",
+          "addedAt": "<any-string>",
+          "lastUpdated": "<any-string>"
+        }
       ],
-      "totalCount": 1
+      "totalCount": 1,
+      "page": 1,
+      "pageSize": 10
     }
     """
 
@@ -88,29 +127,46 @@ Funcionalidade: Gerenciamento de Tracking
     E que eu acompanho "Stranger Things" como "WATCHING"
     Quando faço `GET /tracking?includeSeries=true`
     Então o status é `200`
-    E o body da resposta contém:
+    E o body da resposta é:
     """
     {
       "items": [
         {
+          "trackingId": "<any-string>",
+          "userId": "<any-string>",
           "seriesId": "46260",
           "status": "WANT_TO_WATCH",
           "series": {
             "tmdbId": 46260,
             "title": "O Ensaio",
+            "overview": "Brazilian comedy sketch series.",
+            "genres": ["Comedy"],
+            "seasonCount": 4,
             "status": "Ended"
-          }
+          },
+          "addedAt": "<any-string>",
+          "lastUpdated": "<any-string>"
         },
         {
+          "trackingId": "<any-string>",
+          "userId": "<any-string>",
           "seriesId": "66732",
           "status": "WATCHING",
           "series": {
             "tmdbId": 66732,
             "title": "Stranger Things",
+            "overview": "When a young boy vanishes, a small town uncovers a mystery.",
+            "genres": ["Drama"],
+            "seasonCount": 5,
             "status": "Returning Series"
-          }
+          },
+          "addedAt": "<any-string>",
+          "lastUpdated": "<any-string>"
         }
-      ]
+      ],
+      "totalCount": 2,
+      "page": 1,
+      "pageSize": 10
     }
     """
 
