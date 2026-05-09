@@ -75,6 +75,13 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 					"",
 				)
 				if err == nil {
+					series.Language = locale
+					series.UpdateEnrichment(&domain.TmdbEnrichment{
+						VoteAverage:   tmdbResult.VoteAverage,
+						VoteCount:     tmdbResult.VoteCount,
+						Popularity:    tmdbResult.Popularity,
+						OriginCountry: tmdbResult.OriginCountry,
+					})
 					series.SetLocalizedData(locale, tmdbResult.Title, tmdbResult.Description, tmdbResult.PosterUrl)
 					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
 					}

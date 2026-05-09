@@ -119,7 +119,7 @@ func TestSearchSeriesUseCase_LimitBoundary(t *testing.T) {
 	cacheResults := make([]*domain.Series, 3)
 	for i := 0; i < 3; i++ {
 		cacheResults[i] = &domain.Series{
-			SeriesId: domain.NewSeriesId(string(rune('x'+i))),
+			SeriesId: domain.NewSeriesId(string(rune('x' + i))),
 			Title:    "Series " + string(rune('x'+i)),
 		}
 	}
@@ -165,7 +165,7 @@ func TestSearchSeriesUseCase_Limit(t *testing.T) {
 	cacheResults := make([]*domain.Series, 5)
 	for i := 0; i < 5; i++ {
 		cacheResults[i] = &domain.Series{
-			SeriesId: domain.NewSeriesId(string(rune('a'+i))),
+			SeriesId: domain.NewSeriesId(string(rune('a' + i))),
 			Title:    "Series " + string(rune('a'+i)),
 		}
 	}
@@ -293,7 +293,6 @@ func TestSearchSeriesUseCase_CacheDeduplicationUsesTmdbID(t *testing.T) {
 	mockTmdb.AssertExpectations(t)
 }
 
-
 func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 	mockTmdb := new(MockTmdbClient)
 	mockRepo := new(MockSeriesRepository)
@@ -303,13 +302,17 @@ func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 
 	mockTmdb.On("SearchSeries", mock.Anything, "test", mock.Anything).Return([]ports.TmdbSearchResult{
 		{
-			Id:           123,
-			Title:        "Test Show",
-			Description:  "A show",
-			Genre:        "Drama",
-			PosterUrl:    "http://poster.jpg",
-			BackdropUrl:  "http://backdrop.jpg",
-			FirstAirDate: "2023-01-15",
+			Id:            123,
+			Title:         "Test Show",
+			Description:   "A show",
+			Genre:         "Drama",
+			PosterUrl:     "http://poster.jpg",
+			BackdropUrl:   "http://backdrop.jpg",
+			FirstAirDate:  "2023-01-15",
+			VoteAverage:   8.7,
+			VoteCount:     42,
+			Popularity:    99.1,
+			OriginCountry: []string{"US"},
 		},
 	}, nil)
 
@@ -322,6 +325,17 @@ func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 	assert.Len(t, results, 1)
 	assert.Equal(t, "http://backdrop.jpg", results[0].Series.BackdropUrl)
 	assert.Equal(t, "2023-01-15", results[0].Series.FirstAirDate)
+	assert.Equal(t, "pt-BR", results[0].Series.Language)
+	assert.NotNil(t, results[0].Series.TmdbEnrichment)
+	assert.Equal(t, 8.7, results[0].Series.TmdbEnrichment.VoteAverage)
+	assert.Equal(t, 42, results[0].Series.TmdbEnrichment.VoteCount)
+	assert.Equal(t, 99.1, results[0].Series.TmdbEnrichment.Popularity)
+	assert.Equal(t, []string{"US"}, results[0].Series.TmdbEnrichment.OriginCountry)
+	localized, ok := results[0].Series.Localized["pt-BR"]
+	assert.True(t, ok)
+	assert.Equal(t, "Test Show", localized.Title)
+	assert.Equal(t, "A show", localized.Description)
+	assert.Equal(t, "http://poster.jpg", localized.PosterUrl)
 }
 
 func TestSearchSeriesUseCase_CachedSeasonCount(t *testing.T) {
