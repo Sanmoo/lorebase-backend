@@ -30,6 +30,8 @@ coverage.html
 # go-mutesting report artifacts
 report.json
 
-# Lambda build artifacts
+# Lambda build artifacts (go build -o api ./cmd/api)
 /series-catalog/api
 /experience-bff/api
+/user-tracking/api
+/recommendation/api
