@@ -6,22 +6,30 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
-const CurrentSchemaVersion = 2
+const CurrentSchemaVersion = 3
+
+type LocalizedData struct {
+	Title       string
+	Description string
+	PosterUrl   string
+}
 
 type Series struct {
-	SeriesId      SeriesId
-	Title         string
-	Description   string
-	Genre         Genre
-	TotalSeasons  int
-	PosterUrl     string
-	BackdropUrl   string
-	FirstAirDate  string
-	Networks      []string
-	TmdbId        string
-	Status        string
-	LastUpdated   time.Time
-	SchemaVersion int
+	SeriesId        SeriesId
+	Title           string
+	Description     string
+	Genre           Genre
+	TotalSeasons    int
+	PosterUrl       string
+	BackdropUrl     string
+	FirstAirDate    string
+	Networks        []string
+	TmdbId          string
+	Status          string
+	LastUpdated     time.Time
+	SchemaVersion   int
+	Localized       map[string]LocalizedData    `json:"localized,omitempty"`
+	LocaleFetchedAt map[string]time.Time         `json:"localeFetchedAt,omitempty"`
 }
 
 func NewSeries(id SeriesId, title, description string, genre Genre, totalSeasons int, posterUrl, backdropUrl, firstAirDate string, networks []string, tmdbId string, status string) (*Series, error) {
@@ -90,4 +98,32 @@ func (s *Series) UpdateMetadata(title, description string, genre Genre, totalSea
 
 func (s *Series) NeedsMetadataEnrichment() bool {
 	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0
+}
+
+func (s *Series) SetLocalizedData(locale, title, description, posterUrl string) {
+	if s.Localized == nil {
+		s.Localized = make(map[string]LocalizedData)
+	}
+	if s.LocaleFetchedAt == nil {
+		s.LocaleFetchedAt = make(map[string]time.Time)
+	}
+	s.Localized[locale] = LocalizedData{
+		Title:       title,
+		Description: description,
+		PosterUrl:   posterUrl,
+	}
+	s.LocaleFetchedAt[locale] = time.Now().UTC()
+}
+
+func (s *Series) ApplyLocale(locale string) {
+	if s.Localized == nil {
+		return
+	}
+	ld, ok := s.Localized[locale]
+	if !ok {
+		return
+	}
+	s.Title = ld.Title
+	s.Description = ld.Description
+	s.PosterUrl = ld.PosterUrl
 }
