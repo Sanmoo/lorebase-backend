@@ -18,6 +18,7 @@ import (
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/application"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/dto"
@@ -270,11 +271,15 @@ func handleGetSeries(ctx context.Context, request events.APIGatewayV2HTTPRequest
 
 func resolveLocale(request events.APIGatewayV2HTTPRequest) string {
 	if locale := request.QueryStringParameters["locale"]; locale != "" {
-		return locale
+		return i18n.ParseAcceptLanguage(locale, "pt-BR", "pt-BR", "en-US", "es")
 	}
 	if headers := request.Headers; headers != nil {
-		if locale := headers["accept-language"]; locale != "" {
-			return locale
+		locale := headers["accept-language"]
+		if locale == "" {
+			locale = headers["Accept-Language"]
+		}
+		if locale != "" {
+			return i18n.ParseAcceptLanguage(locale, "pt-BR", "pt-BR", "en-US", "es")
 		}
 	}
 	return "pt-BR"
