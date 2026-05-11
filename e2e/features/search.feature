@@ -78,8 +78,7 @@ Funcionalidade: Busca de Séries
         "episodeNumber": "<any-number>",
         "seasonNumber": "<any-number>",
         "name": "<any-string>",
-          "overview": "<any-string>"
-        }
+        "overview": "<any-string>"
       },
       "status": "<any-string>",
       "createdAt": "<any-string>"
