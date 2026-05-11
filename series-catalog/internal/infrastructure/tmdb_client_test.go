@@ -483,3 +483,25 @@ func TestHttpTmdbClient_buildBackdropUrl(t *testing.T) {
 	assert.Equal(t, "", client.buildBackdropUrl(""))
 	assert.Equal(t, "https://image.tmdb.org/t/p/w1280/path.jpg", client.buildBackdropUrl("/path.jpg"))
 }
+
+func TestResolveLanguage(t *testing.T) {
+	c := &HttpTmdbClient{}
+
+	tests := []struct {
+		name   string
+		locale string
+		want   string
+	}{
+		{"default empty", "", "pt-BR"},
+		{"pt-BR explicit", "pt-BR", "pt-BR"},
+		{"en-US explicit", "en-US", "en-US"},
+		{"es explicit", "es", "es"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			got := c.resolveLanguage(tt.locale)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
