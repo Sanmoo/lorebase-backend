@@ -115,6 +115,8 @@ deps:
 	done
 	@echo "=== Installing goreman ==="
 	@which goreman >/dev/null 2>&1 || go install github.com/mattn/goreman@latest
+	@echo "=== Installing go-mutesting ==="
+	@which go-mutesting >/dev/null 2>&1 || go install github.com/avito-tech/go-mutesting/cmd/go-mutesting@latest
 	@echo "=== All dependencies installed ==="
 
 # ── Local Dev: DynamoDB ───────────────────────────────────
