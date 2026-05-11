@@ -213,7 +213,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	locale := resolveLocale(request)
 
-	cacheKey := fmt.Sprintf("%s:%s:%t", userId, params["status"], includeSeries)
+	cacheKey := fmt.Sprintf("%s:%s:%t:%s", userId, params["status"], includeSeries, locale)
 	if cached := trackingCache.Get(cacheKey); cached != nil {
 		return successResponseFromBytes(cached)
 	}
