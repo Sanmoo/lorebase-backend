@@ -105,7 +105,7 @@ func (s *Series) UpdateEnrichment(e *TmdbEnrichment) {
 }
 
 func (s *Series) NeedsMetadataEnrichment(locale string) bool {
-	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0 || (language != "" && s.Language != "" && s.Language != language)
+	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0 || (locale != "" && s.Language != "" && s.Language != locale)
 }
 
 func (s *Series) SetLocalizedData(locale, title, description, posterUrl string) {
