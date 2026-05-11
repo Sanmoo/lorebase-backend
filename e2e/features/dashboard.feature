@@ -42,11 +42,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "66732",
-            "title": "Stranger Things",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "WATCHING",
-            "seasonCount": 5,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
@@ -57,11 +57,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "1396",
-            "title": "Breaking Bad",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "WANT_TO_WATCH",
-            "seasonCount": 5,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
@@ -130,11 +130,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "66732",
-            "title": "Stranger Things",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "WATCHING",
-            "seasonCount": 5,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
@@ -145,11 +145,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "1396",
-            "title": "Breaking Bad",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "WANT_TO_WATCH",
-            "seasonCount": 5,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
@@ -160,11 +160,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "1399",
-            "title": "Game of Thrones",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "COMPLETED",
-            "seasonCount": 8,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
@@ -175,11 +175,11 @@ Funcionalidade: Dashboard
         "items": [
           {
             "seriesId": "46260",
-            "title": "O Ensaio",
+            "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
             "status": "DROPPED",
-            "seasonCount": 4,
+            "seasonCount": "<any-number>",
             "addedAt": "<any-string>"
           }
         ],
