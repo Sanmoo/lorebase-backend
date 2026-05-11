@@ -136,9 +136,19 @@ dynamo-describe:
 		--region us-east-1
 
 # Mutation testing (requires go-mutesting installed)
+MUTATION_THRESHOLD := 0.65
 .PHONY: test-mutation
 test-mutation:
-	go-mutesting --config=.go-mutesting.yml ./internal/domain/... ./internal/application/...
+	@echo "Running mutation tests for series-catalog..."
+	@go-mutesting --config=.go-mutesting.yml ./internal/domain/... ./internal/application/... 2>&1 | tee /tmp/go-mutesting-series-catalog.out; \
+	SCORE=$$(grep -oP 'The mutation score is \K[0-9.]+' /tmp/go-mutesting-series-catalog.out); \
+	if [ -z "$$SCORE" ]; then \
+		echo "FAIL: Could not extract mutation score"; exit 1; \
+	elif awk "BEGIN {exit !($$SCORE < $(MUTATION_THRESHOLD))}"; then \
+		echo "FAIL: Mutation score $$SCORE is below threshold $(MUTATION_THRESHOLD)"; exit 1; \
+	else \
+		echo "PASS: Mutation score $$SCORE meets threshold $(MUTATION_THRESHOLD)"; \
+	fi
 
 # Default target
 all: build
