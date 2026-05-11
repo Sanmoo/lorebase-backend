@@ -546,3 +546,43 @@ func TestSearchSeries_LocalePropagation(t *testing.T) {
 		})
 	}
 }
+
+func TestGetSeriesDetails_LocalePropagation(t *testing.T) {
+	detailsJSON := `{"id": 1, "name": "Test", "overview": "desc", "genres": [], "number_of_seasons": 1, "poster_path": "", "backdrop_path": "", "first_air_date": "", "networks": [], "status": "Ended"}`
+
+	tests := []struct {
+		name         string
+		locale       string
+		wantLanguage string
+	}{
+		{"en-US", "en-US", "en-US"},
+		{"pt-BR", "pt-BR", "pt-BR"},
+		{"default empty", "", "pt-BR"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var capturedLanguage string
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				capturedLanguage = r.URL.Query().Get("language")
+				w.Header().Set("Content-Type", "application/json")
+				w.WriteHeader(http.StatusOK)
+				w.Write([]byte(detailsJSON))
+			}))
+			defer server.Close()
+
+			client := &HttpTmdbClient{
+				apiKey:     "test-key",
+				baseURL:    server.URL,
+				httpClient: server.Client(),
+			}
+
+			series, err := client.GetSeriesDetails(context.Background(), 1, tt.locale)
+			require.NoError(t, err)
+			require.NotNil(t, series)
+			assert.Equal(t, tt.wantLanguage, capturedLanguage,
+				"expected language=%s for locale=%q", tt.wantLanguage, tt.locale)
+		})
+	}
+}
