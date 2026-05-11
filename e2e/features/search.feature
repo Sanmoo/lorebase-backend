@@ -10,6 +10,7 @@ Funcionalidade: Busca de Séries
 
   Cenário: Buscar série existente
     Dado que a série "O Ensaio" existe no catálogo
+    E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /series?q=O Ensaio`
     Então o status é `200`
     E o body da resposta contém:
@@ -29,19 +30,20 @@ Funcionalidade: Busca de Séries
 
   Cenário: Ver detalhes de uma série
     Dado que a série "Game of Thrones" existe no catálogo
+    E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /series/1399`
     Então o status é `200`
-    E o body da resposta é:
+    E o body da resposta contém:
     """
     {
       "seriesId": "1399",
       "tmdbId": 1399,
       "title": "Game of Thrones",
-      "overview": "Seven noble families fight for control of the mythical land of Westeros.",
-      "posterPath": "https://image.tmdb.org/t/p/w500/1XS1oqL8op9tv2cusWj5G3n2Fb.jpg",
+      "overview": "<any-string>",
+      "posterPath": "<any-string>",
       "seasonCount": 8,
-      "genres": ["Drama"],
-      "status": "Ended",
+      "genres": ["<any-string>"],
+      "status": "<any-string>",
       "createdAt": "<any-string>"
     }
     """

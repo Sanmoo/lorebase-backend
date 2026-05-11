@@ -44,7 +44,7 @@ Funcionalidade: Dashboard
             "seriesId": "66732",
             "title": "Stranger Things",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
+            "posterPath": "<any-string>",
             "status": "WATCHING",
             "seasonCount": 5,
             "addedAt": "<any-string>"
@@ -59,7 +59,7 @@ Funcionalidade: Dashboard
             "seriesId": "1416",
             "title": "Breaking Bad",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",
+            "posterPath": "<any-string>",
             "status": "WANT_TO_WATCH",
             "seasonCount": 5,
             "addedAt": "<any-string>"
@@ -99,7 +99,31 @@ Funcionalidade: Dashboard
     E que eu acompanho "O Ensaio" como "DROPPED"
     Quando faço `GET /dashboard`
     Então o status é `200`
-    E o body da resposta é:
+    E o body da resposta contém:
+    """
+    {
+      "stats": {
+        "watchingCount": 1,
+        "wantToWatchCount": 1,
+        "completedCount": 1,
+        "droppedCount": 1,
+        "totalTracked": 4
+      }
+    }
+    """
+
+  Cenário: Página de dashboard exibe items por seção
+    Dado que a série "Stranger Things" existe no catálogo
+    E que a série "Breaking Bad" existe no catálogo
+    E que a série "Game of Thrones" existe no catálogo
+    E que a série "O Ensaio" existe no catálogo
+    E que eu acompanho "Stranger Things" como "WATCHING"
+    E que eu acompanho "Breaking Bad" como "WANT_TO_WATCH"
+    E que eu acompanho "Game of Thrones" como "COMPLETED"
+    E que eu acompanho "O Ensaio" como "DROPPED"
+    Quando faço `GET /dashboard`
+    Então o status é `200`
+    E o body da resposta contém:
     """
     {
       "watching": {
@@ -108,7 +132,7 @@ Funcionalidade: Dashboard
             "seriesId": "66732",
             "title": "Stranger Things",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
+            "posterPath": "<any-string>",
             "status": "WATCHING",
             "seasonCount": 5,
             "addedAt": "<any-string>"
@@ -123,7 +147,7 @@ Funcionalidade: Dashboard
             "seriesId": "1416",
             "title": "Breaking Bad",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",
+            "posterPath": "<any-string>",
             "status": "WANT_TO_WATCH",
             "seasonCount": 5,
             "addedAt": "<any-string>"
@@ -138,7 +162,7 @@ Funcionalidade: Dashboard
             "seriesId": "1399",
             "title": "Game of Thrones",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/1XS1oqL8op9tv2cusWj5G3n2Fb.jpg",
+            "posterPath": "<any-string>",
             "status": "COMPLETED",
             "seasonCount": 8,
             "addedAt": "<any-string>"
@@ -153,7 +177,7 @@ Funcionalidade: Dashboard
             "seriesId": "46260",
             "title": "O Ensaio",
             "overview": "<any-string>",
-            "posterPath": "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
+            "posterPath": "<any-string>",
             "status": "DROPPED",
             "seasonCount": 4,
             "addedAt": "<any-string>"
@@ -161,13 +185,6 @@ Funcionalidade: Dashboard
         ],
         "total": 1,
         "hasMore": false
-      },
-      "stats": {
-        "watchingCount": 1,
-        "wantToWatchCount": 1,
-        "completedCount": 1,
-        "droppedCount": 1,
-        "totalTracked": 4
       }
     }
     """

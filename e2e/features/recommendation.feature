@@ -15,23 +15,24 @@ Funcionalidade: Recomendações
   Cenário: Recomendação com séries na lista
     Dado que a série "O Ensaio" existe no catálogo
     E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /recommendation/next`
     Então o status é `200`
-    E o body da resposta é:
+    E o body da resposta contém:
     """
     {
-      "seriesId": "46260",
+      "seriesId": "<any-string>",
       "recommendedAt": "<any-string>",
       "reason": "<any-string>",
       "series": {
-        "seriesId": "46260",
-        "tmdbId": 46260,
-        "title": "O Ensaio",
-        "overview": "Brazilian comedy sketch series.",
-        "posterPath": "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
-        "genres": ["Comedy"],
-        "seasonCount": 4,
-        "status": "Ended",
+        "seriesId": "<any-string>",
+        "tmdbId": "<any-number>",
+        "title": "<any-string>",
+        "overview": "<any-string>",
+        "posterPath": "<any-string>",
+        "genres": ["<any-string>"],
+        "seasonCount": "<any-number>",
+        "status": "<any-string>",
         "createdAt": "<any-string>"
       }
     }

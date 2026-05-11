@@ -16,28 +16,39 @@ type SeriesCatalogClient struct {
 	serviceURL   string
 }
 
+// EpisodeAirInfo represents information about an episode that aired or will air
+type EpisodeAirInfo struct {
+	AirDate       string `json:"airDate,omitempty"`
+	EpisodeNumber int    `json:"episodeNumber,omitempty"`
+	SeasonNumber  int    `json:"seasonNumber,omitempty"`
+	Name          string `json:"name,omitempty"`
+	Overview      string `json:"overview,omitempty"`
+}
+
 // Series represents a series in the catalog
 type Series struct {
-	SeriesID         string   `json:"seriesId"`
-	TmdbID           int      `json:"tmdbId"`
-	Title            string   `json:"title"`
-	Overview         string   `json:"overview"`
-	PosterPath       string   `json:"posterPath,omitempty"`
-	BackdropPath     string   `json:"backdropPath,omitempty"`
-	FirstAirDate     string   `json:"firstAirDate,omitempty"`
-	Genres           []string `json:"genres,omitempty"`
-	Networks         []string `json:"networks,omitempty"`
-	SeasonCount      int      `json:"seasonCount"`
-	Status           string   `json:"status,omitempty"`
-	CreatedAt        string   `json:"createdAt"`
-	VoteAverage      float64  `json:"voteAverage,omitempty"`
-	VoteCount        int      `json:"voteCount,omitempty"`
-	Popularity       float64  `json:"popularity,omitempty"`
-	OriginCountry    []string `json:"originCountry,omitempty"`
-	EpisodeRunTime   []int    `json:"episodeRunTime,omitempty"`
-	NumberOfEpisodes int      `json:"numberOfEpisodes,omitempty"`
-	CreatedBy        []string `json:"createdBy,omitempty"`
-	Type             string   `json:"type,omitempty"`
+	SeriesID         string         `json:"seriesId"`
+	TmdbID           int            `json:"tmdbId"`
+	Title            string         `json:"title"`
+	Overview         string         `json:"overview"`
+	PosterPath       string         `json:"posterPath,omitempty"`
+	BackdropPath     string         `json:"backdropPath,omitempty"`
+	FirstAirDate     string         `json:"firstAirDate,omitempty"`
+	Genres           []string       `json:"genres,omitempty"`
+	Networks         []string       `json:"networks,omitempty"`
+	SeasonCount      int            `json:"seasonCount"`
+	Status           string         `json:"status,omitempty"`
+	CreatedAt        string         `json:"createdAt"`
+	VoteAverage      float64        `json:"voteAverage,omitempty"`
+	VoteCount        int            `json:"voteCount,omitempty"`
+	Popularity       float64        `json:"popularity,omitempty"`
+	OriginCountry    []string       `json:"originCountry,omitempty"`
+	EpisodeRunTime   []int          `json:"episodeRunTime,omitempty"`
+	NumberOfEpisodes int            `json:"numberOfEpisodes,omitempty"`
+	CreatedBy        []string       `json:"createdBy,omitempty"`
+	Type             string         `json:"type,omitempty"`
+	LastEpisodeToAir *EpisodeAirInfo `json:"lastEpisodeToAir,omitempty"`
+	NextEpisodeToAir *EpisodeAirInfo `json:"nextEpisodeToAir,omitempty"`
 }
 
 // SearchResult represents a search result from TMDB
