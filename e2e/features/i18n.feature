@@ -54,14 +54,12 @@ Funcionalidade: Internacionalização
   # e retorne dados frescos com o overview no idioma solicitado.
 
   Cenário: Dashboard retorna overview em português com Accept-Language: pt-BR
-    Dado que a série "Game of Thrones" existe no catálogo
     E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH" diretamente
     Quando faço `GET /dashboard` com header "Accept-Language: pt-BR"
     Então o status é `200`
     E o campo `wantToWatch.items[0].overview` contém `Em uma terra onde os verões`
 
   Cenário: Dashboard retorna overview em inglês com Accept-Language: en-US
-    Dado que a série "Game of Thrones" existe no catálogo
     E que eu acompanho "Game of Thrones" como "WANT_TO_WATCH" diretamente
     Quando faço `GET /dashboard` com header "Accept-Language: en-US"
     Então o status é `200`
