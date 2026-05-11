@@ -12,7 +12,6 @@ AWS_REGION         := us-east-1
 .PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel deploy-qa deploy-qa-parallel help stop test-e2e-qa
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
 .PHONY: $(addprefix test/,$(ALL_MODULES))
-.PHONY: $(addprefix _mut/,$(MUTATION_MODULES))
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
@@ -52,7 +51,6 @@ test-mutation:
 	@$(MAKE) -j$(MUTATION_JOBS) --output-sync=target \
 		$(addprefix _mut/,$(MUTATION_MODULES))
 
-.PHONY: $(addprefix _mut/,$(MUTATION_MODULES))
 _mut/%:
 	@echo "=== Running $* mutation tests ==="
 	@$(MAKE) -C $* test-mutation
