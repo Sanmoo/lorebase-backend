@@ -57,9 +57,19 @@ COVERAGE_MIN = 100
 include ../scripts/coverage-gate.mk
 
 # Mutation testing (requires go-mutesting installed)
+MUTATION_THRESHOLD := 0.70
 .PHONY: test-mutation
 test-mutation:
-	go-mutesting --config=.go-mutesting.yml ./internal/application/...
+	@echo "Running mutation tests for recommendation..."
+	@go-mutesting --config=.go-mutesting.yml ./internal/application/... 2>&1 | tee /tmp/go-mutesting-recommendation.out; \
+	SCORE=$$(grep -oP 'The mutation score is \K[0-9.]+' /tmp/go-mutesting-recommendation.out); \
+	if [ -z "$$SCORE" ]; then \
+		echo "FAIL: Could not extract mutation score"; exit 1; \
+	elif awk "BEGIN {exit !($$SCORE < $(MUTATION_THRESHOLD))}"; then \
+		echo "FAIL: Mutation score $$SCORE is below threshold $(MUTATION_THRESHOLD)"; exit 1; \
+	else \
+		echo "PASS: Mutation score $$SCORE meets threshold $(MUTATION_THRESHOLD)"; \
+	fi
 
 # Default target
 all: build
