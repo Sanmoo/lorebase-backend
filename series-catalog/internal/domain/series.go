@@ -104,7 +104,7 @@ func (s *Series) UpdateEnrichment(e *TmdbEnrichment) {
 	s.LastUpdated = time.Now().UTC()
 }
 
-func (s *Series) NeedsMetadataEnrichment(language string) bool {
+func (s *Series) NeedsMetadataEnrichment(locale string) bool {
 	return s.SchemaVersion < CurrentSchemaVersion || s.TotalSeasons == 0 || (language != "" && s.Language != "" && s.Language != language)
 }
 

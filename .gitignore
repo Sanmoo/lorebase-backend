@@ -37,3 +37,4 @@ report.json
 /recommendation/api
 cover.out
 .dynamodb-data
+*.cov.out

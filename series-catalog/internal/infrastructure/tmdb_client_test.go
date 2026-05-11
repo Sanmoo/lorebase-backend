@@ -96,7 +96,7 @@ func TestHttpTmdbClient_SearchSeries_Success(t *testing.T) {
 	assert.Equal(t, "/3/search/tv", capturedReq.URL.Path)
 	assert.Equal(t, "test-show", capturedReq.URL.Query().Get("query"))
 	assert.Equal(t, "fake-key", capturedReq.URL.Query().Get("api_key"))
-	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("language"))
+	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("locale"))
 }
 
 func TestHttpTmdbClient_SearchSeries_EmptyResults(t *testing.T) {
@@ -174,7 +174,7 @@ func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
 	assert.Empty(t, capturedReq.URL.Query().Get("api_key"))
 	assert.Equal(t, "Bearer eyJhbGciOiJIUzI1NiJ9.test", capturedReq.Header.Get("Authorization"))
 	assert.Equal(t, "application/json;charset=utf-8", capturedReq.Header.Get("Content-Type"))
-	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("language"))
+	assert.Equal(t, "en-US", capturedReq.URL.Query().Get("locale"))
 }
 
 func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
@@ -272,7 +272,7 @@ func TestHttpTmdbClient_GetSeriesDetails_Success(t *testing.T) {
 
 	require.NotNil(t, capturedReq)
 	assert.Equal(t, "/3/tv/789", capturedReq.URL.Path)
-	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("language"))
+	assert.Equal(t, "pt-BR", capturedReq.URL.Query().Get("locale"))
 }
 
 func TestHttpTmdbClient_GetSeriesDetails_MultipleGenres(t *testing.T) {
