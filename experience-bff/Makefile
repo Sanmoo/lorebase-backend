@@ -76,9 +76,19 @@ stop-all:
 	@pkill -f "sam local start-api" || true
 
 # Mutation testing (requires go-mutesting installed)
+MUTATION_THRESHOLD := 0.70
 .PHONY: test-mutation
 test-mutation:
-	go-mutesting --config=.go-mutesting.yml ./internal/aggregator/...
+	@echo "Running mutation tests for experience-bff..."
+	@go-mutesting --config=.go-mutesting.yml ./internal/aggregator/... 2>&1 | tee /tmp/go-mutesting-experience-bff.out; \
+	SCORE=$$(grep -oP 'The mutation score is \K[0-9.]+' /tmp/go-mutesting-experience-bff.out); \
+	if [ -z "$$SCORE" ]; then \
+		echo "FAIL: Could not extract mutation score"; exit 1; \
+	elif awk "BEGIN {exit !($$SCORE < $(MUTATION_THRESHOLD))}"; then \
+		echo "FAIL: Mutation score $$SCORE is below threshold $(MUTATION_THRESHOLD)"; exit 1; \
+	else \
+		echo "PASS: Mutation score $$SCORE meets threshold $(MUTATION_THRESHOLD)"; \
+	fi
 
 # Default target
 all: build
