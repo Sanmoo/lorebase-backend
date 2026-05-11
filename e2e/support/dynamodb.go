@@ -18,26 +18,33 @@ type DynamoHelper struct {
 	client *dynamodb.Client
 }
 
+type localizedSeedRecord struct {
+	Title       string `dynamodbav:"title"`
+	Description string `dynamodbav:"description"`
+	PosterUrl   string `dynamodbav:"posterUrl"`
+}
+
 type SeriesSeedRecord struct {
-	PK            string    `dynamodbav:"PK"`
-	SK            string    `dynamodbav:"SK"`
-	SeriesId      string    `dynamodbav:"seriesId"`
-	Title         string    `dynamodbav:"title"`
-	Description   string    `dynamodbav:"description"`
-	Genre         string    `dynamodbav:"genre"`
-	TotalSeasons  int       `dynamodbav:"totalSeasons"`
-	PosterUrl     string    `dynamodbav:"posterUrl"`
-	BackdropUrl   string    `dynamodbav:"backdropUrl"`
-	FirstAirDate  string    `dynamodbav:"firstAirDate"`
-	Networks      []string  `dynamodbav:"networks"`
-	TmdbId        string    `dynamodbav:"tmdbId"`
-	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
-	SchemaVersion int       `dynamodbav:"schemaVersion"`
-	Status        string    `dynamodbav:"status"`
-	GSI1PK        string    `dynamodbav:"GSI1PK"`
-	GSI1SK        string    `dynamodbav:"GSI1SK"`
-	GSI2PK        string    `dynamodbav:"GSI2PK"`
-	GSI2SK        string    `dynamodbav:"GSI2SK"`
+	PK            string                        `dynamodbav:"PK"`
+	SK            string                        `dynamodbav:"SK"`
+	SeriesId      string                        `dynamodbav:"seriesId"`
+	Title         string                        `dynamodbav:"title"`
+	Description   string                        `dynamodbav:"description"`
+	Genre         string                        `dynamodbav:"genre"`
+	TotalSeasons  int                           `dynamodbav:"totalSeasons"`
+	PosterUrl     string                        `dynamodbav:"posterUrl"`
+	BackdropUrl   string                        `dynamodbav:"backdropUrl"`
+	FirstAirDate  string                        `dynamodbav:"firstAirDate"`
+	Networks      []string                      `dynamodbav:"networks"`
+	TmdbId        string                        `dynamodbav:"tmdbId"`
+	LastUpdated   time.Time                     `dynamodbav:"lastUpdated"`
+	SchemaVersion int                           `dynamodbav:"schemaVersion"`
+	Status        string                        `dynamodbav:"status"`
+	Localized     map[string]localizedSeedRecord `dynamodbav:"localized,omitempty"`
+	GSI1PK        string                        `dynamodbav:"GSI1PK"`
+	GSI1SK        string                        `dynamodbav:"GSI1SK"`
+	GSI2PK        string                        `dynamodbav:"GSI2PK"`
+	GSI2SK        string                        `dynamodbav:"GSI2SK"`
 }
 
 type SeasonRatingRecord struct {
@@ -117,6 +124,9 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		LastUpdated:   now,
 		SchemaVersion: 3,
 		Status:        status,
+		Localized: map[string]localizedSeedRecord{
+			"pt-BR": {Title: title, Description: description, PosterUrl: posterUrl},
+		},
 		GSI1PK:        "GENRE#" + genre,
 		GSI1SK:        seriesId,
 		GSI2PK:        "TITLE",
