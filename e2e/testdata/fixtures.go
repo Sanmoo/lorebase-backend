@@ -35,11 +35,11 @@ var TestSeries = []SeriesFixture{
 		PosterUrl:    "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
 	},
 	{
-		SeriesID:     "1416",
+		SeriesID:     "1396",
 		Title:        "Breaking Bad",
 		Description:  "A chemistry teacher diagnosed with terminal lung cancer turns to making meth.",
 		Genre:        "Drama",
-		TmdbID:       "1416",
+		TmdbID:       "1396",
 		TotalSeasons: 5,
 		Status:       "Ended",
 		PosterUrl:    "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",

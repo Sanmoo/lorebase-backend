@@ -70,7 +70,7 @@ Funcionalidade: Busca de Séries
       "voteCount": "<any-number>",
       "popularity": "<any-number>",
       "originCountry": ["<any-string>"],
-      "episodeRunTime": ["<any-number>"],
+      "episodeRunTime": "<present>",
       "numberOfEpisodes": "<any-number>",
       "createdBy": ["<any-string>"],
       "type": "<any-string>",

@@ -56,7 +56,7 @@ Funcionalidade: Dashboard
       "wantToWatch": {
         "items": [
           {
-            "seriesId": "1416",
+            "seriesId": "1396",
             "title": "Breaking Bad",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -144,7 +144,7 @@ Funcionalidade: Dashboard
       "wantToWatch": {
         "items": [
           {
-            "seriesId": "1416",
+            "seriesId": "1396",
             "title": "Breaking Bad",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
