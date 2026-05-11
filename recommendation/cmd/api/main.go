@@ -14,9 +14,11 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/recommendation/internal/clients"
 	"github.com/lorebase/lorebase-backend/recommendation/internal/handlers"
+	"github.com/lorebase/lorebase-backend/recommendation/locales"
 )
 
 var (
@@ -55,8 +57,14 @@ func init() {
 	// Initialize UserTracking client
 	userTrackingClient := clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
 
+	// Initialize i18n bundle
+	bundle, err := i18n.New(locales.FS, "*.json")
+	if err != nil {
+		log.Error("failed to load i18n bundle", err, nil)
+	}
+
 	// Initialize recommendation handler
-	recommendationHandler = handlers.NewRecommendationHandler(userTrackingClient, log)
+	recommendationHandler = handlers.NewRecommendationHandler(userTrackingClient, log, bundle)
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"userTrackingOK": userTrackingClient != nil,

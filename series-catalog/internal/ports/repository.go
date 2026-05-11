@@ -12,4 +12,5 @@ type SeriesRepository interface {
 	BatchGetByIDs(ctx context.Context, ids []domain.SeriesId) (map[domain.SeriesId]*domain.Series, error)
 	Save(ctx context.Context, series *domain.Series) error
 	Delete(ctx context.Context, id domain.SeriesId) error
+	SaveLocalized(ctx context.Context, id domain.SeriesId, locale string, data domain.LocalizedData) error
 }

@@ -211,7 +211,9 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	includeSeries := params["includeSeries"] == "true"
 
-	cacheKey := fmt.Sprintf("%s:%s:%t", userId, params["status"], includeSeries)
+	locale := resolveLocale(request)
+
+	cacheKey := fmt.Sprintf("%s:%s:%t:%s", userId, params["status"], includeSeries, locale)
 	if cached := trackingCache.Get(cacheKey); cached != nil {
 		return successResponseFromBytes(cached)
 	}
@@ -235,7 +237,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		for i, tracking := range output.Items {
 			ids[i] = tracking.SeriesId
 		}
-		seriesList, err := seriesCatalogClient.GetSeriesByIDs(ctx, ids)
+		seriesList, err := seriesCatalogClient.GetSeriesByIDs(ctx, ids, locale)
 		if err != nil {
 			log.Error("failed to enrich series", err, nil)
 		} else {
@@ -497,6 +499,17 @@ func parseQueryParams(raw string) map[string]string {
 		}
 	}
 	return result
+}
+
+func resolveLocale(request events.APIGatewayV2HTTPRequest) string {
+	locale := request.Headers["accept-language"]
+	if locale == "" {
+		locale = request.Headers["Accept-Language"]
+	}
+	if locale == "" {
+		return "pt-BR"
+	}
+	return locale
 }
 
 func main() {

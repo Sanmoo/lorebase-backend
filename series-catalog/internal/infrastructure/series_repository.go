@@ -28,26 +28,34 @@ func NewSeriesDynamoRepository(client sharedaws.DynamoDBClient, tableName string
 	}
 }
 
+type localizedRecord struct {
+	Title       string `dynamodbav:"title"`
+	Description string `dynamodbav:"description"`
+	PosterUrl   string `dynamodbav:"posterUrl"`
+}
+
 type seriesRecord struct {
-	PK            string    `dynamodbav:"PK"`
-	SK            string    `dynamodbav:"SK"`
-	SeriesId      string    `dynamodbav:"seriesId"`
-	Title         string    `dynamodbav:"title"`
-	Description   string    `dynamodbav:"description"`
-	Genre         string    `dynamodbav:"genre"`
-	TotalSeasons  int       `dynamodbav:"totalSeasons"`
-	PosterUrl     string    `dynamodbav:"posterUrl"`
-	BackdropUrl   string    `dynamodbav:"backdropUrl"`
-	FirstAirDate  string    `dynamodbav:"firstAirDate"`
-	Networks      []string  `dynamodbav:"networks"`
-	TmdbId        string    `dynamodbav:"tmdbId"`
-	Status        string    `dynamodbav:"status"`
-	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
-	SchemaVersion int       `dynamodbav:"schemaVersion"`
-	GSI1PK        string    `dynamodbav:"GSI1PK"`
-	GSI1SK        string    `dynamodbav:"GSI1SK"`
-	GSI2PK        string    `dynamodbav:"GSI2PK"`
-	GSI2SK        string    `dynamodbav:"GSI2SK"`
+	PK              string                       `dynamodbav:"PK"`
+	SK              string                       `dynamodbav:"SK"`
+	SeriesId        string                       `dynamodbav:"seriesId"`
+	Title           string                       `dynamodbav:"title"`
+	Description     string                       `dynamodbav:"description"`
+	Genre           string                       `dynamodbav:"genre"`
+	TotalSeasons    int                          `dynamodbav:"totalSeasons"`
+	PosterUrl       string                       `dynamodbav:"posterUrl"`
+	BackdropUrl     string                       `dynamodbav:"backdropUrl"`
+	FirstAirDate    string                       `dynamodbav:"firstAirDate"`
+	Networks        []string                     `dynamodbav:"networks"`
+	TmdbId          string                       `dynamodbav:"tmdbId"`
+	Status          string                       `dynamodbav:"status"`
+	LastUpdated     time.Time                    `dynamodbav:"lastUpdated"`
+	SchemaVersion   int                          `dynamodbav:"schemaVersion"`
+	GSI1PK          string                       `dynamodbav:"GSI1PK"`
+	GSI1SK          string                       `dynamodbav:"GSI1SK"`
+	GSI2PK          string                       `dynamodbav:"GSI2PK"`
+	GSI2SK          string                       `dynamodbav:"GSI2SK"`
+	Localized       map[string]localizedRecord   `dynamodbav:"localized,omitempty"`
+	LocaleFetchedAt map[string]time.Time         `dynamodbav:"localeFetchedAt,omitempty"`
 }
 
 func (r *SeriesDynamoRepository) GetById(ctx context.Context, id domain.SeriesId) (*domain.Series, error) {
@@ -150,6 +158,31 @@ func (r *SeriesDynamoRepository) Save(ctx context.Context, series *domain.Series
 	return err
 }
 
+func (r *SeriesDynamoRepository) SaveLocalized(ctx context.Context, id domain.SeriesId, locale string, data domain.LocalizedData) error {
+	_, err := r.client.UpdateItem(ctx, &dynamodb.UpdateItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("SERIES#%s", id.String())},
+			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("META#%s", id.String())},
+		},
+		UpdateExpression: aws.String("SET localized.#locale = :data, localeFetchedAt.#locale = :time"),
+		ExpressionAttributeNames: map[string]string{
+			"#locale": locale,
+		},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":data": &types.AttributeValueMemberM{
+				Value: map[string]types.AttributeValue{
+					"title":       &types.AttributeValueMemberS{Value: data.Title},
+					"description": &types.AttributeValueMemberS{Value: data.Description},
+					"posterUrl":   &types.AttributeValueMemberS{Value: data.PosterUrl},
+				},
+			},
+			":time": &types.AttributeValueMemberS{Value: time.Now().UTC().Format(time.RFC3339)},
+		},
+	})
+	return err
+}
+
 func (r *SeriesDynamoRepository) Delete(ctx context.Context, id domain.SeriesId) error {
 	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
 		TableName: aws.String(r.tableName),
@@ -214,31 +247,48 @@ func (r *SeriesDynamoRepository) BatchGetByIDs(ctx context.Context, ids []domain
 }
 
 func (r *SeriesDynamoRepository) toRecord(s *domain.Series) seriesRecord {
-	return seriesRecord{
-		PK:            fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
-		SK:            fmt.Sprintf("META#%s", s.SeriesId.String()),
-		SeriesId:      s.SeriesId.String(),
-		Title:         s.Title,
-		Description:   s.Description,
-		Genre:         string(s.Genre),
-		TotalSeasons:  s.TotalSeasons,
-		PosterUrl:     s.PosterUrl,
-		BackdropUrl:   s.BackdropUrl,
-		FirstAirDate:  s.FirstAirDate,
-		Networks:      s.Networks,
-		TmdbId:        s.TmdbId,
-		Status:        s.Status,
-		LastUpdated:   s.LastUpdated,
-		SchemaVersion: s.SchemaVersion,
-		GSI1PK:        fmt.Sprintf("GENRE#%s", s.Genre),
-		GSI1SK:        s.SeriesId.String(),
-		GSI2PK:        "TITLE",
-		GSI2SK:        strings.ToLower(s.Title),
+	title := s.Title
+	if s.Localized != nil {
+		if ld, ok := s.Localized["pt-BR"]; ok && ld.Title != "" {
+			title = ld.Title
+		}
 	}
+
+	rec := seriesRecord{
+		PK:              fmt.Sprintf("SERIES#%s", s.SeriesId.String()),
+		SK:              fmt.Sprintf("META#%s", s.SeriesId.String()),
+		SeriesId:        s.SeriesId.String(),
+		Title:           s.Title,
+		Description:     s.Description,
+		Genre:           string(s.Genre),
+		TotalSeasons:    s.TotalSeasons,
+		PosterUrl:       s.PosterUrl,
+		BackdropUrl:     s.BackdropUrl,
+		FirstAirDate:    s.FirstAirDate,
+		Networks:        s.Networks,
+		TmdbId:          s.TmdbId,
+		Status:          s.Status,
+		LastUpdated:     s.LastUpdated,
+		SchemaVersion:   s.SchemaVersion,
+		GSI1PK:          fmt.Sprintf("GENRE#%s", s.Genre),
+		GSI1SK:          s.SeriesId.String(),
+		GSI2PK:          "TITLE",
+		GSI2SK:          strings.ToLower(title),
+		Localized:       make(map[string]localizedRecord, len(s.Localized)),
+		LocaleFetchedAt: s.LocaleFetchedAt,
+	}
+	for locale, ld := range s.Localized {
+		rec.Localized[locale] = localizedRecord{
+			Title:       ld.Title,
+			Description: ld.Description,
+			PosterUrl:   ld.PosterUrl,
+		}
+	}
+	return rec
 }
 
 func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
-	return &domain.Series{
+	s := &domain.Series{
 		SeriesId:      domain.NewSeriesId(record.SeriesId),
 		Title:         record.Title,
 		Description:   record.Description,
@@ -253,6 +303,20 @@ func (r *SeriesDynamoRepository) toDomain(record seriesRecord) *domain.Series {
 		LastUpdated:   record.LastUpdated,
 		SchemaVersion: record.SchemaVersion,
 	}
+	if record.Localized != nil {
+		s.Localized = make(map[string]domain.LocalizedData, len(record.Localized))
+		for locale, lr := range record.Localized {
+			s.Localized[locale] = domain.LocalizedData{
+				Title:       lr.Title,
+				Description: lr.Description,
+				PosterUrl:   lr.PosterUrl,
+			}
+		}
+	}
+	if record.LocaleFetchedAt != nil {
+		s.LocaleFetchedAt = record.LocaleFetchedAt
+	}
+	return s
 }
 
 func min(a, b int) int {

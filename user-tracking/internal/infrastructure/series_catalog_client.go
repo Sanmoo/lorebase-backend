@@ -87,7 +87,7 @@ func (c *SeriesCatalogClient) SeriesExists(ctx context.Context, seriesId valueob
 }
 
 // GetSeriesByIDs fetches multiple series by their IDs
-func (c *SeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId) ([]ports.SeriesDTO, error) {
+func (c *SeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId, locale string) ([]ports.SeriesDTO, error) {
 	if len(ids) == 0 {
 		return nil, nil
 	}
@@ -100,8 +100,12 @@ func (c *SeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobj
 		idStrs[i] = id.String()
 	}
 
+	headers := map[string]string{}
+	if locale != "" {
+		headers["Accept-Language"] = locale
+	}
 	queryParams := map[string]string{"ids": strings.Join(idStrs, ",")}
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/series", queryParams, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/series", queryParams, nil, headers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get series by IDs: %w", err)
 	}

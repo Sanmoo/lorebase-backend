@@ -82,7 +82,7 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 }
 
 // ListTracking retrieves all tracking entries for a user
-func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string, includeSeries ...bool) (*ListTrackingResponse, error) {
+func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*ListTrackingResponse, error) {
 	queryParams := map[string]string{}
 	if status != "" {
 		queryParams["status"] = status
@@ -97,7 +97,10 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 		queryParams["includeSeries"] = "true"
 	}
 
-	hdrs := map[string]string{}
+	hdrs := buildLocaleHeaders(locale)
+	if hdrs == nil {
+		hdrs = map[string]string{}
+	}
 	if authToken != "" {
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
@@ -116,8 +119,11 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 }
 
 // GetTracking retrieves a specific tracking entry by user and series ID
-func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID string, authToken string) (*TrackedSeries, error) {
-	hdrs := map[string]string{}
+func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID string, authToken string, locale string) (*TrackedSeries, error) {
+	hdrs := buildLocaleHeaders(locale)
+	if hdrs == nil {
+		hdrs = map[string]string{}
+	}
 	if authToken != "" {
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
@@ -136,14 +142,17 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 }
 
 // StartTracking starts tracking a series for a user
-func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID, status string, authToken string) (*TrackedSeries, error) {
+func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID, status string, authToken string, locale string) (*TrackedSeries, error) {
 	reqBody := StartTrackingRequest{
 		SeriesID: seriesID,
 		Status:   status,
 	}
 	body, _ := json.Marshal(reqBody)
 
-	hdrs := map[string]string{}
+	hdrs := buildLocaleHeaders(locale)
+	if hdrs == nil {
+		hdrs = map[string]string{}
+	}
 	if authToken != "" {
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
@@ -162,10 +171,13 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 }
 
 // UpdateProgress updates the progress of a tracked series
-func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string) (*TrackedSeries, error) {
+func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedSeries, error) {
 	body, _ := json.Marshal(req)
 
-	hdrs := map[string]string{}
+	hdrs := buildLocaleHeaders(locale)
+	if hdrs == nil {
+		hdrs = map[string]string{}
+	}
 	if authToken != "" {
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
@@ -184,8 +196,11 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 }
 
 // DeleteTracking removes a tracking entry
-func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesID string, authToken string) error {
-	hdrs := map[string]string{}
+func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesID string, authToken string, locale string) error {
+	hdrs := buildLocaleHeaders(locale)
+	if hdrs == nil {
+		hdrs = map[string]string{}
+	}
 	if authToken != "" {
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
@@ -199,8 +214,8 @@ func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesI
 }
 
 // GetWantToWatchList retrieves the list of series IDs the user wants to watch
-func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID string, authToken string) ([]string, error) {
-	response, err := c.ListTracking(ctx, userID, "WANT_TO_WATCH", 1, 100, authToken)
+func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID string, authToken string, locale string) ([]string, error) {
+	response, err := c.ListTracking(ctx, userID, "WANT_TO_WATCH", 1, 100, authToken, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -214,16 +229,16 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID stri
 }
 
 // RateSeries rates a series
-func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, seriesID string, rating int, authToken string) (*TrackedSeries, error) {
+func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, seriesID string, rating int, authToken string, locale string) (*TrackedSeries, error) {
 	req := UpdateProgressRequest{
 		SeriesRating: &rating,
 	}
-	return c.UpdateProgress(ctx, userID, seriesID, req, authToken)
+	return c.UpdateProgress(ctx, userID, seriesID, req, authToken, locale)
 }
 
 // RateSeason rates a specific season of a series
-func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID string, seasonNumber, rating int, authToken string) (*TrackedSeries, error) {
-	existing, err := c.GetTracking(ctx, userID, seriesID, authToken)
+func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID string, seasonNumber, rating int, authToken string, locale string) (*TrackedSeries, error) {
+	existing, err := c.GetTracking(ctx, userID, seriesID, authToken, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -251,5 +266,5 @@ func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID st
 	req := UpdateProgressRequest{
 		SeasonRatings: seasonRatings,
 	}
-	return c.UpdateProgress(ctx, userID, seriesID, req, authToken)
+	return c.UpdateProgress(ctx, userID, seriesID, req, authToken, locale)
 }

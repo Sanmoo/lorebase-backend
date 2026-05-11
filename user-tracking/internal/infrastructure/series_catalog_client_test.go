@@ -128,15 +128,53 @@ func TestSeriesCatalogClient_GetSeriesByIDs_Success(t *testing.T) {
 	c := &SeriesCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
 
 	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1"), valueobject.NewSeriesId("2")}
-	result, err := c.GetSeriesByIDs(context.Background(), ids)
+	result, err := c.GetSeriesByIDs(context.Background(), ids, "")
 	require.NoError(t, err)
 	assert.Len(t, result, 2)
 	assert.Equal(t, "Series One", result[0].Title)
 }
 
+func TestSeriesCatalogClient_GetSeriesByIDs_WithLocale(t *testing.T) {
+	var gotAcceptLanguage string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAcceptLanguage = r.Header.Get("Accept-Language")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(batchSeriesResponse{
+			Series: []ports.SeriesDTO{
+				{TmdbID: 1, Title: "Série Um"},
+			},
+		})
+	}))
+	defer ts.Close()
+
+	c := &SeriesCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
+
+	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1")}
+	result, err := c.GetSeriesByIDs(context.Background(), ids, "pt-BR")
+	require.NoError(t, err)
+	assert.Len(t, result, 1)
+	assert.Equal(t, "pt-BR", gotAcceptLanguage)
+}
+
+func TestSeriesCatalogClient_GetSeriesByIDs_EmptyLocale(t *testing.T) {
+	var gotAcceptLanguage string
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAcceptLanguage = r.Header.Get("Accept-Language")
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(batchSeriesResponse{Series: []ports.SeriesDTO{}})
+	}))
+	defer ts.Close()
+
+	c := &SeriesCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
+	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1")}
+	_, err := c.GetSeriesByIDs(context.Background(), ids, "")
+	require.NoError(t, err)
+	assert.Empty(t, gotAcceptLanguage)
+}
+
 func TestSeriesCatalogClient_GetSeriesByIDs_Empty(t *testing.T) {
 	c := &SeriesCatalogClient{}
-	result, err := c.GetSeriesByIDs(context.Background(), []valueobject.SeriesId{})
+	result, err := c.GetSeriesByIDs(context.Background(), []valueobject.SeriesId{}, "")
 	require.NoError(t, err)
 	assert.Nil(t, result)
 }
@@ -147,7 +185,7 @@ func TestSeriesCatalogClient_GetSeriesByIDs_TooMany(t *testing.T) {
 	for i := range ids {
 		ids[i] = valueobject.NewSeriesId(strconv.Itoa(i))
 	}
-	_, err := c.GetSeriesByIDs(context.Background(), ids)
+	_, err := c.GetSeriesByIDs(context.Background(), ids, "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "too many ids")
 }
@@ -161,7 +199,7 @@ func TestSeriesCatalogClient_GetSeriesByIDs_UnmarshalError(t *testing.T) {
 
 	c := &SeriesCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
 	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1")}
-	_, err := c.GetSeriesByIDs(context.Background(), ids)
+	_, err := c.GetSeriesByIDs(context.Background(), ids, "")
 	assert.Error(t, err)
 }
 
@@ -171,6 +209,6 @@ func TestSeriesCatalogClient_GetSeriesByIDs_Error(t *testing.T) {
 		serviceURL:   "http://127.0.0.1:1",
 	}
 	ids := []valueobject.SeriesId{valueobject.NewSeriesId("1")}
-	_, err := c.GetSeriesByIDs(context.Background(), ids)
+	_, err := c.GetSeriesByIDs(context.Background(), ids, "")
 	assert.Error(t, err)
 }

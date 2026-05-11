@@ -12,6 +12,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestBuildLocaleHeaders(t *testing.T) {
+	h := buildLocaleHeaders("")
+	assert.Nil(t, h)
+
+	h = buildLocaleHeaders("pt-BR")
+	assert.Equal(t, map[string]string{"Accept-Language": "pt-BR"}, h)
+
+	h = buildLocaleHeaders("en-US")
+	assert.Equal(t, map[string]string{"Accept-Language": "en-US"}, h)
+}
+
 func TestSeriesCatalogClient_Search(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/search", r.URL.Path)
@@ -33,7 +44,7 @@ func TestSeriesCatalogClient_Search(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	result, err := client.Search(context.Background(), "test-query", 10)
+	result, err := client.Search(context.Background(), "test-query", 10, "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
@@ -51,7 +62,7 @@ func TestSeriesCatalogClient_Search_ErrorResponse(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	_, err := client.Search(context.Background(), "test-query", 10)
+	_, err := client.Search(context.Background(), "test-query", 10, "")
 	assert.Error(t, err)
 }
 
@@ -72,7 +83,7 @@ func TestSeriesCatalogClient_Get(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	result, err := client.Get(context.Background(), "series-1")
+	result, err := client.Get(context.Background(), "series-1", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "Test Series", result.Title)
@@ -90,7 +101,7 @@ func TestSeriesCatalogClient_ValidateSeries(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	valid, err := client.ValidateSeries(context.Background(), "series-1")
+	valid, err := client.ValidateSeries(context.Background(), "series-1", "")
 	assert.NoError(t, err)
 	assert.True(t, valid)
 }
@@ -105,7 +116,7 @@ func TestSeriesCatalogClient_ValidateSeries_NotFound(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSeriesCatalogClient(lambdaClient, ts.URL)
 
-	valid, err := client.ValidateSeries(context.Background(), "series-1")
+	valid, err := client.ValidateSeries(context.Background(), "series-1", "")
 	assert.NoError(t, err)
 	assert.False(t, valid)
 }

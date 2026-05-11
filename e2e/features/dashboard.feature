@@ -43,6 +43,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "66732",
             "title": "Stranger Things",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
             "status": "WATCHING",
             "seasonCount": 5,
@@ -57,6 +58,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "1416",
             "title": "Breaking Bad",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",
             "status": "WANT_TO_WATCH",
             "seasonCount": 5,
@@ -105,6 +107,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "66732",
             "title": "Stranger Things",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/49WJNfFA0L5V6jB3qMZ5P1M1Zz.jpg",
             "status": "WATCHING",
             "seasonCount": 5,
@@ -119,6 +122,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "1416",
             "title": "Breaking Bad",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/ggFHVNu6YYI5Lxw48r0Q6NkMAJ.jpg",
             "status": "WANT_TO_WATCH",
             "seasonCount": 5,
@@ -133,6 +137,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "1399",
             "title": "Game of Thrones",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/1XS1oqL8op9tv2cusWj5G3n2Fb.jpg",
             "status": "COMPLETED",
             "seasonCount": 8,
@@ -147,6 +152,7 @@ Funcionalidade: Dashboard
           {
             "seriesId": "46260",
             "title": "O Ensaio",
+            "overview": "<any-string>",
             "posterPath": "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
             "status": "DROPPED",
             "seasonCount": 4,

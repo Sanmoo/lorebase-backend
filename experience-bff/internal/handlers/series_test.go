@@ -14,7 +14,7 @@ import (
 
 func TestSeriesHandler_HandleSearch_Success(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Search", mock.Anything, "test", 10).Return(&clients.SearchResponse{
+	mockClient.On("Search", mock.Anything, "test", 10, "pt-BR").Return(&clients.SearchResponse{
 		Items: []clients.SearchResult{{TmdbID: 1, Title: "Test Show"}},
 		Query: "test", Count: 1,
 	}, nil)
@@ -24,7 +24,7 @@ func TestSeriesHandler_HandleSearch_Success(t *testing.T) {
 		QueryStringParameters: map[string]string{"q": "test"},
 	}
 
-	resp, err := h.HandleSearch(context.Background(), req)
+	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
@@ -33,25 +33,25 @@ func TestSeriesHandler_HandleSearch_MissingQuery(t *testing.T) {
 	h := &SeriesHandler{log: &mockLogger{}}
 	resp, _ := h.HandleSearch(context.Background(), events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{},
-	})
+	}, "pt-BR")
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
 func TestSeriesHandler_HandleSearch_ClientError(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Search", mock.Anything, "test", 10).Return(nil, assert.AnError)
+	mockClient.On("Search", mock.Anything, "test", 10, "pt-BR").Return(nil, assert.AnError)
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
 
 	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test"},
 	}
-	resp, _ := h.HandleSearch(context.Background(), req)
+	resp, _ := h.HandleSearch(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 
 func TestSeriesHandler_HandleGet_Success(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Get", mock.Anything, "s-1").Return(&clients.Series{
+	mockClient.On("Get", mock.Anything, "s-1", "pt-BR").Return(&clients.Series{
 		SeriesID: "s-1", Title: "Test Series",
 	}, nil)
 
@@ -60,7 +60,7 @@ func TestSeriesHandler_HandleGet_Success(t *testing.T) {
 		PathParameters: map[string]string{"id": "s-1"},
 	}
 
-	resp, err := h.HandleGet(context.Background(), req)
+	resp, err := h.HandleGet(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
@@ -69,19 +69,19 @@ func TestSeriesHandler_HandleGet_MissingID(t *testing.T) {
 	h := &SeriesHandler{log: &mockLogger{}}
 	resp, _ := h.HandleGet(context.Background(), events.APIGatewayV2HTTPRequest{
 		PathParameters: map[string]string{},
-	})
+	}, "pt-BR")
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
 func TestSeriesHandler_HandleGet_ClientError(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Get", mock.Anything, "s-1").Return(nil, assert.AnError)
+	mockClient.On("Get", mock.Anything, "s-1", "pt-BR").Return(nil, assert.AnError)
 	h := &SeriesHandler{client: mockClient, log: &mockLogger{}}
 
 	req := events.APIGatewayV2HTTPRequest{
 		PathParameters: map[string]string{"id": "s-1"},
 	}
-	resp, _ := h.HandleGet(context.Background(), req)
+	resp, _ := h.HandleGet(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 
@@ -98,7 +98,7 @@ func TestSeriesHandler_internalError(t *testing.T) {
 
 func TestSeriesHandler_HandleSearch_ValidLimit(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Search", mock.Anything, "test", 5).Return(&clients.SearchResponse{
+	mockClient.On("Search", mock.Anything, "test", 5, "pt-BR").Return(&clients.SearchResponse{
 		Items: []clients.SearchResult{}, Query: "test", Count: 0,
 	}, nil)
 
@@ -106,14 +106,14 @@ func TestSeriesHandler_HandleSearch_ValidLimit(t *testing.T) {
 	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test", "limit": "5"},
 	}
-	resp, err := h.HandleSearch(context.Background(), req)
+	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
 func TestSeriesHandler_HandleSearch_InvalidLimit(t *testing.T) {
 	mockClient := new(MockSeriesGetter)
-	mockClient.On("Search", mock.Anything, "test", 10).Return(&clients.SearchResponse{
+	mockClient.On("Search", mock.Anything, "test", 10, "pt-BR").Return(&clients.SearchResponse{
 		Items: []clients.SearchResult{}, Query: "test", Count: 0,
 	}, nil)
 
@@ -121,7 +121,7 @@ func TestSeriesHandler_HandleSearch_InvalidLimit(t *testing.T) {
 	req := events.APIGatewayV2HTTPRequest{
 		QueryStringParameters: map[string]string{"q": "test", "limit": "invalid"},
 	}
-	resp, err := h.HandleSearch(context.Background(), req)
+	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }

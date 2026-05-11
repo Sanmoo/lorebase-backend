@@ -322,3 +322,131 @@ func TestSeriesDynamoRepository_BatchGetByIDs_Error(t *testing.T) {
 	_, err := repo.BatchGetByIDs(context.Background(), []domain.SeriesId{domain.NewSeriesId("1")})
 	assert.Error(t, err)
 }
+
+func TestSeriesDynamoRepository_SaveLocalized_Success(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	mc.On("UpdateItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.UpdateItemInput) bool {
+		return in.TableName != nil && *in.TableName == "t" &&
+			in.UpdateExpression != nil && *in.UpdateExpression == "SET localized.#locale = :data, localeFetchedAt.#locale = :time"
+	})).Return(&dynamodb.UpdateItemOutput{}, nil)
+
+	err := repo.SaveLocalized(context.Background(), domain.NewSeriesId("1"), "en-US", domain.LocalizedData{
+		Title: "English Title", Description: "English Desc", PosterUrl: "/en.jpg",
+	})
+	require.NoError(t, err)
+	mc.AssertExpectations(t)
+}
+
+func TestSeriesDynamoRepository_SaveLocalized_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	err := repo.SaveLocalized(context.Background(), domain.NewSeriesId("1"), "en-US", domain.LocalizedData{
+		Title: "Title", Description: "Desc", PosterUrl: "/p.jpg",
+	})
+	assert.Error(t, err)
+}
+
+func TestSeriesDynamoRepository_Save_WithLocalized(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "EN Title",
+		Description:   "EN Desc",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  3,
+		PosterUrl:     "/en.jpg",
+		TmdbId:        "1",
+		Status:        "Returning Series",
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "PT Title", Description: "PT Desc", PosterUrl: "/pt.jpg"},
+			"en-US": {Title: "EN Title", Description: "EN Desc", PosterUrl: "/en.jpg"},
+		},
+		LocaleFetchedAt: map[string]time.Time{
+			"pt-BR": time.Now().UTC(),
+		},
+	}
+
+	mc.On("PutItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.PutItemInput) bool {
+		item := in.Item
+		if item == nil {
+			return false
+		}
+		localizedVal, ok := item["localized"]
+		if !ok {
+			return false
+		}
+		localizedMap, ok := localizedVal.(*types.AttributeValueMemberM)
+		if !ok {
+			return false
+		}
+		_, hasPT := localizedMap.Value["pt-BR"]
+		_, hasEN := localizedMap.Value["en-US"]
+		return hasPT && hasEN
+	})).Return(&dynamodb.PutItemOutput{}, nil)
+
+	err := repo.Save(context.Background(), series)
+	require.NoError(t, err)
+	mc.AssertExpectations(t)
+}
+
+func TestSeriesDynamoRepository_GetById_WithLocalized(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSeriesDynamoRepository(mc, "t")
+
+	now := time.Now().UTC().Format(time.RFC3339)
+	item := map[string]types.AttributeValue{
+		"PK":           &types.AttributeValueMemberS{Value: "SERIES#1"},
+		"SK":           &types.AttributeValueMemberS{Value: "META#1"},
+		"seriesId":     &types.AttributeValueMemberS{Value: "1"},
+		"title":        &types.AttributeValueMemberS{Value: "EN Title"},
+		"description":  &types.AttributeValueMemberS{Value: "desc"},
+		"genre":        &types.AttributeValueMemberS{Value: "Drama"},
+		"totalSeasons": &types.AttributeValueMemberN{Value: "3"},
+		"posterUrl":    &types.AttributeValueMemberS{Value: "/p.jpg"},
+		"tmdbId":       &types.AttributeValueMemberS{Value: "tmdb-1"},
+		"lastUpdated":  &types.AttributeValueMemberS{Value: now},
+		"GSI1PK":       &types.AttributeValueMemberS{Value: "GENRE#Drama"},
+		"GSI1SK":       &types.AttributeValueMemberS{Value: "1"},
+		"GSI2PK":       &types.AttributeValueMemberS{Value: "TITLE"},
+		"GSI2SK":       &types.AttributeValueMemberS{Value: "en title"},
+		"localized": &types.AttributeValueMemberM{
+			Value: map[string]types.AttributeValue{
+				"en-US": &types.AttributeValueMemberM{
+					Value: map[string]types.AttributeValue{
+						"title":       &types.AttributeValueMemberS{Value: "EN Title"},
+						"description": &types.AttributeValueMemberS{Value: "EN Desc"},
+						"posterUrl":   &types.AttributeValueMemberS{Value: "/en.jpg"},
+					},
+				},
+			},
+		},
+		"localeFetchedAt": &types.AttributeValueMemberM{
+			Value: map[string]types.AttributeValue{
+				"en-US": &types.AttributeValueMemberS{Value: now},
+			},
+		},
+	}
+
+	mc.On("GetItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.GetItemInput) bool {
+		return in.TableName != nil && *in.TableName == "t"
+	})).Return(&dynamodb.GetItemOutput{Item: item}, nil)
+
+	s, err := repo.GetById(context.Background(), domain.NewSeriesId("1"))
+	require.NoError(t, err)
+	require.NotNil(t, s.Localized)
+	assert.Contains(t, s.Localized, "en-US")
+	assert.Equal(t, "EN Title", s.Localized["en-US"].Title)
+	assert.Equal(t, "EN Desc", s.Localized["en-US"].Description)
+	assert.Equal(t, "/en.jpg", s.Localized["en-US"].PosterUrl)
+	require.NotNil(t, s.LocaleFetchedAt)
+	assert.Contains(t, s.LocaleFetchedAt, "en-US")
+}

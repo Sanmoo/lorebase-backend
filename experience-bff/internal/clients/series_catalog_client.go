@@ -59,8 +59,15 @@ func NewSeriesCatalogClient(lambdaClient *sharedaws.LambdaClient, serviceURL str
 	}
 }
 
+func buildLocaleHeaders(locale string) map[string]string {
+	if locale == "" {
+		return nil
+	}
+	return map[string]string{"Accept-Language": locale}
+}
+
 // Search searches for series in the catalog using TMDB
-func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit int) (*SearchResponse, error) {
+func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit int, locale string) (*SearchResponse, error) {
 	queryParams := map[string]string{
 		"q": query,
 	}
@@ -68,7 +75,7 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 		queryParams["limit"] = strconv.Itoa(limit)
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/search", queryParams, nil, nil)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/search", queryParams, nil, buildLocaleHeaders(locale))
 	if err != nil {
 		return nil, fmt.Errorf("failed to call series catalog service: %w", err)
 	}
@@ -82,8 +89,8 @@ func (c *SeriesCatalogClient) Search(ctx context.Context, query string, limit in
 }
 
 // Get retrieves a series by its ID
-func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string) (*Series, error) {
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/"+seriesID, nil, nil, nil)
+func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string, locale string) (*Series, error) {
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/"+seriesID, nil, nil, buildLocaleHeaders(locale))
 	if err != nil {
 		return nil, fmt.Errorf("failed to get series: %w", err)
 	}
@@ -97,8 +104,8 @@ func (c *SeriesCatalogClient) Get(ctx context.Context, seriesID string) (*Series
 }
 
 // ValidateSeries checks if a series exists in the catalog
-func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID string) (bool, error) {
-	_, err := c.Get(ctx, seriesID)
+func (c *SeriesCatalogClient) ValidateSeries(ctx context.Context, seriesID string, locale string) (bool, error) {
+	_, err := c.Get(ctx, seriesID, locale)
 	if err != nil {
 		return false, nil
 	}

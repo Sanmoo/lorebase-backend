@@ -20,6 +20,7 @@ type ListSection struct {
 type SeriesSummary struct {
 	SeriesID       string         `json:"seriesId"`
 	Title          string         `json:"title"`
+	Overview       string         `json:"overview,omitempty"`
 	PosterPath     string         `json:"posterPath,omitempty"`
 	Status         string         `json:"status"`
 	TrackingRating *int           `json:"trackingRating,omitempty"`

@@ -33,6 +33,10 @@ func NewHTTPClient(cfg *Config, auth *AuthManager) *HTTPClient {
 }
 
 func (c *HTTPClient) do(method, path string, body interface{}) (*APIResponse, error) {
+	return c.doWithHeaders(method, path, body, nil)
+}
+
+func (c *HTTPClient) doWithHeaders(method, path string, body interface{}, extraHeaders map[string]string) (*APIResponse, error) {
 	var bodyReader io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
@@ -51,6 +55,10 @@ func (c *HTTPClient) do(method, path string, body interface{}) (*APIResponse, er
 	req.Header.Set("Authorization", "Bearer "+c.auth.Token())
 	req.Header.Set("Content-Type", "application/json")
 
+	for k, v := range extraHeaders {
+		req.Header.Set(k, v)
+	}
+
 	resp, err := c.client.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("request failed: %w", err)
@@ -67,6 +75,23 @@ func (c *HTTPClient) do(method, path string, body interface{}) (*APIResponse, er
 		Body:       respBody,
 		Headers:    resp.Header,
 	}, nil
+}
+
+func (c *HTTPClient) RequestWithHeaders(method, path string, body interface{}, headers map[string]string) (*APIResponse, error) {
+	parsed, err := url.Parse(path)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse path %q: %w", path, err)
+	}
+	if parsed.RawQuery != "" {
+		reencoded := url.Values{}
+		for key, vals := range parsed.Query() {
+			for _, v := range vals {
+				reencoded.Add(key, v)
+			}
+		}
+		parsed.RawQuery = reencoded.Encode()
+	}
+	return c.doWithHeaders(method, parsed.String(), body, headers)
 }
 
 func (c *HTTPClient) Get(path string) (*APIResponse, error) {

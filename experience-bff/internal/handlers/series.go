@@ -22,7 +22,7 @@ func NewSeriesHandler(client *clients.SeriesCatalogClient, log httputil.Logger) 
 }
 
 // HandleSearch handles GET /series?q={query} requests
-func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	query := request.QueryStringParameters["q"]
 	if query == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing 'q' query parameter"), nil
@@ -35,7 +35,7 @@ func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGate
 		}
 	}
 
-	result, err := h.client.Search(ctx, query, limit)
+	result, err := h.client.Search(ctx, query, limit, locale)
 	if err != nil {
 		return h.serviceError("search series failed", err), nil
 	}
@@ -50,13 +50,13 @@ func (h *SeriesHandler) HandleSearch(ctx context.Context, request events.APIGate
 }
 
 // HandleGet handles GET /series/{id} requests
-func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func (h *SeriesHandler) HandleGet(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	seriesID := request.PathParameters["id"]
 	if seriesID == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
 	}
 
-	series, err := h.client.Get(ctx, seriesID)
+	series, err := h.client.Get(ctx, seriesID, locale)
 	if err != nil {
 		return h.serviceError("get series failed", err), nil
 	}

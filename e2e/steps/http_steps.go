@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strconv"
+	"strings"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -15,18 +16,32 @@ var varPattern = regexp.MustCompile(`<([^>]+)>`)
 
 func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient) {
 	sc.Step("^faço `(GET|DELETE) ([^`]+)`$", httpDo(state, client))
+	sc.Step("^faço `(GET|DELETE) ([^`]+)` com header \"([^:]+): ([^\"]+)\"$", httpDoWithHeader(state, client))
 	sc.Step("^faço `(POST|PUT) ([^`]+)`$", httpDoWithBody(state, client))
 	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
 	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
 	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
 	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
+	sc.Step("^o campo `([^`]+)` contém `([^`]+)`$", assertFieldContains(state))
 }
 
 func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string) error {
 	return func(ctx context.Context, method, rawPath string) error {
 		resolvedPath := resolveVars(rawPath, state)
 		resp, err := client.Request(method, resolvedPath, nil)
+		if err != nil {
+			return err
+		}
+		state.LastResponse = resp
+		return nil
+	}
+}
+
+func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
+	return func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
+		resolvedPath := resolveVars(rawPath, state)
+		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, map[string]string{headerKey: headerValue})
 		if err != nil {
 			return err
 		}
@@ -131,6 +146,68 @@ func assertFieldGreaterThan(state *support.TestState) func(ctx context.Context, 
 		}
 		return nil
 	}
+}
+
+func assertFieldContains(state *support.TestState) func(ctx context.Context, path, expected string) error {
+	return func(ctx context.Context, path, expected string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		actual, err := resolveJSONPath(body, path)
+		if err != nil {
+			return err
+		}
+		strVal, ok := actual.(string)
+		if !ok {
+			return fmt.Errorf("field %q is not a string (got %T)", path, actual)
+		}
+		if !strings.Contains(strVal, expected) {
+			return fmt.Errorf("field %q does not contain %q\nactual: %q", path, expected, strVal)
+		}
+		return nil
+	}
+}
+
+func resolveJSONPath(body interface{}, path string) (interface{}, error) {
+	parts := strings.Split(path, ".")
+	current := body
+	for _, part := range parts {
+		if idx := strings.Index(part, "["); idx >= 0 {
+			key := part[:idx]
+			indexStr := part[idx+1 : len(part)-1]
+			index, err := strconv.Atoi(indexStr)
+			if err != nil {
+				return nil, fmt.Errorf("invalid array index in path %q", path)
+			}
+			obj, ok := current.(map[string]interface{})
+			if !ok {
+				return nil, fmt.Errorf("cannot index into non-object at %q", part)
+			}
+			arr, ok := obj[key].([]interface{})
+			if !ok {
+				return nil, fmt.Errorf("field %q is not an array", key)
+			}
+			if index < 0 || index >= len(arr) {
+				return nil, fmt.Errorf("index %d out of bounds for array %q", index, key)
+			}
+			current = arr[index]
+		} else {
+			obj, ok := current.(map[string]interface{})
+			if !ok {
+				return nil, fmt.Errorf("cannot access field %q on non-object", part)
+			}
+			val, ok := obj[part]
+			if !ok {
+				return nil, fmt.Errorf("field %q not found in response", part)
+			}
+			current = val
+		}
+	}
+	return current, nil
 }
 
 func resolveVars(rawPath string, state *support.TestState) string {

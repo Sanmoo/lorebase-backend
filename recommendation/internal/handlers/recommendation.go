@@ -11,27 +11,31 @@ import (
 	"github.com/lorebase/lorebase-backend/recommendation/internal/application"
 	"github.com/lorebase/lorebase-backend/recommendation/internal/clients"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 )
 
 type RecommendationHandler struct {
 	useCase application.RecommendationExecutor
 	log     *logger.Logger
+	bundle  *i18n.Bundle
 }
 
-func NewRecommendationHandler(userTrackingClient *clients.UserTrackingClient, log *logger.Logger) *RecommendationHandler {
+func NewRecommendationHandler(userTrackingClient *clients.UserTrackingClient, log *logger.Logger, bundle *i18n.Bundle) *RecommendationHandler {
 	return &RecommendationHandler{
 		useCase: application.NewRecommendationUseCase(
 			userTrackingClient,
 			rand.New(rand.NewSource(time.Now().UnixNano())),
 		),
-		log: log,
+		log:    log,
+		bundle: bundle,
 	}
 }
 
 type RecommendationResponse struct {
 	SeriesId      string `json:"seriesId"`
 	RecommendedAt string `json:"recommendedAt"`
+	Reason        string `json:"reason,omitempty"`
 }
 
 func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
@@ -58,9 +62,17 @@ func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, re
 		return httputil.ErrorResponseV2(http.StatusNotFound, "NO_RECOMMENDATIONS", "No series found in your 'Want to Watch' list"), nil
 	}
 
+	locale := resolveLocale(request.Headers)
+
+	reason := output.Reason
+	if h.bundle != nil && reason != "" {
+		reason = h.bundle.T(locale, reason)
+	}
+
 	response := RecommendationResponse{
 		SeriesId:      output.SeriesId,
 		RecommendedAt: time.Now().UTC().Format(time.RFC3339),
+		Reason:        reason,
 	}
 
 	body, _ := json.Marshal(response)
@@ -69,4 +81,18 @@ func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, re
 		StatusCode: http.StatusOK,
 		Body:       string(body),
 	}, nil
+}
+
+func resolveLocale(headers map[string]string) string {
+	if headers == nil {
+		return "pt-BR"
+	}
+	locale := headers["accept-language"]
+	if locale == "" {
+		locale = headers["Accept-Language"]
+	}
+	if locale == "" {
+		return "pt-BR"
+	}
+	return i18n.ParseAcceptLanguage(locale, "pt-BR", "pt-BR", "en-US", "es")
 }
