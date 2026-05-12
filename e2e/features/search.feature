@@ -122,8 +122,7 @@ Funcionalidade: Busca de Séries
     """
 
   Cenário: Ver detalhes de uma série em português
-    Dado que estou autenticado
-    E que a série "Stranger Things" existe no catálogo
+    Dado que a série "Stranger Things" existe no catálogo
     E que uso o cabeçalho "Accept-Language: pt-BR"
     Quando faço `GET /series/66732`
     Então o status é `200`
@@ -142,8 +141,7 @@ Funcionalidade: Busca de Séries
     """
 
   Cenário: Ver detalhes de uma série em inglês
-    Dado que estou autenticado
-    E que a série "Stranger Things" existe no catálogo
+    Dado que a série "Stranger Things" existe no catálogo
     E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /series/66732`
     Então o status é `200`
