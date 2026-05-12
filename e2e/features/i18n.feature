@@ -74,3 +74,15 @@ Funcionalidade: Internacionalização
     Quando faço `GET /recommendation/next`
     Então o status é `200`
     E o campo `reason` contém `Quero Assistir`
+
+  # ── Cache aquecido ──────────────────────────────────────────────────────
+  # Primeiro aquece o cache com português, depois verifica que inglês ainda
+  # funciona corretamente (regravação do cache).
+
+  Cenário: Detalhes mantêm idioma correto após cache aquecido em português
+    Quando faço `GET /series/1399` com header "Accept-Language: pt-BR"
+    Então o status é `200`
+    E o campo `overview` contém `Em uma terra onde os verões`
+    Quando faço `GET /series/1399` com header "Accept-Language: en-US"
+    Então o status é `200`
+    E o campo `overview` contém `Seven noble families`
