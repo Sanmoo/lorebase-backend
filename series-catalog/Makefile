@@ -142,7 +142,7 @@ dynamo-describe:
 		--region us-east-1
 
 # Mutation testing (requires go-mutesting installed)
-MUTATION_THRESHOLD := 0.70
+MUTATION_THRESHOLD := 0.90
 .PHONY: test-mutation
 test-mutation:
 	@echo "Running mutation tests for series-catalog..."

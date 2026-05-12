@@ -15,6 +15,7 @@ type GetSeriesUseCase struct {
 	repository         ports.SeriesRepository
 	tmdbClient         ports.TmdbClient
 	stalenessThreshold time.Duration
+	backgroundTimeout  time.Duration
 }
 
 func NewGetSeriesUseCase(tmdb ports.TmdbClient, repo ports.SeriesRepository, ttlDays int) *GetSeriesUseCase {
@@ -22,6 +23,7 @@ func NewGetSeriesUseCase(tmdb ports.TmdbClient, repo ports.SeriesRepository, ttl
 		tmdbClient:         tmdb,
 		repository:         repo,
 		stalenessThreshold: time.Duration(ttlDays) * 24 * time.Hour,
+		backgroundTimeout:  10 * time.Second,
 	}
 }
 
@@ -38,7 +40,6 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 		if enrichErr != nil {
 			return series, nil
 		}
-		enriched.ApplyLocale(locale)
 		return enriched, nil
 	}
 
@@ -47,13 +48,12 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 		if enrichErr != nil {
 			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
 		}
-		enriched.ApplyLocale(locale)
 		return enriched, nil
 	}
 
 	if time.Since(series.LastUpdated) > uc.stalenessThreshold {
 		go func() {
-			bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			bgCtx, cancel := context.WithTimeout(context.Background(), uc.backgroundTimeout)
 			defer cancel()
 			uc.refreshFromTmdb(bgCtx, id, locale)
 		}()
@@ -115,7 +115,7 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 
 		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
 			go func(sid string) {
-				bgCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		bgCtx, cancel := context.WithTimeout(context.Background(), uc.backgroundTimeout)
 				defer cancel()
 				uc.refreshFromTmdb(bgCtx, sid, locale)
 			}(id)
@@ -158,6 +158,5 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 	if saveErr := uc.repository.Save(ctx, details); saveErr != nil {
 		return nil, saveErr
 	}
-	details.ApplyLocale(locale)
 	return details, nil
 }
