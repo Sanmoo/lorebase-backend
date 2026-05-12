@@ -355,6 +355,63 @@ func TestSearchSeriesUseCase_PreservesNewFields(t *testing.T) {
 	assert.Equal(t, "http://poster.jpg", localized.PosterUrl)
 }
 
+func TestSearchSeriesUseCase_TMDBFallbackPreservesNewSeriesFields(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	ctx := context.Background()
+
+	mockRepo.On("SearchByTitle", mock.Anything, "newfields", 10).Return([]*domain.Series{}, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, "newfields", mock.Anything).Return([]ports.TmdbSearchResult{
+		{
+			Id:           456,
+			Title:        "New Fields Show",
+			Description:  "A show with all fields",
+			Genre:        "Drama",
+			PosterUrl:    "http://poster.jpg",
+			BackdropUrl:  "http://backdrop.jpg",
+			FirstAirDate: "2023-06-01",
+		},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	results, err := uc.Execute(ctx, "newfields", 10, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "http://backdrop.jpg", results[0].Series.BackdropUrl)
+	assert.Equal(t, "2023-06-01", results[0].Series.FirstAirDate)
+	assert.Equal(t, domain.CurrentSchemaVersion, results[0].Series.SchemaVersion)
+	assert.NotNil(t, results[0].Series.Networks)
+	assert.Empty(t, results[0].Series.Networks)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_LimitExactBoundary(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	ctx := context.Background()
+
+	mockRepo.On("SearchByTitle", mock.Anything, "limitboundary", 2).Return([]*domain.Series{
+		{SeriesId: domain.NewSeriesId("100"), Title: "Cache Only", TmdbId: "100"},
+	}, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, "limitboundary", mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 200, Title: "TMDB Result", Description: "From TMDB", Genre: "Drama"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	results, err := uc.Execute(ctx, "limitboundary", 2, "pt-BR")
+	assert.NoError(t, err)
+	assert.Len(t, results, 2)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
 func TestSearchSeriesUseCase_CachedSeasonCount(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)

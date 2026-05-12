@@ -339,6 +339,15 @@ func TestSeries_UpdateMetadata_EmptyValuesIgnored(t *testing.T) {
 	assert.True(t, series.LastUpdated.After(originalValues.LastUpdated) || series.LastUpdated.Equal(originalValues.LastUpdated))
 }
 
+func TestSeries_ApplyLocale_NilLocalized(t *testing.T) {
+	s := &Series{
+		SeriesId: NewSeriesId("123"),
+		Title:    "Original Title",
+	}
+	s.ApplyLocale("pt-BR")
+	assert.Equal(t, "Original Title", s.Title)
+}
+
 func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 	tests := []struct {
 		name          string

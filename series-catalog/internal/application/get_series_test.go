@@ -1043,3 +1043,618 @@ func TestGetSeriesUseCase_GetSeriesByIDs_NilLocalizedTmdbFails(t *testing.T) {
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }
+
+// .15 — expression/remove of result[id] = enriched; continue in enrichment success path
+func TestGetSeriesUseCase_GetSeriesByIDs_EnrichmentSuccessStoresEnriched(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Partial Series",
+		TotalSeasons:  0,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Parcial", Description: "Desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	tmdbDetails := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Enriched Series",
+		Description:   "Enriched Desc",
+		PosterUrl:     "/enriched.jpg",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): partialSeries,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(tmdbDetails, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(nil, errors.New("not found"))
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, "Enriched Series", result["1"].Title)
+	assert.Equal(t, "Enriched Desc", result["1"].Description)
+	assert.Equal(t, "/enriched.jpg", result["1"].PosterUrl)
+	assert.Equal(t, 5, result["1"].TotalSeasons)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .17 — expression/remove of result[id] = enriched; continue in locale miss success path
+func TestGetSeriesUseCase_GetSeriesByIDs_LocaleMissSuccessStoresEnriched(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	cachedSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Original Title",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+		LocaleFetchedAt: map[string]time.Time{"pt-BR": time.Now().UTC()},
+	}
+
+	tmdbDetails := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "TMDB Title",
+		Description:   "TMDB Desc",
+		PosterUrl:     "/tmdb.jpg",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): cachedSeries,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(tmdbDetails, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(nil, errors.New("not found"))
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "en-US")
+	require.NoError(t, err)
+	assert.Equal(t, "TMDB Title", result["1"].Title)
+	assert.Equal(t, "TMDB Desc", result["1"].Description)
+	assert.Equal(t, "/tmdb.jpg", result["1"].PosterUrl)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .24 — conditional/boundary > → >= at staleness threshold in Execute
+func TestGetSeriesUseCase_Execute_StaleExactBoundary(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+	stalenessThreshold := 30 * 24 * time.Hour
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "At Boundary",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC().Add(-stalenessThreshold).Add(time.Second),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "No Limite", Description: "Desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+	time.Sleep(100 * time.Millisecond)
+
+	assert.NoError(t, err)
+	assert.Equal(t, "No Limite", result.Title)
+	mockTmdb.AssertNotCalled(t, "GetSeriesDetails", mock.Anything, mock.Anything, mock.Anything)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .25 — conditional/boundary > → >= at staleness threshold in GetSeriesByIDs
+func TestGetSeriesUseCase_GetSeriesByIDs_StaleExactBoundary(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	stalenessThreshold := 30 * 24 * time.Hour
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "At Boundary",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC().Add(-stalenessThreshold).Add(time.Second),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "No Limite", Description: "Desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series,
+	}, nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	time.Sleep(100 * time.Millisecond)
+
+	require.NoError(t, err)
+	assert.Equal(t, "No Limite", result["1"].Title)
+	mockTmdb.AssertNotCalled(t, "GetSeriesDetails", mock.Anything, mock.Anything, mock.Anything)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .27 — continue→break after missing series fetched from TMDB (first ID triggers)
+func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterMissingFetchedFromTmdb(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	fetchedSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Fetched Series",
+		TotalSeasons:  3,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	dbSeries2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Series Two",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Series Two", Description: "desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("2"): dbSeries2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(fetchedSeries, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(nil, errors.New("not found"))
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Fetched Series", result["1"].Title)
+	assert.Equal(t, "Series Two", result["2"].Title)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .28 — continue→break after enrichment success (first ID triggers)
+func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterEnrichmentSuccess(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Partial Series",
+		TotalSeasons:  0,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Parcial", Description: "Desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	enrichedSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Enriched Series",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	freshSeries2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Series Two",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Series Two", Description: "desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): partialSeries,
+		domain.NewSeriesId("2"): freshSeries2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(enrichedSeries, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(nil, errors.New("not found"))
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Enriched Series", result["1"].Title)
+	assert.Equal(t, "Series Two", result["2"].Title)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .29 — continue→break after enrichment TMDB fails (first ID triggers)
+func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterEnrichmentTmdbFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Partial Series",
+		TotalSeasons:  0,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Parcial", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	freshSeries2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Series Two",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Series Two", Description: "desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): partialSeries,
+		domain.NewSeriesId("2"): freshSeries2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(nil, assert.AnError)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Série Parcial", result["1"].Title)
+	assert.Equal(t, "Series Two", result["2"].Title)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .30 — continue→break after locale miss TMDB success (first ID triggers)
+func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterLocaleMissTmdbSuccess(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	series1 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Series One",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Um", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+		LocaleFetchedAt: map[string]time.Time{"pt-BR": time.Now().UTC()},
+	}
+
+	tmdbDetails := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "TMDB Series One",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	freshSeries2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Series Two",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"en-US": {Title: "Series Two", Description: "desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series1,
+		domain.NewSeriesId("2"): freshSeries2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(tmdbDetails, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(nil, errors.New("not found"))
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "en-US")
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "TMDB Series One", result["1"].Title)
+	assert.Equal(t, "Series Two", result["2"].Title)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .31 — continue→break after locale miss TMDB fails (first ID triggers)
+func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterLocaleMissTmdbFails(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	series1 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Series One",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Um", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+		LocaleFetchedAt: map[string]time.Time{"pt-BR": time.Now().UTC()},
+	}
+
+	freshSeries2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Series Two",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"en-US": {Title: "Series Two", Description: "desc", PosterUrl: "/p.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series1,
+		domain.NewSeriesId("2"): freshSeries2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(nil, assert.AnError)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "en-US")
+	require.NoError(t, err)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Series Two", result["2"].Title)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .42 — expression/remove of ApplyLocale in Execute stale branch
+func TestGetSeriesUseCase_Execute_StaleAppliesLocale(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "English Title",
+		Description:   "English Desc",
+		PosterUrl:     "/en.jpg",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título PT", Description: "Descrição PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+	assert.NoError(t, err)
+	assert.Equal(t, "Título PT", result.Title)
+	assert.Equal(t, "Descrição PT", result.Description)
+	assert.Equal(t, "/pt.jpg", result.PosterUrl)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .48 — expression/remove of ApplyLocale in GetSeriesByIDs stale branch
+func TestGetSeriesUseCase_GetSeriesByIDs_StaleAppliesLocale(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "English Title",
+		Description:   "English Desc",
+		PosterUrl:     "/en.jpg",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título PT", Description: "Descrição PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series,
+	}, nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, "Título PT", result["1"].Title)
+	assert.Equal(t, "Descrição PT", result["1"].Description)
+	assert.Equal(t, "/pt.jpg", result["1"].PosterUrl)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+// .51 — expression/remove of ApplyLocale when enrichment TMDB fails (GetSeriesByIDs)
+func TestGetSeriesUseCase_GetSeriesByIDs_EnrichmentTmdbFailsAppliesLocale(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "English Title",
+		Description:   "English Desc",
+		PosterUrl:     "/en.jpg",
+		TotalSeasons:  0,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título PT", Description: "Descrição PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): partialSeries,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(nil, assert.AnError)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, "Título PT", result["1"].Title)
+	assert.Equal(t, "Descrição PT", result["1"].Description)
+	assert.Equal(t, "/pt.jpg", result["1"].PosterUrl)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .57 — expression/remove of refreshFromTmdb body in stale goroutine (GetSeriesByIDs)
+func TestGetSeriesUseCase_GetSeriesByIDs_StaleBackgroundRefreshFires(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	staleSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Stale Series",
+		Description:   "Stale Desc",
+		TotalSeasons:  5,
+		PosterUrl:     "/stale.jpg",
+		LastUpdated:   time.Now().UTC().AddDate(0, 0, -31),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Série Obsoleta", Description: "Desc Obsoleta", PosterUrl: "/obsoleta.jpg"},
+		},
+	}
+
+	updatedSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Updated Series",
+		Description:   "Updated Desc",
+		TotalSeasons:  6,
+		PosterUrl:     "/updated.jpg",
+		BackdropUrl:   "/backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix"},
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): staleSeries,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(updatedSeries, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(staleSeries, nil)
+	mockRepo.On("Save", mock.Anything, mock.AnythingOfType("*domain.Series")).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	time.Sleep(200 * time.Millisecond)
+
+	require.NoError(t, err)
+	assert.NotNil(t, result["1"])
+	mockTmdb.AssertCalled(t, "GetSeriesDetails", mock.Anything, 1, mock.Anything)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+// .62 — expression/remove of ApplyLocale in refreshFromTmdb existing series path
+func TestGetSeriesUseCase_GetSeriesByIDs_EnrichmentEmptyTmdbFieldsApplyLocale(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Old Title",
+		Description:   "Old Description",
+		PosterUrl:     "/old.jpg",
+		TotalSeasons:  0,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Antigo", Description: "Desc Antiga", PosterUrl: "/old-pt.jpg"},
+		},
+	}
+
+	tmdbDetails := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "TMDB Title",
+		Description:   "",
+		PosterUrl:     "",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): partialSeries,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(tmdbDetails, nil)
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId("1")).Return(partialSeries, nil)
+	mockRepo.On("Save", mock.Anything, mock.AnythingOfType("*domain.Series")).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, "TMDB Title", result["1"].Title)
+	assert.Empty(t, result["1"].Description)
+	assert.Empty(t, result["1"].PosterUrl)
+	assert.Equal(t, 5, result["1"].TotalSeasons)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
