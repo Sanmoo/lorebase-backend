@@ -59,6 +59,28 @@ func TestNewSeries_Success(t *testing.T) {
 	assert.WithinDuration(t, time.Now().UTC(), series.LastUpdated, time.Second)
 }
 
+func TestNewSeries_NilNetworksNormalized(t *testing.T) {
+	seriesId := NewSeriesId("series-123")
+	series, err := NewSeries(
+		seriesId,
+		"Breaking Bad",
+		"Description",
+		GenreDrama,
+		5,
+		"https://example.com/poster.jpg",
+		"https://example.com/backdrop.jpg",
+		"2008-01-20",
+		nil,
+		"tmdb-12345",
+		"Returning Series",
+	)
+
+	require.NoError(t, err)
+	require.NotNil(t, series)
+	require.NotNil(t, series.Networks)
+	assert.Empty(t, series.Networks)
+}
+
 func TestNewSeries_EmptyTitle(t *testing.T) {
 	seriesId := NewSeriesId("series-123")
 	series, err := NewSeries(
@@ -197,6 +219,27 @@ func TestSeries_UpdateMetadata(t *testing.T) {
 	assert.Equal(t, "Ended", series.Status)
 	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 	assert.True(t, series.LastUpdated.After(oldUpdated))
+}
+
+func TestSeries_UpdateMetadata_AdvancesSchemaVersionFromLegacyValue(t *testing.T) {
+	series := &Series{
+		SeriesId:      NewSeriesId("series-123"),
+		Title:         "Breaking Bad",
+		Description:   "Original description",
+		Genre:         GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "https://example.com/old-poster.jpg",
+		BackdropUrl:   "https://example.com/old-backdrop.jpg",
+		FirstAirDate:  "2008-01-20",
+		Networks:      []string{"AMC"},
+		TmdbId:        "tmdb-12345",
+		Status:        "Returning Series",
+		SchemaVersion: 0,
+	}
+
+	err := series.UpdateMetadata("", "", "", 0, "", "", "", nil, "")
+	require.NoError(t, err)
+	assert.Equal(t, CurrentSchemaVersion, series.SchemaVersion)
 }
 
 func TestSeries_UpdateMetadata_PartialUpdate(t *testing.T) {

@@ -44,11 +44,16 @@ func TestSearchSeriesUseCase_TMDBFallback(t *testing.T) {
 	query := "unknown series"
 	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
 	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
-		{Id: 999, Title: "Unknown Series", Description: "Found on TMDB", Genre: "Mystery"},
+		{Id: 999, Title: "Unknown Series", Description: "Found on TMDB", Genre: "Mystery", PosterUrl: "https://img.example/poster.jpg"},
 	}, nil)
 
 	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(s *domain.Series) bool {
-		return s.TmdbId == "999"
+		ld, ok := s.Localized["pt-BR"]
+		fetchedAt, hasFetchedAt := s.LocaleFetchedAt["pt-BR"]
+		return ok && hasFetchedAt && !fetchedAt.IsZero() &&
+			ld.Title == "Unknown Series" &&
+			ld.Description == "Found on TMDB" &&
+			ld.PosterUrl == "https://img.example/poster.jpg"
 	})).Return(nil)
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
@@ -57,6 +62,12 @@ func TestSearchSeriesUseCase_TMDBFallback(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Unknown Series", results[0].Series.Title)
+	ld, ok := results[0].Series.Localized["pt-BR"]
+	assert.True(t, ok)
+	assert.Equal(t, "Unknown Series", ld.Title)
+	assert.Equal(t, "Found on TMDB", ld.Description)
+	assert.Equal(t, "https://img.example/poster.jpg", ld.PosterUrl)
+	assert.False(t, results[0].Series.LocaleFetchedAt["pt-BR"].IsZero())
 	assert.False(t, results[0].InCache)
 
 	mockRepo.AssertExpectations(t)
@@ -249,6 +260,37 @@ func TestSearchSeriesUseCase_CacheDeduplication(t *testing.T) {
 	assert.Len(t, results, 1)
 	assert.True(t, results[0].InCache)
 	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
+}
+
+func TestSearchSeriesUseCase_CacheDeduplicationUsesTmdbID(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "dedupe by tmdb id"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("internal-1"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 1396, Title: "Breaking Bad", Description: "Already cached", Genre: "Drama"},
+	}, nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.True(t, results[0].InCache)
+	assert.Equal(t, "1396", results[0].Series.TmdbId)
+	mockRepo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
 }
 
 
