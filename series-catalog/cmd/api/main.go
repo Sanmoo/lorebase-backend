@@ -227,14 +227,15 @@ func handleGetSeriesBatch(ctx context.Context, request events.APIGatewayV2HTTPRe
 	}
 
 	seriesMap, err := getSeriesUseCase.GetSeriesByIDs(ctx, ids, resolveLocale(request))
-	seriesList := make([]dto.SeriesResponse, 0, len(seriesMap))
 	if err != nil {
 		log.Error("batch get series failed", err, nil)
-	} else {
-		for _, id := range ids {
-			if series, ok := seriesMap[id]; ok {
-				seriesList = append(seriesList, *dto.FromDomain(series))
-			}
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get series batch"), nil
+	}
+
+	seriesList := make([]dto.SeriesResponse, 0, len(seriesMap))
+	for _, id := range ids {
+		if series, ok := seriesMap[id]; ok {
+			seriesList = append(seriesList, *dto.FromDomain(series))
 		}
 	}
 

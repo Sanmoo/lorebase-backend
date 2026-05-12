@@ -372,9 +372,8 @@ func TestGetSeriesUseCase_PartialLocaleMissTmdbFails(t *testing.T) {
 
 	result, err := uc.Execute(ctx, id, "en-US")
 
-	assert.NoError(t, err)
-	assert.NotNil(t, result)
-	assert.Equal(t, "Original Title", result.Title)
+	assert.Error(t, err)
+	assert.Nil(t, result)
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }
@@ -522,8 +521,8 @@ func TestGetSeriesUseCase_GetSeriesByIDs_NeedsEnrichment(t *testing.T) {
 	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, "Enriched Series", result["1"].Title)
-	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
 }
 
 func TestGetSeriesUseCase_GetSeriesByIDs_Stale(t *testing.T) {
@@ -863,9 +862,8 @@ func TestGetSeriesUseCase_GetSeriesByIDs_PartialLocaleMissTmdbFails(t *testing.T
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, ids, "en-US")
-	require.NoError(t, err)
-	assert.Len(t, result, 1)
-	assert.Equal(t, "Original Title", result["1"].Title)
+	assert.Error(t, err)
+	assert.Nil(t, result)
 	mockTmdb.AssertExpectations(t)
 }
 
@@ -1013,8 +1011,8 @@ func TestGetSeriesUseCase_NilLocalizedTmdbFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(nil, assert.AnError)
 
 	result, err := uc.Execute(ctx, id, "pt-BR")
-	require.NoError(t, err)
-	assert.Equal(t, "Cached Title", result.Title)
+	assert.Error(t, err)
+	assert.Nil(t, result)
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }
@@ -1040,8 +1038,8 @@ func TestGetSeriesUseCase_GetSeriesByIDs_NilLocalizedTmdbFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
-	require.NoError(t, err)
-	assert.Equal(t, "Cached Title", result["1"].Title)
+	assert.Error(t, err)
+	assert.Nil(t, result)
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }

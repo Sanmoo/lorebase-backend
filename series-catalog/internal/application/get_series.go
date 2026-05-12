@@ -45,8 +45,7 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 	if _, hasLocale := series.Localized[locale]; !hasLocale {
 		enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 		if enrichErr != nil {
-			series.ApplyLocale(locale)
-			return series, nil
+			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
 		}
 		enriched.ApplyLocale(locale)
 		return enriched, nil
@@ -111,9 +110,7 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 				result[id] = enriched
 				continue
 			}
-			series.ApplyLocale(locale)
-			result[id] = series
-			continue
+			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
 		}
 
 		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
