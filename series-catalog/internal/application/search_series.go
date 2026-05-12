@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"fmt"
+	"strconv"
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
@@ -31,45 +32,80 @@ func NewSearchSeriesUseCase(tmdb ports.TmdbClient, repo ports.SeriesRepository) 
 
 func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit int, locale string) ([]SearchResult, error) {
 	results := make(map[string]SearchResult)
+	unresolved := make(map[string]*domain.Series)
 
 	cachedSeries, err := uc.repository.SearchByTitle(ctx, query, limit)
 	if err != nil {
+		fmt.Printf("[search_series] SearchByTitle error: %v\n", err)
 	} else {
 		for _, series := range cachedSeries {
 			key := series.SeriesId.String()
 			if series.TmdbId != "" {
 				key = series.TmdbId
 			}
-			results[key] = SearchResult{
-				Series:  series,
-				Title:   series.Title,
-				InCache: true,
+			if _, hasLocale := series.Localized[locale]; hasLocale {
+				series.ApplyLocale(locale)
+				results[key] = SearchResult{Series: series, Title: series.Title, InCache: true}
+				continue
 			}
+
+			unresolved[key] = series
+			results[key] = SearchResult{Series: series, Title: series.Title, InCache: true}
 		}
 	}
 
-	if len(results) < limit {
+	if len(results) < limit || len(unresolved) > 0 {
 		tmdbResults, err := uc.tmdbClient.SearchSeries(ctx, query, locale)
 		if err != nil {
+			if len(unresolved) > 0 {
+				fmt.Printf("[search_series] TMDB search failed for unresolved locales: %v\n", err)
+				return nil, fmt.Errorf("failed to resolve locale for cached results: %w", err)
+			}
 		} else {
-			for _, tmdbResult := range tmdbResults {
-				tmdbIdStr := fmt.Sprintf("%d", tmdbResult.Id)
+			tmdbMap := make(map[int]ports.TmdbSearchResult, len(tmdbResults))
+			for _, tr := range tmdbResults {
+				tmdbMap[tr.Id] = tr
+			}
 
+			for key, series := range unresolved {
+				tmdbId, _ := strconv.Atoi(key)
+				if tr, ok := tmdbMap[tmdbId]; ok {
+					ld := domain.LocalizedData{
+						Title:       tr.Title,
+						Description: tr.Description,
+						PosterUrl:   tr.PosterUrl,
+					}
+					if saveErr := uc.repository.SaveLocalized(ctx, series.SeriesId, locale, ld); saveErr != nil {
+						fmt.Printf("[search_series] SaveLocalized error for seriesId=%s locale=%s: %v\n", series.SeriesId.String(), locale, saveErr)
+					}
+					series.SetLocalizedData(locale, tr.Title, tr.Description, tr.PosterUrl)
+					series.ApplyLocale(locale)
+					results[key] = SearchResult{
+						Series:  series,
+						TmdbId:  tr.Id,
+						Title:   series.Title,
+						InCache: true,
+					}
+					delete(unresolved, key)
+				}
+			}
+
+			for _, tr := range tmdbResults {
+				tmdbIdStr := fmt.Sprintf("%d", tr.Id)
 				if _, exists := results[tmdbIdStr]; exists {
 					continue
 				}
 
-				seriesIdStr := fmt.Sprintf("%d", tmdbResult.Id)
-				seriesId := domain.NewSeriesId(seriesIdStr)
+				seriesId := domain.NewSeriesId(tmdbIdStr)
 				series, err := domain.NewSeries(
 					seriesId,
-					tmdbResult.Title,
-					tmdbResult.Description,
-					domain.Genre(tmdbResult.Genre),
+					tr.Title,
+					tr.Description,
+					domain.Genre(tr.Genre),
 					placeholderTotalSeasons,
-					tmdbResult.PosterUrl,
-					tmdbResult.BackdropUrl,
-					tmdbResult.FirstAirDate,
+					tr.PosterUrl,
+					tr.BackdropUrl,
+					tr.FirstAirDate,
 					nil,
 					tmdbIdStr,
 					"",
@@ -77,24 +113,33 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 				if err == nil {
 					series.Language = locale
 					series.UpdateEnrichment(&domain.TmdbEnrichment{
-						VoteAverage:   tmdbResult.VoteAverage,
-						VoteCount:     tmdbResult.VoteCount,
-						Popularity:    tmdbResult.Popularity,
-						OriginCountry: tmdbResult.OriginCountry,
+						VoteAverage:   tr.VoteAverage,
+						VoteCount:     tr.VoteCount,
+						Popularity:    tr.Popularity,
+						OriginCountry: tr.OriginCountry,
 					})
-					series.SetLocalizedData(locale, tmdbResult.Title, tmdbResult.Description, tmdbResult.PosterUrl)
+					series.SetLocalizedData(locale, tr.Title, tr.Description, tr.PosterUrl)
 					if saveErr := uc.repository.Save(ctx, series); saveErr != nil {
+						fmt.Printf("[search_series] Save error for new series tmdbId=%s: %v\n", tmdbIdStr, saveErr)
 					}
 
 					results[tmdbIdStr] = SearchResult{
 						Series:  series,
-						TmdbId:  tmdbResult.Id,
-						Title:   tmdbResult.Title,
+						TmdbId:  tr.Id,
+						Title:   tr.Title,
 						InCache: false,
 					}
 				}
 			}
 		}
+	}
+
+	if len(unresolved) > 0 {
+		var ids []string
+		for k := range unresolved {
+			ids = append(ids, k)
+		}
+		return nil, fmt.Errorf("locale %s could not be resolved for cached series: %v", locale, ids)
 	}
 
 	searchResults := make([]SearchResult, 0, len(results))
