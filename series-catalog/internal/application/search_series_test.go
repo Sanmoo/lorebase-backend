@@ -480,6 +480,61 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBFails(t *testing.T) {
 	mockTmdb.AssertExpectations(t)
 }
 
+func TestSearchSeriesUseCase_CacheHitMissingLocale_SaveLocalizedFails(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("1396"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+			Localized: map[string]domain.LocalizedData{
+				"pt-BR": {Title: "Breaking Bad PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+			},
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, query, "en-US").Return([]ports.TmdbSearchResult{
+		{Id: 1396, Title: "Breaking Bad EN", Description: "Desc EN", Genre: "Drama", PosterUrl: "/en.jpg"},
+	}, nil)
+	mockRepo.On("SaveLocalized", mock.Anything, domain.NewSeriesId("1396"), "en-US", mock.Anything).Return(assert.AnError)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Breaking Bad EN", results[0].Title)
+	assert.Equal(t, "Breaking Bad EN", results[0].Series.Title)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_TMDBFallbackSaveFails(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "unknown series"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Series{}, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 999, Title: "Unknown Series", Description: "Found on TMDB", Genre: "Mystery", PosterUrl: "https://img.example/poster.jpg"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(assert.AnError)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Unknown Series", results[0].Title)
+	assert.Equal(t, "Unknown Series", results[0].Series.Title)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
 func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBNoMatch(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)
