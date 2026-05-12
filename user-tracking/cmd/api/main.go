@@ -214,8 +214,10 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	locale := resolveLocale(request)
 
 	cacheKey := fmt.Sprintf("%s:%s:%t:%s", userId, params["status"], includeSeries, locale)
-	if cached := trackingCache.Get(cacheKey); cached != nil {
-		return successResponseFromBytes(cached)
+	if shouldUseTrackingCache() {
+		if cached := trackingCache.Get(cacheKey); cached != nil {
+			return successResponseFromBytes(cached)
+		}
 	}
 
 	input := application.ListTrackingInput{
@@ -269,7 +271,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 
 	responseBody, marshalErr := json.Marshal(response)
-	if marshalErr == nil && output.TotalCount > 0 {
+	if marshalErr == nil && output.TotalCount > 0 && shouldUseTrackingCache() {
 		trackingCache.Set(cacheKey, responseBody)
 	}
 
@@ -488,6 +490,10 @@ func trackingResponseDTO(t *entity.TrackedSeries) map[string]interface{} {
 	}
 
 	return response
+}
+
+func shouldUseTrackingCache() bool {
+	return os.Getenv("AWS_LAMBDA_FUNCTION_NAME") == ""
 }
 
 func parseQueryParams(raw string) map[string]string {

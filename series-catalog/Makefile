@@ -63,6 +63,8 @@ include ../scripts/coverage-gate.mk
 # cmd/api init() requires these env vars for its test file
 test-unit: export TABLE_NAME = test-table
 test-unit: export TMDB_API_KEY = test-key
+test-integration: export TABLE_NAME = test-table
+test-integration: export TMDB_API_KEY = test-key
 
 # Local DynamoDB for integration testing
 dynamo-up:
