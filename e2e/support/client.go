@@ -33,7 +33,7 @@ func NewHTTPClient(cfg *Config, auth *AuthManager) *HTTPClient {
 }
 
 func (c *HTTPClient) do(method, path string, body interface{}, headers map[string]string) (*APIResponse, error) {
-	return c.doWithHeaders(method, path, body, nil)
+	return c.doWithHeaders(method, path, body, headers)
 }
 
 func (c *HTTPClient) doWithHeaders(method, path string, body interface{}, extraHeaders map[string]string) (*APIResponse, error) {
@@ -55,7 +55,7 @@ func (c *HTTPClient) doWithHeaders(method, path string, body interface{}, extraH
 	req.Header.Set("Authorization", "Bearer "+c.auth.Token())
 	req.Header.Set("Content-Type", "application/json")
 
-	for k, v := range headers {
+	for k, v := range extraHeaders {
 		req.Header.Set(k, v)
 	}
 

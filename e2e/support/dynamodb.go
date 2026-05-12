@@ -24,27 +24,39 @@ type localizedSeedRecord struct {
 	PosterUrl   string `dynamodbav:"posterUrl"`
 }
 
+type tmdbEnrichmentSeedRecord struct {
+	VoteAverage      float64  `dynamodbav:"voteAverage,omitempty"`
+	VoteCount        int      `dynamodbav:"voteCount,omitempty"`
+	Popularity       float64  `dynamodbav:"popularity,omitempty"`
+	OriginCountry    []string `dynamodbav:"originCountry,omitempty"`
+	EpisodeRunTime   []int    `dynamodbav:"episodeRunTime,omitempty"`
+	NumberOfEpisodes int      `dynamodbav:"numberOfEpisodes,omitempty"`
+	CreatedBy        []string `dynamodbav:"createdBy,omitempty"`
+	Type             string   `dynamodbav:"type,omitempty"`
+}
+
 type SeriesSeedRecord struct {
-	PK            string                        `dynamodbav:"PK"`
-	SK            string                        `dynamodbav:"SK"`
-	SeriesId      string                        `dynamodbav:"seriesId"`
-	Title         string                        `dynamodbav:"title"`
-	Description   string                        `dynamodbav:"description"`
-	Genre         string                        `dynamodbav:"genre"`
-	TotalSeasons  int                           `dynamodbav:"totalSeasons"`
-	PosterUrl     string                        `dynamodbav:"posterUrl"`
-	BackdropUrl   string                        `dynamodbav:"backdropUrl"`
-	FirstAirDate  string                        `dynamodbav:"firstAirDate"`
-	Networks      []string                      `dynamodbav:"networks"`
-	TmdbId        string                        `dynamodbav:"tmdbId"`
-	LastUpdated   time.Time                     `dynamodbav:"lastUpdated"`
-	SchemaVersion int                           `dynamodbav:"schemaVersion"`
-	Status        string                        `dynamodbav:"status"`
-	Localized     map[string]localizedSeedRecord `dynamodbav:"localized,omitempty"`
-	GSI1PK        string                        `dynamodbav:"GSI1PK"`
-	GSI1SK        string                        `dynamodbav:"GSI1SK"`
-	GSI2PK        string                        `dynamodbav:"GSI2PK"`
-	GSI2SK        string                        `dynamodbav:"GSI2SK"`
+	PK              string                        `dynamodbav:"PK"`
+	SK              string                        `dynamodbav:"SK"`
+	SeriesId        string                        `dynamodbav:"seriesId"`
+	Title           string                        `dynamodbav:"title"`
+	Description     string                        `dynamodbav:"description"`
+	Genre           string                        `dynamodbav:"genre"`
+	TotalSeasons    int                           `dynamodbav:"totalSeasons"`
+	PosterUrl       string                        `dynamodbav:"posterUrl"`
+	BackdropUrl     string                        `dynamodbav:"backdropUrl"`
+	FirstAirDate    string                        `dynamodbav:"firstAirDate"`
+	Networks        []string                      `dynamodbav:"networks"`
+	TmdbId          string                        `dynamodbav:"tmdbId"`
+	LastUpdated     time.Time                     `dynamodbav:"lastUpdated"`
+	SchemaVersion   int                           `dynamodbav:"schemaVersion"`
+	Status          string                        `dynamodbav:"status"`
+	Localized       map[string]localizedSeedRecord `dynamodbav:"localized,omitempty"`
+	TmdbEnrichment  *tmdbEnrichmentSeedRecord      `dynamodbav:"tmdbEnrichment,omitempty"`
+	GSI1PK          string                        `dynamodbav:"GSI1PK"`
+	GSI1SK          string                        `dynamodbav:"GSI1SK"`
+	GSI2PK          string                        `dynamodbav:"GSI2PK"`
+	GSI2SK          string                        `dynamodbav:"GSI2SK"`
 }
 
 type SeasonRatingRecord struct {
@@ -126,6 +138,16 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		Status:        status,
 		Localized: map[string]localizedSeedRecord{
 			"pt-BR": {Title: title, Description: description, PosterUrl: posterUrl},
+		},
+		TmdbEnrichment: &tmdbEnrichmentSeedRecord{
+			VoteAverage:      7.5,
+			VoteCount:        100,
+			Popularity:       10.5,
+			OriginCountry:    []string{"US"},
+			EpisodeRunTime:   []int{60},
+			NumberOfEpisodes: totalSeasons * 10,
+			CreatedBy:        []string{"Creator"},
+			Type:             "Scripted",
 		},
 		GSI1PK:        "GENRE#" + genre,
 		GSI1SK:        seriesId,
