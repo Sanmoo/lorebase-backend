@@ -60,6 +60,10 @@ watch: dev-deps
 COVERAGE_MIN = 100
 include ../scripts/coverage-gate.mk
 
+# cmd/api init() requires these env vars for its test file
+test-unit: export TABLE_NAME = test-table
+test-unit: export TMDB_API_KEY = test-key
+
 # Local DynamoDB for integration testing
 dynamo-up:
 	@echo "Note: Prefer 'make dynamo-start' from project root (shared infrastructure)"
