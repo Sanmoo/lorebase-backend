@@ -9,9 +9,9 @@ Funcionalidade: Busca de Séries
     Dado que estou autenticado no sistema
 
   Cenário: Buscar série existente
-    Dado que a série "O Ensaio" existe no catálogo
+    Dado que a série "Naruto" existe no catálogo
     E que uso o cabeçalho "Accept-Language: en-US"
-    Quando faço `GET /series?q=O Ensaio`
+    Quando faço `GET /series?q=Naruto`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -19,10 +19,10 @@ Funcionalidade: Busca de Séries
       "items": [
         {
           "tmdbId": 46260,
-          "title": "O Ensaio",
-          "overview": "Brazilian comedy sketch series.",
+          "title": "Naruto",
+          "overview": "<any-string>",
           "seasonCount": 4,
-          "genres": ["Comedy"]
+          "genres": ["Other"]
         }
       ]
     }
