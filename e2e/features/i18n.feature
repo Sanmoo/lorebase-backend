@@ -69,8 +69,8 @@ Funcionalidade: Internacionalização
   # O reason é gerado por template e traduzido via bundle i18n.
 
   Cenário: Recomendação retorna reason traduzido em pt-BR
-    Dado que a série "O Ensaio" existe no catálogo
-    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     Quando faço `GET /recommendation/next`
     Então o status é `200`
     E o campo `reason` contém `Quero Assistir`

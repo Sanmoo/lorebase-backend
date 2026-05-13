@@ -13,8 +13,8 @@ Funcionalidade: Recomendações
     Então o status é `404`
 
   Cenário: Recomendação com séries na lista
-    Dado que a série "O Ensaio" existe no catálogo
-    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /recommendation/next`
     Então o status é `200`
