@@ -13,6 +13,8 @@ type SeriesFixture struct {
 	PosterUrl    string
 }
 
+// QA fixtures must match real TMDB identities for any scenario that reaches
+// TMDB-backed search, detail, or locale enrichment.
 var TestSeries = []SeriesFixture{
 	{
 		SeriesID:     "1399",
@@ -46,13 +48,13 @@ var TestSeries = []SeriesFixture{
 	},
 	{
 		SeriesID:     "46260",
-		Title:        "O Ensaio",
-		Description:  "Brazilian comedy sketch series.",
-		Genre:        "Comedy",
+		Title:        "Naruto",
+		Description:  "Momentos antes do nascimento de Naruto Uzumaki, um enorme demônio conhecido como o Kyuubi, a Raposa de Nove Caudas, atacou o vilarejo da folha oculta Konoha, causando destruição. Para pôr fim à devastação de Kyuubi, o líder da aldeia, o quarto Hokage, sacrificou sua vida e selou o monstruoso animal dentro do recém-nascido Naruto. Agora, Naruto é um ninja hiperativo e cabeça dura que ainda vivem em Konoha. Evitado pelos demais habitantes por causa da Kyuubi dentro dele, Naruto se esforça para encontrar seu lugar na aldeia, enquanto o seu ardente desejo de se tornar o Hokage de Konoha o leva a conhecer alguns grandes novos amigos, e também alguns inimigos mortais.",
+		Genre:        "Other",
 		TmdbID:       "46260",
 		TotalSeasons: 4,
 		Status:       "Ended",
-		PosterUrl:    "https://image.tmdb.org/t/p/w500/8gP1g7fGysWfQqHZFQjBg8F6ys.jpg",
+		PosterUrl:    "https://image.tmdb.org/t/p/w500/xppeysfvDKVx775MFuH8Z9BlpMk.jpg",
 	},
 }
 
