@@ -134,7 +134,7 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 		Networks:      []string{},
 		TmdbId:        tmdbId,
 		LastUpdated:   now,
-		SchemaVersion: 3,
+		SchemaVersion: 4,
 		Status:        status,
 		Localized: map[string]localizedSeedRecord{
 			"pt-BR": {Title: title, Description: description, PosterUrl: posterUrl},

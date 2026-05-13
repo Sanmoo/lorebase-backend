@@ -6,7 +6,7 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
-const CurrentSchemaVersion = 3
+const CurrentSchemaVersion = 4
 
 type LocalizedData struct {
 	Title       string

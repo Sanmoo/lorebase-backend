@@ -361,13 +361,14 @@ func TestSeries_NeedsMetadataEnrichment(t *testing.T) {
 		{"schema version 1 with placeholder seasons needs enrichment", 1, 0, "", "", true},
 		{"schema version 1 with valid seasons needs enrichment", 1, 5, "", "", true},
 		{"schema version 2 with 0 seasons needs enrichment", 2, 0, "", "", true},
-		{"schema version 2 with valid seasons still needs enrichment (current is 3)", 2, 5, "", "", true},
+		{"schema version 2 with valid seasons still needs enrichment (current is 4)", 2, 5, "", "", true},
 		{"schema version 3 with 0 seasons needs enrichment", 3, 0, "", "", true},
-		{"schema version 3 with valid seasons does not need enrichment", 3, 5, "", "", false},
-		{"language match does not need enrichment", 3, 5, "en", "en", false},
-		{"language mismatch needs enrichment", 3, 5, "en", "pt", true},
-		{"empty series language skips language check", 3, 5, "en", "", false},
-		{"empty param language skips language check", 3, 5, "", "en", false},
+		{"schema version 3 with valid seasons needs enrichment (current is 4)", 3, 5, "", "", true},
+		{"schema version 4 with valid seasons does not need enrichment", 4, 5, "", "", false},
+		{"language match does not need enrichment", 4, 5, "en", "en", false},
+		{"language mismatch needs enrichment", 4, 5, "en", "pt", true},
+		{"empty series language skips language check", 4, 5, "en", "", false},
+		{"empty param language skips language check", 4, 5, "", "en", false},
 	}
 
 	for _, tt := range tests {
