@@ -9,7 +9,7 @@ Funcionalidade: Gerenciamento de Tracking
     Dado que estou autenticado no sistema
 
   Cenário: Adicionar série como "quero assistir"
-    Dado que a série "O Ensaio" existe no catálogo
+    Dado que a série "Naruto" existe no catálogo
     Quando faço `POST /tracking`
     """
     {
@@ -31,8 +31,8 @@ Funcionalidade: Gerenciamento de Tracking
     """
 
   Cenário: Atualizar status e avaliar série
-    Dado que a série "O Ensaio" existe no catálogo
-    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     Quando faço `PUT /tracking/46260`
     """
     {
@@ -95,9 +95,9 @@ Funcionalidade: Gerenciamento de Tracking
     """
 
   Cenário: Listar tracking por status
-    Dado que a série "O Ensaio" existe no catálogo
+    Dado que a série "Naruto" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
-    E que eu acompanho "O Ensaio" como "COMPLETED"
+    E que eu acompanho "Naruto" como "COMPLETED"
     E que eu acompanho "Stranger Things" como "WANT_TO_WATCH"
     Quando faço `GET /tracking?status=COMPLETED`
     Então o status é `200`
@@ -121,9 +121,9 @@ Funcionalidade: Gerenciamento de Tracking
     """
 
   Cenário: Listar tracking com enriquecimento de séries
-    Dado que a série "O Ensaio" existe no catálogo
+    Dado que a série "Naruto" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
-    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     E que eu acompanho "Stranger Things" como "WATCHING"
     E que uso o cabeçalho "Accept-Language: en-US"
     Quando faço `GET /tracking?includeSeries=true`
@@ -174,10 +174,10 @@ Funcionalidade: Gerenciamento de Tracking
     """
 
   Cenário: Listar tracking com pageSize personalizado
-    Dado que a série "O Ensaio" existe no catálogo
+    Dado que a série "Naruto" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
     E que a série "Game of Thrones" existe no catálogo
-    E que eu acompanho "O Ensaio" como "WANT_TO_WATCH"
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     E que eu acompanho "Stranger Things" como "WATCHING"
     E que eu acompanho "Game of Thrones" como "COMPLETED"
     Quando faço `GET /tracking?pageSize=2`
