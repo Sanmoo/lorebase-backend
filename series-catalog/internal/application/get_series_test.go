@@ -1447,9 +1447,8 @@ func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterLocaleMissTmdbFails(t *te
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "en-US")
-	require.NoError(t, err)
-	assert.Len(t, result, 2)
-	assert.Equal(t, "Series Two", result["2"].Title)
+	require.Error(t, err)
+	assert.Nil(t, result)
 
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)

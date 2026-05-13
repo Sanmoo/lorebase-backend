@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
@@ -397,7 +398,7 @@ func TestSearchSeriesUseCase_LimitExactBoundary(t *testing.T) {
 	ctx := context.Background()
 
 	mockRepo.On("SearchByTitle", mock.Anything, "limitboundary", 2).Return([]*domain.Series{
-		{SeriesId: domain.NewSeriesId("100"), Title: "Cache Only", TmdbId: "100"},
+		{SeriesId: domain.NewSeriesId("100"), Title: "Cache Only", TmdbId: "100", Localized: map[string]domain.LocalizedData{"pt-BR": {Title: "Cache Only"}}, LocaleFetchedAt: map[string]time.Time{"pt-BR": time.Now().UTC()}},
 	}, nil)
 	mockTmdb.On("SearchSeries", mock.Anything, "limitboundary", mock.Anything).Return([]ports.TmdbSearchResult{
 		{Id: 200, Title: "TMDB Result", Description: "From TMDB", Genre: "Drama"},
