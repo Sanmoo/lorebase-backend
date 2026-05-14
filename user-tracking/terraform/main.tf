@@ -346,6 +346,37 @@ resource "aws_iam_role_policy_attachment" "series_catalog_invoke" {
   policy_arn = aws_iam_policy.series_catalog_invoke.arn
 }
 
+# Data source for MovieCatalog Lambda (defined in movie-catalog module's Terraform)
+data "aws_lambda_function" "movie_catalog" {
+  function_name = "movie-catalog-api-${terraform.workspace}"
+}
+
+# IAM Policy for invoking MovieCatalog Lambda Function URL
+resource "aws_iam_policy" "movie_catalog_invoke" {
+  name        = "user-tracking-movie-catalog-invoke-${terraform.workspace}"
+  description = "Policy for user-tracking Lambda to invoke MovieCatalog Function URL"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "lambda:InvokeFunctionUrl",
+          "lambda:InvokeFunction"
+        ]
+        Resource = data.aws_lambda_function.movie_catalog.arn
+      }
+    ]
+  })
+}
+
+# Attach policy to Lambda role
+resource "aws_iam_role_policy_attachment" "movie_catalog_invoke" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.movie_catalog_invoke.arn
+}
+
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "user_tracking" {
   name              = "/aws/lambda/user-tracking-api-${terraform.workspace}"
