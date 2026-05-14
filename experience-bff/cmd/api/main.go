@@ -28,6 +28,7 @@ var (
 	// Handlers
 	dashboardHandler      *handlers.DashboardHandler
 	seriesHandler         *handlers.SeriesHandler
+	movieHandler          *handlers.MovieHandler
 	trackingHandler       *handlers.TrackingHandler
 	recommendationHandler *handlers.RecommendationHandler
 )
@@ -55,12 +56,17 @@ func init() {
 
 	// Get service URLs from environment
 	seriesCatalogURL := os.Getenv("SERIES_CATALOG_URL")
+	movieCatalogURL := os.Getenv("MOVIE_CATALOG_URL")
 	userTrackingURL := os.Getenv("USER_TRACKING_URL")
 	recommendationURL := os.Getenv("RECOMMENDATION_URL")
 
 	// Initialize clients
 	if seriesCatalogURL != "" {
 		seriesCatalogClient = clients.NewSeriesCatalogClient(lambdaClient, seriesCatalogURL)
+	}
+	if movieCatalogURL != "" {
+		movieCatalogClient := clients.NewMovieCatalogClient(lambdaClient, movieCatalogURL)
+		movieHandler = handlers.NewMovieHandler(movieCatalogClient, log)
 	}
 	if userTrackingURL != "" {
 		userTrackingClient = clients.NewUserTrackingClient(lambdaClient, userTrackingURL)
@@ -160,6 +166,28 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if path == "/dashboard" && method == "GET" {
 		resp, handlerErr := dashboardHandler.Handle(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+	}
+
+	// Movie routes
+	if strings.HasPrefix(path, "/movies") {
+		if movieHandler == nil {
+			return middleware.ApplyCORSHeaders(
+				httputil.ErrorResponseV2(503, "SERVICE_UNAVAILABLE", "movie catalog not configured"),
+				origin,
+			), nil
+		}
+		if method == "GET" {
+			if request.QueryStringParameters["q"] != "" {
+				resp, handlerErr := movieHandler.HandleSearch(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			resp, handlerErr := movieHandler.HandleGet(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+		}
+		return middleware.ApplyCORSHeaders(
+			httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed"),
+			origin,
+		), nil
 	}
 
 	// Series routes
