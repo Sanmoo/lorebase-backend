@@ -180,10 +180,11 @@ Funcionalidade: Dashboard
             "posterPath": "<any-string>",
             "status": "DROPPED",
             "seasonCount": "<any-number>",
-              "addedAt": "<any-string>"
-            }
-          ]
-        }
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1,
+        "hasMore": false
       }
     }
     """
