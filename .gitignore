@@ -35,6 +35,7 @@ report.json
 /experience-bff/api
 /user-tracking/api
 /recommendation/api
+/movie-catalog/api
 cover.out
 .dynamodb-data
 *.cov.out
