@@ -180,11 +180,54 @@ Funcionalidade: Dashboard
             "posterPath": "<any-string>",
             "status": "DROPPED",
             "seasonCount": "<any-number>",
-            "addedAt": "<any-string>"
-          }
-        ],
-        "total": 1,
-        "hasMore": false
+              "addedAt": "<any-string>"
+            }
+          ]
+        }
+      }
+    }
+    """
+
+  # ── Movie dashboard scenarios ─────────────────────────────────────────
+
+  Cenário: Dashboard com filmes e séries misturados
+    Dado que o filme "Inception" existe no catálogo
+    E que a série "Naruto" existe no catálogo
+    E que eu acompanho o filme "Inception" como "WANT_TO_WATCH"
+    E que eu acompanho "Naruto" como "WATCHING"
+    Quando faço `GET /dashboard`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "stats": {
+        "watchingCount": 1,
+        "wantToWatchCount": 1,
+        "totalTracked": 2
+      }
+    }
+    """
+
+  Cenário: Dashboard filtrado por mediaType MOVIE
+    Dado que o filme "Inception" existe no catálogo
+    E que a série "Naruto" existe no catálogo
+    E que eu acompanho o filme "Inception" como "WANT_TO_WATCH"
+    E que eu acompanho "Naruto" como "WATCHING"
+    Quando faço `GET /dashboard?mediaType=MOVIE`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "wantToWatch": {
+        "total": 1
+      },
+      "watching": {
+        "total": 0
+      },
+      "stats": {
+        "watchingCount": 0,
+        "wantToWatchCount": 1,
+        "totalTracked": 1
       }
     }
     """
