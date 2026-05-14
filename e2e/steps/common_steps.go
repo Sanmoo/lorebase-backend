@@ -126,8 +126,9 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 
 		resp, err := client.Post("/tracking", map[string]string{
-			"seriesId": s.SeriesID,
-			"status":   status,
+			"mediaId":   s.SeriesID,
+			"mediaType": "series",
+			"status":    status,
 		})
 		if err != nil {
 			return fmt.Errorf("start tracking request failed: %w", err)
