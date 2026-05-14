@@ -15,6 +15,7 @@ AWS_REGION         := us-east-1
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
+.PHONY: deploy-movie-catalog
 
 # Run all unit tests (coverage gate applies)
 test-unit:
@@ -240,6 +241,7 @@ deploy: _validate-deploy-env
 	@$(MAKE) deploy-user-tracking
 	@$(MAKE) deploy-recommendation
 	@$(MAKE) deploy-experience-bff
+	@$(MAKE) deploy-movie-catalog
 	@echo "=== All services deployed successfully ==="
 
 # Deploy QA environment (manual trigger) — 2-pass: first creates resources, second applies cross-service permissions
@@ -251,11 +253,13 @@ deploy-qa: _validate-deploy-env
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
 	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff
+	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
 	@echo "=== QA deployment complete ==="
 
 deploy-qa-parallel: _validate-deploy-env
@@ -305,12 +309,21 @@ deploy-experience-bff:
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
 
+deploy-movie-catalog:
+	@echo "=== Deploying movie-catalog ==="
+	cd movie-catalog/terraform && \
+		[ -d .terraform ] || terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
+		terraform plan -out=tfplan -input=false -var="tmdb_api_key=$(TMDB_API_KEY)" && \
+		terraform apply -input=false tfplan && \
+		rm -f tfplan
+
 # Parallel deployment (fast, trusts stable Lambda Function URLs)
 deploy-parallel: _validate-deploy-env
 	@echo "=== Building all services in parallel ==="
 	@$(MAKE) -j4 build-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
-	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff
+	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
 	@echo "=== All services deployed successfully ==="
 
 # Stop all locally running SAM Lambdas
