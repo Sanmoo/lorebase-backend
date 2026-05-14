@@ -13,6 +13,19 @@ type SeriesFixture struct {
 	PosterUrl    string
 }
 
+type MovieFixture struct {
+	MovieID     string
+	Title       string
+	Description string
+	Genre       string
+	TmdbID      string
+	Runtime     int
+	ReleaseDate string
+	Language    string
+	PosterUrl   string
+	BackdropUrl string
+}
+
 // QA fixtures must match real TMDB identities for any scenario that reaches
 // TMDB-backed search, detail, or locale enrichment.
 var TestSeries = []SeriesFixture{
@@ -65,6 +78,44 @@ func FindSeries(title string) (SeriesFixture, bool) {
 		}
 	}
 	return SeriesFixture{}, false
+}
+
+// QA fixtures must match real TMDB identities for any scenario that reaches
+// TMDB-backed search or detail flows.
+var TestMovies = []MovieFixture{
+	{
+		MovieID:     "27205",
+		Title:       "Inception",
+		Description: "Cobb, a skilled thief who commits corporate espionage by infiltrating the subconscious of his targets is offered a chance to regain his old life as payment for a task considered to be impossible: inception.",
+		Genre:       "Action, Science Fiction, Adventure",
+		TmdbID:      "27205",
+		Runtime:     148,
+		ReleaseDate: "2010-07-15",
+		Language:    "en",
+		PosterUrl:   "https://image.tmdb.org/t/p/w500/edv5CZvWj09upOsy2Y6IwDhK8bt.jpg",
+		BackdropUrl: "https://image.tmdb.org/t/p/w500/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
+	},
+	{
+		MovieID:     "603",
+		Title:       "The Matrix",
+		Description: "Set in the 22nd century, The Matrix tells the story of a computer hacker who joins a group of underground insurgents fighting the vast and powerful computers who now rule the earth.",
+		Genre:       "Action, Science Fiction",
+		TmdbID:      "603",
+		Runtime:     136,
+		ReleaseDate: "1999-03-30",
+		Language:    "en",
+		PosterUrl:   "https://image.tmdb.org/t/p/w500/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
+		BackdropUrl: "https://image.tmdb.org/t/p/w500/fNG7i7RqMKeSZV8VwSJ6Tk4sJMt.jpg",
+	},
+}
+
+func FindMovie(title string) (MovieFixture, bool) {
+	for _, m := range TestMovies {
+		if m.Title == title {
+			return m, true
+		}
+	}
+	return MovieFixture{}, false
 }
 
 func Now() time.Time {
