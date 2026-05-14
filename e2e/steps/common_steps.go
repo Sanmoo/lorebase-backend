@@ -53,6 +53,19 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
+	sc.Step(`^que o filme "([^"]*)" existe no catálogo$`, func(ctx context.Context, title string) error {
+		m, ok := testdata.FindMovie(title)
+		if !ok {
+			return fmt.Errorf("unknown test movie: %s", title)
+		}
+		if err := dynamo.SeedMovie(ctx, m.MovieID, m.Title, m.Description, m.Genre, m.TmdbID, m.Runtime, m.ReleaseDate, m.Language, m.PosterUrl, m.BackdropUrl); err != nil {
+			return fmt.Errorf("failed to seed movie %q: %w", title, err)
+		}
+		state.TrackCleanup("movie", "MOVIE#"+m.MovieID, "META#"+m.MovieID)
+		state.Set("seededMovie:"+title, m.MovieID)
+		return nil
+	})
+
 	sc.Step(`^o DynamoDB contém a série "([^"]*)" com metadados incompletos$`, func(ctx context.Context, seriesId string) error {
 		item, err := dynamo.GetSeries(ctx, seriesId)
 		if err != nil {
@@ -126,6 +139,38 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		state.TrackCleanup("tracking", "USER#"+client.UserID(), "TRACKING#"+s.SeriesID)
 		state.Set("trackedSeries:"+title, s.SeriesID)
 		state.LastTrackedSeriesID = s.SeriesID
+		return nil
+	})
+
+	sc.Step(`^que eu acompanho o filme "([^"]*)" como "([^"]*)"$`, func(ctx context.Context, title, status string) error {
+		m, ok := testdata.FindMovie(title)
+		if !ok {
+			return fmt.Errorf("unknown test movie: %s", title)
+		}
+
+		if state.Get("seededMovie:"+title) == "" {
+			if err := dynamo.SeedMovie(ctx, m.MovieID, m.Title, m.Description, m.Genre, m.TmdbID, m.Runtime, m.ReleaseDate, m.Language, m.PosterUrl, m.BackdropUrl); err != nil {
+				return fmt.Errorf("failed to seed movie %q: %w", title, err)
+			}
+			state.TrackCleanup("movie", "MOVIE#"+m.MovieID, "META#"+m.MovieID)
+			state.Set("seededMovie:"+title, m.MovieID)
+		}
+
+		resp, err := client.Post("/tracking", map[string]string{
+			"mediaId":   m.MovieID,
+			"mediaType": "movie",
+			"status":    status,
+		})
+		if err != nil {
+			return fmt.Errorf("start movie tracking request failed: %w", err)
+		}
+		if resp.StatusCode != 201 {
+			return fmt.Errorf("expected 201 starting movie tracking, got %d: %s", resp.StatusCode, resp.String())
+		}
+
+		state.TrackCleanup("tracking", "USER#"+client.UserID(), "TRACKING#"+m.MovieID)
+		state.Set("trackedMovie:"+title, m.MovieID)
+		state.LastTrackedSeriesID = m.MovieID
 		return nil
 	})
 }
