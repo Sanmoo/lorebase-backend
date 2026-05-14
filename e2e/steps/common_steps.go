@@ -127,7 +127,7 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 
 		resp, err := client.Post("/tracking", map[string]string{
 			"mediaId":   s.SeriesID,
-			"mediaType": "series",
+			"mediaType": "SERIES",
 			"status":    status,
 		})
 		if err != nil {
@@ -159,7 +159,7 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 
 		resp, err := client.Post("/tracking", map[string]string{
 			"mediaId":   m.MovieID,
-			"mediaType": "movie",
+			"mediaType": "MOVIE",
 			"status":    status,
 		})
 		if err != nil {
