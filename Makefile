@@ -1,6 +1,6 @@
-SERVICES := series-catalog user-tracking recommendation experience-bff
+SERVICES := series-catalog user-tracking recommendation experience-bff movie-catalog
 ALL_MODULES := $(SERVICES) shared
-MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff
+MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff movie-catalog
 MUTATION_JOBS ?= 2
 
 DYNAMODB_CONTAINER := dynamodb-local
@@ -28,6 +28,8 @@ test-unit:
 	cd recommendation && $(MAKE) test-unit
 	@echo "=== Running experience-bff unit tests ==="
 	cd experience-bff && $(MAKE) test-unit
+	@echo "=== Running movie-catalog unit tests ==="
+	cd movie-catalog && $(MAKE) test-unit
 
 # Run integration tests (requires DynamoDB Local)
 test-integration:
@@ -76,12 +78,16 @@ test/recommendation:
 test/experience-bff:
 	cd experience-bff && $(MAKE) test-unit
 
+test/movie-catalog:
+	cd movie-catalog && $(MAKE) test-unit
+
 # Build all services
 build:
 	cd series-catalog && $(MAKE) build
 	cd user-tracking && $(MAKE) build
 	cd recommendation && $(MAKE) build
 	cd experience-bff && $(MAKE) build
+	cd movie-catalog && $(MAKE) build
 
 # Build specific service
 build/series-catalog:
@@ -95,6 +101,9 @@ build/recommendation:
 
 build/experience-bff:
 	$(MAKE) -C experience-bff build
+
+build/movie-catalog:
+	$(MAKE) -C movie-catalog build
 
 # Build all services in parallel (via make -j)
 build-all: $(addprefix build/,$(SERVICES))
@@ -163,7 +172,21 @@ dynamo-create-tables: dynamo-start
 		--global-secondary-indexes \
 			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
-	@echo "=== Both tables ready ==="
+	@echo "=== Creating movie-catalog-local table ==="
+	@aws dynamodb create-table --table-name movie-catalog-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== All tables ready ==="
 
 dynamo-stop:
 	@echo "=== Stopping DynamoDB Local ==="

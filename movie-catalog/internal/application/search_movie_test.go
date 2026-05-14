@@ -1,0 +1,83 @@
+package application
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
+	"github.com/lorebase/lorebase-backend/movie-catalog/internal/ports"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+)
+
+func TestSearchMoviesUseCase_CacheOnly(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "inception"
+	cachedMovies := []*domain.Movie{
+		{
+			MovieId:     domain.NewMovieId("27205"),
+			Title:       "Inception",
+			TmdbId:      "27205",
+			LastUpdated: time.Now().UTC(),
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedMovies, nil)
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Inception", results[0].Title)
+	assert.True(t, results[0].InCache)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertNotCalled(t, "SearchMovies", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestSearchMoviesUseCase_TMDBFallback(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "unknown"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Movie{}, nil)
+	mockTmdb.On("SearchMovies", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 999, Title: "Unknown Movie", Overview: "Found on TMDB", Genre: "Mystery", PosterUrl: "https://img.example/poster.jpg", Runtime: 120},
+	}, nil)
+
+	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(m *domain.Movie) bool {
+		return m.TmdbId == "999" && m.Title == "Unknown Movie"
+	})).Return(nil)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Unknown Movie", results[0].Title)
+	assert.False(t, results[0].InCache)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchMoviesUseCase_Error(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "something"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Movie{}, nil)
+	mockTmdb.On("SearchMovies", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{}, assert.AnError)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+	assert.NoError(t, err)
+	assert.Empty(t, results)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
