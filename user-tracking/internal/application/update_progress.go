@@ -20,57 +20,59 @@ func NewUpdateProgressUseCase(repository ports.TrackingRepository) *UpdateProgre
 }
 
 type UpdateProgressInput struct {
-	TrackingId    valueobject.TrackingId
-	Status        *domain.TrackingStatus  // Optional: update status
-	SeriesRating  *int                    // Optional: update series rating (1-10)
-	SeriesReview  *string                 // Optional: update series review
+	MediaId       valueobject.MediaId
+	UserId        valueobject.UserId
+	MediaType     *valueobject.MediaType     // Optional: disambiguate if needed
+	Status        *domain.TrackingStatus     // Optional: update status
+	SeriesRating  *int                       // Optional: update media rating (1-10)
+	SeriesReview  *string                    // Optional: update media review
 	SeasonRatings []valueobject.SeasonRating // Optional: add/update season ratings
 }
 
 type UpdateProgressOutput struct {
-	Tracking *entity.TrackedSeries
+	Tracking *entity.TrackedMedia
 }
 
 func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgressInput) (*UpdateProgressOutput, error) {
 	// Get existing tracking
-	trackedSeries, err := uc.repository.GetById(ctx, input.TrackingId)
+	trackedMedia, err := uc.repository.GetByUserAndMedia(ctx, input.UserId, input.MediaId)
 	if err != nil {
 		return nil, err
 	}
-	if trackedSeries == nil {
+	if trackedMedia == nil {
 		return nil, errors.NewNotFound("tracking")
 	}
 
 	// Update status if provided
 	if input.Status != nil {
-		if err := trackedSeries.UpdateStatus(*input.Status); err != nil {
+		if err := trackedMedia.UpdateStatus(*input.Status); err != nil {
 			return nil, err
 		}
 	}
 
-	// Update series rating if provided
+	// Update media rating if provided
 	if input.SeriesRating != nil {
-		if err := trackedSeries.UpdateRating(*input.SeriesRating); err != nil {
+		if err := trackedMedia.UpdateRating(*input.SeriesRating); err != nil {
 			return nil, err
 		}
 	}
 
-	// Update series review if provided
+	// Update media review if provided
 	if input.SeriesReview != nil {
-		trackedSeries.UpdateReview(*input.SeriesReview)
+		trackedMedia.UpdateReview(*input.SeriesReview)
 	}
 
 	// Add/update season ratings
 	for _, rating := range input.SeasonRatings {
-		trackedSeries.AddSeasonRating(rating)
+		trackedMedia.AddSeasonRating(rating)
 	}
 
 	// Save changes
-	if err := uc.repository.Save(ctx, trackedSeries); err != nil {
+	if err := uc.repository.Save(ctx, trackedMedia); err != nil {
 		return nil, err
 	}
 
 	return &UpdateProgressOutput{
-		Tracking: trackedSeries,
+		Tracking: trackedMedia,
 	}, nil
 }

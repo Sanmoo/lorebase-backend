@@ -20,14 +20,15 @@ func NewListTrackingUseCase(repository ports.TrackingRepository) *ListTrackingUs
 }
 
 type ListTrackingInput struct {
-	UserId   valueobject.UserId
-	Status   *domain.TrackingStatus // Optional: filter by status
-	Page     int                    // Pagination: page number (1-based)
-	PageSize int                    // Pagination: items per page
+	UserId    valueobject.UserId
+	Status    *domain.TrackingStatus  // Optional: filter by status
+	MediaType *valueobject.MediaType  // Optional: filter by media type
+	Page      int                     // Pagination: page number (1-based)
+	PageSize  int                     // Pagination: items per page
 }
 
 type ListTrackingOutput struct {
-	Items      []*entity.TrackedSeries
+	Items      []*entity.TrackedMedia
 	TotalCount int
 	Page       int
 	PageSize   int
@@ -62,18 +63,18 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 	limit := input.PageSize + 1
 
 	// Query repository
-	trackings, err := uc.repository.ListByUser(ctx, input.UserId, statusFilter, limit)
+	trackings, err := uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, limit)
 	if err != nil {
 		return nil, err
 	}
 
-	totalCount, err := uc.repository.CountByUserAndStatus(ctx, input.UserId, statusFilter)
+	totalCount, err := uc.repository.CountByUserAndStatus(ctx, input.UserId, statusFilter, input.MediaType)
 	if err != nil {
 		return nil, err
 	}
 
 	// Apply pagination slice
-	var items []*entity.TrackedSeries
+	var items []*entity.TrackedMedia
 	if len(trackings) > input.PageSize {
 		items = trackings[:input.PageSize]
 	} else {
