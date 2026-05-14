@@ -48,9 +48,10 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "COMPLETED",
-      "seriesRating": 8,
+      "rating": 8,
       "addedAt": "<any-string>",
       "lastUpdated": "<any-string>"
     }
@@ -71,9 +72,10 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "COMPLETED",
-      "seriesRating": 8,
+      "rating": 8,
       "seasonRatings": [
         {
           "seasonNumber": 1,
@@ -110,7 +112,8 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "46260",
+          "mediaId": "46260",
+          "mediaType": "SERIES",
           "status": "COMPLETED",
           "addedAt": "<any-string>",
           "lastUpdated": "<any-string>"
@@ -137,7 +140,8 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "<any-string>",
+          "mediaId": "<any-string>",
+          "mediaType": "SERIES",
           "status": "<any-string>",
           "series": {
             "tmdbId": "<any-number>",
@@ -154,7 +158,7 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "<any-string>",
+          "mediaId": "<any-string>",
           "status": "<any-string>",
           "series": {
             "tmdbId": "<any-number>",
@@ -188,8 +192,8 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "items": [
-        {"seriesId": "<any-string>", "status": "<any-string>"},
-        {"seriesId": "<any-string>", "status": "<any-string>"}
+        {"mediaId": "<any-string>", "mediaType": "SERIES", "status": "<any-string>"},
+        {"mediaId": "<any-string>", "mediaType": "SERIES", "status": "<any-string>"}
       ],
       "totalCount": 3,
       "pageSize": 2
@@ -204,7 +208,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -213,7 +217,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -244,7 +248,7 @@ Funcionalidade: Gerenciamento de Tracking
     E que a série "Naruto" existe no catálogo
     E que eu acompanho o filme "The Matrix" como "COMPLETED"
     E que eu acompanho "Naruto" como "WANT_TO_WATCH"
-    Quando faço `GET /tracking?mediaType=movie`
+    Quando faço `GET /tracking?mediaType=MOVIE`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -252,7 +256,7 @@ Funcionalidade: Gerenciamento de Tracking
       "items": [
         {
           "mediaId": "603",
-          "mediaType": "movie",
+          "mediaType": "MOVIE",
           "status": "COMPLETED"
         }
       ],
