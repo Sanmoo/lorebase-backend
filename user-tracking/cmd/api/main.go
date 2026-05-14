@@ -18,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	sharedhttp "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
@@ -29,14 +30,12 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
 
-// Global dependencies initialized in init()
 var (
-	startTrackingUseCase  *application.StartTrackingUseCase
 	updateProgressUseCase *application.UpdateProgressUseCase
-	rateSeriesUseCase     *application.RateSeriesUseCase
 	listTrackingUseCase   *application.ListTrackingUseCase
 	trackingRepo          ports.TrackingRepository
-	seriesCatalogClient   ports.SeriesCatalogClient
+	seriesCatalogClient   ports.CatalogClient
+	movieCatalogClient    ports.CatalogClient
 	trackingCache         *infrastructure.TrackingCache
 	log                   *logger.Logger
 )
@@ -46,13 +45,11 @@ func init() {
 
 	ctx := context.Background()
 
-	// AWS region
 	awsRegion := os.Getenv("AWS_REGION")
 	if awsRegion == "" {
 		awsRegion = "us-east-1"
 	}
 
-	// Load AWS config with optional local endpoint support
 	cfgOpts := []func(*config.LoadOptions) error{
 		config.WithRegion(awsRegion),
 	}
@@ -83,49 +80,46 @@ func init() {
 		panic("failed to load AWS config: " + err.Error())
 	}
 
-	// Initialize DynamoDB client
 	dynamoClient := dynamodb.NewFromConfig(cfg)
 
-	// Get table name from environment
 	tableName := os.Getenv("TABLE_NAME")
 	if tableName == "" {
-		tableName = "user-tracking" // default
+		tableName = "user-tracking"
 	}
 
-	// Initialize repository
 	trackingRepo = infrastructure.NewTrackingDynamoRepository(dynamoClient, tableName)
 
-	// Initialize SeriesCatalogClient
-	var errClient error
-	seriesCatalogClient, errClient = infrastructure.NewSeriesCatalogClient()
-	if errClient != nil {
-		// Log warning but don't panic - client will validate at runtime
-		seriesCatalogClient = nil
+	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
+	if err != nil {
+		lambdaClient = nil
+	}
+
+	seriesCatalogURL := os.Getenv("SERIES_CATALOG_URL")
+	if seriesCatalogURL != "" && lambdaClient != nil {
+		seriesCatalogClient = infrastructure.NewSeriesCatalogClient(lambdaClient, seriesCatalogURL)
+	}
+
+	movieCatalogURL := os.Getenv("MOVIE_CATALOG_URL")
+	if movieCatalogURL != "" && lambdaClient != nil {
+		movieCatalogClient = infrastructure.NewMovieCatalogClient(lambdaClient, movieCatalogURL)
 	}
 
 	trackingCache = infrastructure.NewTrackingCache()
 
-	// Initialize use cases
-	startTrackingUseCase = application.NewStartTrackingUseCase(trackingRepo, seriesCatalogClient)
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
-	rateSeriesUseCase = application.NewRateSeriesUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
 }
 
-// Handler is the main Lambda handler
 func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
-	// Extract user ID from request context (provided by Cognito Authorizer)
 	userId, err := extractUserId(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
 		return sharedhttp.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
 	}
 
-	// Route based on HTTP method and path
 	path := request.RawPath
 	method := request.RequestContext.HTTP.Method
 
-	// Remove base path if present
 	path = strings.TrimPrefix(path, "/tracking")
 	path = strings.TrimPrefix(path, "/")
 
@@ -174,7 +168,6 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 		return claims.Sub, nil
 	}
 
-	// In production with API Gateway + Cognito Authorizer, the authorizer context is populated
 	if request.RequestContext.Authorizer != nil {
 		if request.RequestContext.Authorizer.JWT != nil {
 			if sub, ok := request.RequestContext.Authorizer.JWT.Claims["sub"]; ok {
@@ -186,17 +179,23 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 	return "", stderrors.New("missing authorization header")
 }
 
-// handleListTracking handles GET /tracking
 func handleListTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	params := parseQueryParams(request.RawQueryString)
 
-	// Parse optional status filter
 	var statusFilter *domain.TrackingStatus
 	if statusParam := params["status"]; statusParam != "" {
 		status := domain.TrackingStatus(statusParam)
 		if status.IsValid() {
 			statusFilter = &status
+		}
+	}
+
+	var mediaTypeFilter *valueobject.MediaType
+	if mediaTypeParam := params["mediaType"]; mediaTypeParam != "" {
+		mt := valueobject.MediaType(mediaTypeParam)
+		if mt.IsValid() {
+			mediaTypeFilter = &mt
 		}
 	}
 
@@ -221,10 +220,11 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 
 	input := application.ListTrackingInput{
-		UserId:   userIdVo,
-		Status:   statusFilter,
-		Page:     page,
-		PageSize: pageSize,
+		UserId:    userIdVo,
+		Status:    statusFilter,
+		MediaType: mediaTypeFilter,
+		Page:      page,
+		PageSize:  pageSize,
 	}
 
 	output, err := listTrackingUseCase.Execute(ctx, input)
@@ -232,33 +232,52 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		return mapErrorToResponse(err), nil
 	}
 
-	// Build series map if enrichment requested
-	var seriesMap map[string]ports.SeriesDTO
-	if includeSeries && len(output.Items) > 0 && seriesCatalogClient != nil {
-		ids := make([]valueobject.SeriesId, len(output.Items))
-		for i, tracking := range output.Items {
-			ids[i] = tracking.SeriesId
+	var mediaMap map[string]ports.CatalogDTO
+	if includeSeries && len(output.Items) > 0 {
+		seriesIDs := make([]valueobject.MediaId, 0)
+		movieIDs := make([]valueobject.MediaId, 0)
+		for _, tracking := range output.Items {
+			switch tracking.MediaType {
+			case valueobject.MediaTypeSeries:
+				seriesIDs = append(seriesIDs, tracking.MediaId)
+			case valueobject.MediaTypeMovie:
+				movieIDs = append(movieIDs, tracking.MediaId)
+			}
 		}
-		seriesList, err := seriesCatalogClient.GetSeriesByIDs(ctx, ids, locale)
-		if err != nil {
-			log.Error("failed to enrich series", err, nil)
-		} else {
-			seriesMap = make(map[string]ports.SeriesDTO, len(seriesList))
-			for _, s := range seriesList {
-				seriesMap[strconv.Itoa(s.TmdbID)] = s
+
+		mediaMap = make(map[string]ports.CatalogDTO)
+
+		if len(seriesIDs) > 0 && seriesCatalogClient != nil {
+			result, err := seriesCatalogClient.GetMediaByIDs(ctx, seriesIDs, valueobject.MediaTypeSeries, locale)
+			if err != nil {
+				log.Error("failed to enrich series", err, nil)
+			} else {
+				for k, v := range result {
+					mediaMap[k] = v
+				}
+			}
+		}
+
+		if len(movieIDs) > 0 && movieCatalogClient != nil {
+			result, err := movieCatalogClient.GetMediaByIDs(ctx, movieIDs, valueobject.MediaTypeMovie, locale)
+			if err != nil {
+				log.Error("failed to enrich movies", err, nil)
+			} else {
+				for k, v := range result {
+					mediaMap[k] = v
+				}
 			}
 		}
 	}
 
-	// Convert entities to DTOs
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, tracking := range output.Items {
 		items[i] = trackingResponseDTO(tracking)
-		if seriesMap != nil {
-			if s, ok := seriesMap[tracking.SeriesId.String()]; ok {
-				items[i]["series"] = s
+		if mediaMap != nil {
+			if s, ok := mediaMap[tracking.MediaId.String()]; ok {
+				items[i]["media"] = s
 			} else {
-				items[i]["series"] = nil
+				items[i]["media"] = nil
 			}
 		}
 	}
@@ -278,13 +297,11 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	return successResponseFromBytes(responseBody)
 }
 
-// handleGetTracking handles GET /tracking/{seriesId}
-func handleGetTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayV2HTTPResponse, error) {
+func handleGetTracking(ctx context.Context, userId string, mediaId string) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
-	seriesIdVo := valueobject.NewSeriesId(seriesId)
+	mediaIdVo := valueobject.NewMediaId(mediaId)
 
-	// Get tracking from repository
-	tracking, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
+	tracking, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo)
 	if err != nil {
 		return mapErrorToResponse(err), nil
 	}
@@ -292,19 +309,24 @@ func handleGetTracking(ctx context.Context, userId string, seriesId string) (eve
 	return successResponse(trackingResponseDTO(tracking))
 }
 
-// handleStartTracking handles POST /tracking
 func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	var body struct {
-		SeriesId string `json:"seriesId"`
-		Status   string `json:"status"`
+		MediaId   string `json:"mediaId"`
+		MediaType string `json:"mediaType"`
+		Status    string `json:"status"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
 	}
 
-	if body.SeriesId == "" {
-		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "seriesId is required"), nil
+	if body.MediaId == "" {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "mediaId is required"), nil
+	}
+
+	mediaType := valueobject.MediaType(body.MediaType)
+	if !mediaType.IsValid() {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
 	}
 
 	status := domain.TrackingStatus(body.Status)
@@ -312,10 +334,25 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
 	}
 
+	var catalogClient ports.CatalogClient
+	switch mediaType {
+	case valueobject.MediaTypeSeries:
+		catalogClient = seriesCatalogClient
+	case valueobject.MediaTypeMovie:
+		catalogClient = movieCatalogClient
+	}
+
+	if catalogClient == nil {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "catalog client unavailable for media type"), nil
+	}
+
+	startTrackingUseCase := application.NewStartTrackingUseCase(trackingRepo, catalogClient)
+
 	input := application.StartTrackingInput{
-		UserId:   valueobject.NewUserId(userId),
-		SeriesId: valueobject.NewSeriesId(body.SeriesId),
-		Status:   status,
+		UserId:    valueobject.NewUserId(userId),
+		MediaId:   valueobject.NewMediaId(body.MediaId),
+		MediaType: mediaType,
+		Status:    status,
 	}
 
 	output, err := startTrackingUseCase.Execute(ctx, input)
@@ -327,16 +364,9 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 	return successResponseWithStatus(trackingResponseDTO(output.Tracking), http.StatusCreated)
 }
 
-// handleUpdateProgress handles PUT /tracking/{seriesId}
-func handleUpdateProgress(ctx context.Context, userId string, seriesId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+func handleUpdateProgress(ctx context.Context, userId string, mediaId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
-	seriesIdVo := valueobject.NewSeriesId(seriesId)
-
-	// First, find the tracking entry to get its ID
-	existing, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
-	if err != nil {
-		return mapErrorToResponse(err), nil
-	}
+	mediaIdVo := valueobject.NewMediaId(mediaId)
 
 	var body struct {
 		Status        *string                  `json:"status,omitempty"`
@@ -350,10 +380,10 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 	}
 
 	input := application.UpdateProgressInput{
-		TrackingId: valueobject.NewTrackingId(existing.TrackingId.String()),
+		UserId:  userIdVo,
+		MediaId: mediaIdVo,
 	}
 
-	// Parse optional status
 	if body.Status != nil {
 		status := domain.TrackingStatus(*body.Status)
 		if !status.IsValid() {
@@ -362,17 +392,14 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 		input.Status = &status
 	}
 
-	// Parse series rating
 	if body.SeriesRating != nil {
 		input.SeriesRating = body.SeriesRating
 	}
 
-	// Parse series review
 	if body.SeriesReview != nil {
 		input.SeriesReview = body.SeriesReview
 	}
 
-	// Parse season ratings
 	for _, sr := range body.SeasonRatings {
 		seasonNum, ok1 := sr["seasonNumber"].(float64)
 		rating, ok2 := sr["rating"].(float64)
@@ -394,18 +421,15 @@ func handleUpdateProgress(ctx context.Context, userId string, seriesId string, r
 	return successResponse(trackingResponseDTO(output.Tracking))
 }
 
-// handleDeleteTracking handles DELETE /tracking/{seriesId}
-func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (events.APIGatewayV2HTTPResponse, error) {
+func handleDeleteTracking(ctx context.Context, userId string, mediaId string) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
-	seriesIdVo := valueobject.NewSeriesId(seriesId)
+	mediaIdVo := valueobject.NewMediaId(mediaId)
 
-	// First, find the tracking entry to get its ID
-	existing, err := trackingRepo.GetByUserAndSeries(ctx, userIdVo, seriesIdVo)
+	existing, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo)
 	if err != nil {
 		return mapErrorToResponse(err), nil
 	}
 
-	// Delete the tracking entry
 	if err := trackingRepo.Delete(ctx, existing.TrackingId); err != nil {
 		return mapErrorToResponse(err), nil
 	}
@@ -414,7 +438,6 @@ func handleDeleteTracking(ctx context.Context, userId string, seriesId string) (
 	return successResponseWithStatus(map[string]string{"message": "deleted"}, http.StatusOK)
 }
 
-// mapErrorToResponse maps domain errors to HTTP responses
 func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {
 	if domainErr, ok := err.(*errors.DomainError); ok {
 		switch domainErr.Code {
@@ -432,7 +455,6 @@ func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {
 	return sharedhttp.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Internal server error")
 }
 
-// successResponse returns a successful response with 200 OK
 func successResponseFromBytes(body []byte) (events.APIGatewayV2HTTPResponse, error) {
 	return events.APIGatewayV2HTTPResponse{
 		StatusCode: http.StatusOK,
@@ -447,7 +469,6 @@ func successResponse(data interface{}) (events.APIGatewayV2HTTPResponse, error) 
 	return successResponseWithStatus(data, http.StatusOK)
 }
 
-// successResponseWithStatus returns a successful response with specified status
 func successResponseWithStatus(data interface{}, status int) (events.APIGatewayV2HTTPResponse, error) {
 	body, err := json.Marshal(data)
 	if err != nil {
@@ -463,8 +484,7 @@ func successResponseWithStatus(data interface{}, status int) (events.APIGatewayV
 	}, nil
 }
 
-// trackingResponseDTO converts a TrackedSeries entity to a response DTO
-func trackingResponseDTO(t *entity.TrackedSeries) map[string]interface{} {
+func trackingResponseDTO(t *entity.TrackedMedia) map[string]interface{} {
 	seasonRatings := make([]map[string]interface{}, len(t.SeasonRatings))
 	for i, sr := range t.SeasonRatings {
 		seasonRatings[i] = map[string]interface{}{
@@ -477,16 +497,17 @@ func trackingResponseDTO(t *entity.TrackedSeries) map[string]interface{} {
 	response := map[string]interface{}{
 		"trackingId":    t.TrackingId.String(),
 		"userId":        t.UserId.String(),
-		"seriesId":      t.SeriesId.String(),
+		"mediaId":       t.MediaId.String(),
+		"mediaType":     t.MediaType.String(),
 		"status":        string(t.Status),
-		"seriesReview":  t.SeriesReview,
+		"review":        t.Review,
 		"seasonRatings": seasonRatings,
 		"addedAt":       t.AddedAt,
 		"lastUpdated":   t.LastUpdated,
 	}
 
-	if t.SeriesRating != nil {
-		response["seriesRating"] = *t.SeriesRating
+	if t.Rating != nil {
+		response["rating"] = *t.Rating
 	}
 
 	return response
