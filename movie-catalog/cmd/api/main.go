@@ -142,8 +142,9 @@ func handleSearch(ctx context.Context, request events.APIGatewayV2HTTPRequest) (
 
 	items := make([]dto.SearchResultResponse, len(results))
 	for i, r := range results {
+		tmdbID, _ := strconv.Atoi(r.Movie.TmdbId)
 		items[i] = dto.SearchResultResponse{
-			TmdbID:       r.TmdbId,
+			TmdbID:       tmdbID,
 			Title:        r.Title,
 			Overview:     r.Movie.Overview,
 			PosterPath:   r.Movie.PosterUrl,

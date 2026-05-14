@@ -13,7 +13,8 @@ Funcionalidade: Gerenciamento de Tracking
     Quando faço `POST /tracking`
     """
     {
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -23,7 +24,8 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "WANT_TO_WATCH",
       "addedAt": "<any-string>",
       "lastUpdated": "<any-string>"
@@ -46,9 +48,10 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "COMPLETED",
-      "seriesRating": 8,
+      "rating": 8,
       "addedAt": "<any-string>",
       "lastUpdated": "<any-string>"
     }
@@ -69,9 +72,10 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "COMPLETED",
-      "seriesRating": 8,
+      "rating": 8,
       "seasonRatings": [
         {
           "seasonNumber": 1,
@@ -108,7 +112,8 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "46260",
+          "mediaId": "46260",
+          "mediaType": "SERIES",
           "status": "COMPLETED",
           "addedAt": "<any-string>",
           "lastUpdated": "<any-string>"
@@ -135,7 +140,8 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "<any-string>",
+          "mediaId": "<any-string>",
+          "mediaType": "SERIES",
           "status": "<any-string>",
           "series": {
             "tmdbId": "<any-number>",
@@ -152,7 +158,7 @@ Funcionalidade: Gerenciamento de Tracking
         {
           "trackingId": "<any-string>",
           "userId": "<any-string>",
-          "seriesId": "<any-string>",
+          "mediaId": "<any-string>",
           "status": "<any-string>",
           "series": {
             "tmdbId": "<any-number>",
@@ -186,11 +192,75 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "items": [
-        {"seriesId": "<any-string>", "status": "<any-string>"},
-        {"seriesId": "<any-string>", "status": "<any-string>"}
+        {"mediaId": "<any-string>", "mediaType": "SERIES", "status": "<any-string>"},
+        {"mediaId": "<any-string>", "mediaType": "SERIES", "status": "<any-string>"}
       ],
       "totalCount": 3,
       "pageSize": 2
+    }
+    """
+
+  # ── Movie tracking scenarios ─────────────────────────────────────────
+
+  Cenário: Adicionar filme como "quero assistir"
+    Dado que o filme "Inception" existe no catálogo
+    Quando faço `POST /tracking`
+    """
+    {
+      "mediaId": "27205",
+      "mediaType": "MOVIE",
+      "status": "WANT_TO_WATCH"
+    }
+    """
+    Então o status é `201`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "27205",
+      "mediaType": "MOVIE",
+      "status": "WANT_TO_WATCH"
+    }
+    """
+
+  Cenário: Atualizar status de filme acompanhado
+    Dado que o filme "Inception" existe no catálogo
+    E que eu acompanho o filme "Inception" como "WANT_TO_WATCH"
+    Quando faço `PUT /tracking/27205`
+    """
+    {
+      "status": "COMPLETED",
+      "rating": 5
+    }
+    """
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "27205",
+      "mediaType": "movie",
+      "status": "COMPLETED",
+      "rating": 5
+    }
+    """
+
+  Cenário: Listar tracking por mediaType
+    Dado que o filme "The Matrix" existe no catálogo
+    E que a série "Naruto" existe no catálogo
+    E que eu acompanho o filme "The Matrix" como "COMPLETED"
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
+    Quando faço `GET /tracking?mediaType=MOVIE`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "mediaId": "603",
+          "mediaType": "MOVIE",
+          "status": "COMPLETED"
+        }
+      ],
+      "totalCount": 1
     }
     """
 

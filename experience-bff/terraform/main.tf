@@ -51,6 +51,16 @@ data "terraform_remote_state" "recommendation" {
   }
 }
 
+data "terraform_remote_state" "movie_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "movie-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "experience-bff-lambda-execution-role-${terraform.workspace}"
@@ -125,6 +135,7 @@ resource "aws_lambda_function" "experience_bff_api" {
       SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
       RECOMMENDATION_URL   = data.terraform_remote_state.recommendation.outputs.lambda_function_url
+      MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
     }
   }
 
