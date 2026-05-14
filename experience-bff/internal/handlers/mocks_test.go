@@ -10,8 +10,8 @@ import (
 
 type MockDashboardBuilder struct{ mock.Mock }
 
-func (m *MockDashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string, locale string) (*dto.DashboardResponse, error) {
-	args := m.Called(ctx, userID, pageSize, authToken, locale)
+func (m *MockDashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string, locale string, mediaType string) (*dto.DashboardResponse, error) {
+	args := m.Called(ctx, userID, pageSize, authToken, locale, mediaType)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -38,32 +38,32 @@ func (m *MockSeriesGetter) Get(ctx context.Context, seriesID string, locale stri
 
 type MockTrackingOperator struct{ mock.Mock }
 
-func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error) {
-	args := m.Called(ctx, userID, status, page, pageSize, authToken, locale)
+func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error) {
+	args := m.Called(ctx, userID, status, mediaType, page, pageSize, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.ListTrackingResponse), args.Error(1)
 }
 
-func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, seriesID, status, authToken string, locale string) (*clients.TrackedSeries, error) {
-	args := m.Called(ctx, userID, seriesID, status, authToken, locale)
+func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, mediaID, mediaType, status, authToken string, locale string) (*clients.TrackedMedia, error) {
+	args := m.Called(ctx, userID, mediaID, mediaType, status, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*clients.TrackedSeries), args.Error(1)
+	return args.Get(0).(*clients.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingOperator) UpdateProgress(ctx context.Context, userID, seriesID string, req clients.UpdateProgressRequest, authToken string, locale string) (*clients.TrackedSeries, error) {
-	args := m.Called(ctx, userID, seriesID, req, authToken, locale)
+func (m *MockTrackingOperator) UpdateProgress(ctx context.Context, userID, mediaID string, req clients.UpdateProgressRequest, authToken string, locale string) (*clients.TrackedMedia, error) {
+	args := m.Called(ctx, userID, mediaID, req, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*clients.TrackedSeries), args.Error(1)
+	return args.Get(0).(*clients.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, seriesID, authToken string, locale string) error {
-	args := m.Called(ctx, userID, seriesID, authToken, locale)
+func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, mediaID, authToken string, locale string) error {
+	args := m.Called(ctx, userID, mediaID, authToken, locale)
 	return args.Error(0)
 }
 

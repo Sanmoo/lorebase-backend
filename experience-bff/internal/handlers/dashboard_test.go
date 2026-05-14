@@ -14,7 +14,7 @@ import (
 
 func TestDashboardHandler_Handle_Success(t *testing.T) {
 	mb := new(MockDashboardBuilder)
-	mb.On("Build", mock.Anything, "u1", 1000, "tok", "pt-BR").Return(&dto.DashboardResponse{}, nil)
+	mb.On("Build", mock.Anything, "u1", 1000, "tok", "pt-BR", "").Return(&dto.DashboardResponse{}, nil)
 	h := &DashboardHandler{builder: mb, log: &mockLogger{}}
 
 	req := events.APIGatewayV2HTTPRequest{
@@ -35,7 +35,7 @@ func TestDashboardHandler_Handle_NoUser(t *testing.T) {
 
 func TestDashboardHandler_Handle_BuilderError(t *testing.T) {
 	mb := new(MockDashboardBuilder)
-	mb.On("Build", mock.Anything, "u1", 1000, "", "pt-BR").Return(nil, assert.AnError)
+	mb.On("Build", mock.Anything, "u1", 1000, "", "pt-BR", "").Return(nil, assert.AnError)
 	h := &DashboardHandler{builder: mb, log: &mockLogger{}}
 
 	req := events.APIGatewayV2HTTPRequest{

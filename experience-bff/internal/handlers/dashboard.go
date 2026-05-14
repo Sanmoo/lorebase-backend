@@ -13,7 +13,7 @@ import (
 
 // DashboardBuilder aggregator builder interface
 type DashboardBuilder interface {
-	Build(ctx context.Context, userID string, pageSize int, authToken string, locale string) (*dto.DashboardResponse, error)
+	Build(ctx context.Context, userID string, pageSize int, authToken string, locale string, mediaType string) (*dto.DashboardResponse, error)
 }
 
 // DashboardHandler handles dashboard-related requests
@@ -39,7 +39,8 @@ func (h *DashboardHandler) Handle(ctx context.Context, request events.APIGateway
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	dashboard, err := h.builder.Build(ctx, userID, 1000, authToken, locale)
+	mediaType := request.QueryStringParameters["mediaType"]
+	dashboard, err := h.builder.Build(ctx, userID, 1000, authToken, locale, mediaType)
 	if err != nil {
 		return h.serviceError("build dashboard failed", err), nil
 	}

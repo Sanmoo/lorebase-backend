@@ -7,5 +7,5 @@ import (
 )
 
 type TrackingLister interface {
-	ListTracking(ctx context.Context, userID, status string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error)
+	ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error)
 }

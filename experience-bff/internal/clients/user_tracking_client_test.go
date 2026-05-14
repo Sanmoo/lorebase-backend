@@ -20,8 +20,8 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 		assert.Equal(t, "10", r.URL.Query().Get("pageSize"))
 
 		resp := ListTrackingResponse{
-			Items: []TrackedSeries{
-				{TrackingID: "t-1", SeriesID: "s-1", Status: "WATCHING"},
+			Items: []TrackedMedia{
+				{TrackingId: "t-1", MediaId: "m-1", Status: "WATCHING"},
 			},
 			TotalCount: 1,
 			Page:       1,
@@ -35,7 +35,7 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token", "")
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", "", 1, 10, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
@@ -45,7 +45,7 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer my-token", r.Header.Get("Authorization"))
-		resp := ListTrackingResponse{Items: []TrackedSeries{}, TotalCount: 0, Page: 1, PageSize: 10}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -54,7 +54,7 @@ func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "", 1, 10, "my-token", "")
+	result, err := client.ListTracking(context.Background(), "user-1", "", "", 1, 10, "my-token", "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -62,7 +62,7 @@ func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 func TestUserTrackingClient_ListTracking_WithIncludeSeries(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "true", r.URL.Query().Get("includeSeries"))
-		resp := ListTrackingResponse{Items: []TrackedSeries{}, TotalCount: 0, Page: 1, PageSize: 10}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -71,7 +71,7 @@ func TestUserTrackingClient_ListTracking_WithIncludeSeries(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", 1, 10, "token", "", true)
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", "", 1, 10, "token", "", true)
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -83,12 +83,14 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 
 		var req StartTrackingRequest
 		json.NewDecoder(r.Body).Decode(&req)
-		assert.Equal(t, "s-1", req.MediaId)
+		assert.Equal(t, "m-1", req.MediaId)
+		assert.Equal(t, "SERIES", req.MediaType)
 		assert.Equal(t, "WATCHING", req.Status)
 
-		resp := TrackedSeries{
-			TrackingID: "t-new",
-			SeriesID:   "s-1",
+		resp := TrackedMedia{
+			TrackingId: "t-new",
+			MediaId:    "m-1",
+			MediaType:  "SERIES",
 			Status:     "WATCHING",
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -100,21 +102,22 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.StartTracking(context.Background(), "user-1", "s-1", "WATCHING", "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WATCHING", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	assert.Equal(t, "s-1", result.SeriesID)
+	assert.Equal(t, "m-1", result.MediaId)
+	assert.Equal(t, "SERIES", result.MediaType)
 	assert.Equal(t, "WATCHING", result.Status)
 }
 
 func TestUserTrackingClient_GetTracking(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
-		assert.Equal(t, "/tracking/s-1", r.URL.Path)
+		assert.Equal(t, "/tracking/m-1", r.URL.Path)
 
-		resp := TrackedSeries{
-			TrackingID: "t-1",
-			SeriesID:   "s-1",
+		resp := TrackedMedia{
+			TrackingId: "t-1",
+			MediaId:    "m-1",
 			Status:     "WATCHING",
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -125,17 +128,17 @@ func TestUserTrackingClient_GetTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "token", "")
+	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	assert.Equal(t, "s-1", result.SeriesID)
+	assert.Equal(t, "m-1", result.MediaId)
 	assert.Equal(t, "WATCHING", result.Status)
 }
 
 func TestUserTrackingClient_GetTracking_WithAuthHeader(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer my-token", r.Header.Get("Authorization"))
-		resp := TrackedSeries{TrackingID: "t-1", SeriesID: "s-1", Status: "WATCHING"}
+		resp := TrackedMedia{TrackingId: "t-1", MediaId: "m-1", Status: "WATCHING"}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -144,7 +147,7 @@ func TestUserTrackingClient_GetTracking_WithAuthHeader(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "s-1", "my-token", "")
+	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "my-token", "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -158,23 +161,23 @@ func TestUserTrackingClient_GetTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetTracking(context.Background(), "user-1", "s-1", "token", "")
+	_, err := client.GetTracking(context.Background(), "user-1", "m-1", "token", "")
 	assert.Error(t, err)
 }
 
 func TestUserTrackingClient_UpdateProgress(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/tracking/s-1", r.URL.Path)
+		assert.Equal(t, "/tracking/m-1", r.URL.Path)
 
 		var req UpdateProgressRequest
 		json.NewDecoder(r.Body).Decode(&req)
 		require.NotNil(t, req.Status)
 		assert.Equal(t, "COMPLETED", *req.Status)
 
-		resp := TrackedSeries{
-			TrackingID: "t-1",
-			SeriesID:   "s-1",
+		resp := TrackedMedia{
+			TrackingId: "t-1",
+			MediaId:    "m-1",
 			Status:     "COMPLETED",
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -187,7 +190,7 @@ func TestUserTrackingClient_UpdateProgress(t *testing.T) {
 
 	status := "COMPLETED"
 	req := UpdateProgressRequest{Status: &status}
-	result, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token", "")
+	result, err := client.UpdateProgress(context.Background(), "user-1", "m-1", req, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "COMPLETED", result.Status)
@@ -203,14 +206,14 @@ func TestUserTrackingClient_UpdateProgress_Error(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
 	req := UpdateProgressRequest{}
-	_, err := client.UpdateProgress(context.Background(), "user-1", "s-1", req, "token", "")
+	_, err := client.UpdateProgress(context.Background(), "user-1", "m-1", req, "token", "")
 	assert.Error(t, err)
 }
 
 func TestUserTrackingClient_DeleteTracking(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodDelete, r.Method)
-		assert.Equal(t, "/tracking/s-1", r.URL.Path)
+		assert.Equal(t, "/tracking/m-1", r.URL.Path)
 		w.WriteHeader(http.StatusOK)
 		w.Write([]byte(`{}`))
 	}))
@@ -219,7 +222,7 @@ func TestUserTrackingClient_DeleteTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token", "")
+	err := client.DeleteTracking(context.Background(), "user-1", "m-1", "token", "")
 	assert.NoError(t, err)
 }
 
@@ -232,24 +235,24 @@ func TestUserTrackingClient_DeleteTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	err := client.DeleteTracking(context.Background(), "user-1", "s-1", "token", "")
+	err := client.DeleteTracking(context.Background(), "user-1", "m-1", "token", "")
 	assert.Error(t, err)
 }
 
 func TestUserTrackingClient_RateSeries(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodPut, r.Method)
-		assert.Equal(t, "/tracking/s-1", r.URL.Path)
+		assert.Equal(t, "/tracking/m-1", r.URL.Path)
 
 		var req UpdateProgressRequest
 		json.NewDecoder(r.Body).Decode(&req)
 		require.NotNil(t, req.Rating)
 		assert.Equal(t, 8, *req.Rating)
 
-		resp := TrackedSeries{
-			TrackingID:   "t-1",
-			SeriesID:     "s-1",
-			SeriesRating: req.Rating,
+		resp := TrackedMedia{
+			TrackingId: "t-1",
+			MediaId:    "m-1",
+			Rating:     req.Rating,
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
@@ -259,11 +262,11 @@ func TestUserTrackingClient_RateSeries(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token", "")
+	result, err := client.RateSeries(context.Background(), "user-1", "m-1", 8, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
-	require.NotNil(t, result.SeriesRating)
-	assert.Equal(t, 8, *result.SeriesRating)
+	require.NotNil(t, result.Rating)
+	assert.Equal(t, 8, *result.Rating)
 }
 
 func TestUserTrackingClient_RateSeries_Error(t *testing.T) {
@@ -275,7 +278,7 @@ func TestUserTrackingClient_RateSeries_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.RateSeries(context.Background(), "user-1", "s-1", 8, "token", "")
+	_, err := client.RateSeries(context.Background(), "user-1", "m-1", 8, "token", "")
 	assert.Error(t, err)
 }
 
@@ -289,16 +292,16 @@ func TestUserTrackingClient_StartTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.StartTracking(context.Background(), "user-1", "s-1", "INVALID", "token", "")
+	_, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "INVALID", "token", "")
 	assert.Error(t, err)
 }
 
 func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		resp := ListTrackingResponse{
-			Items: []TrackedSeries{
-				{SeriesID: "s-10"},
-				{SeriesID: "s-20"},
+			Items: []TrackedMedia{
+				{MediaId: "m-10"},
+				{MediaId: "m-20"},
 			},
 			TotalCount: 2,
 		}
@@ -311,12 +314,12 @@ func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 	ids, err := client.GetWantToWatchList(context.Background(), "user-1", "token", "")
 	require.NoError(t, err)
-	assert.Equal(t, []string{"s-10", "s-20"}, ids)
+	assert.Equal(t, []string{"m-10", "m-20"}, ids)
 }
 
 func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resp := ListTrackingResponse{Items: []TrackedSeries{}, TotalCount: 0}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -335,15 +338,15 @@ func TestUserTrackingClient_RateSeason_NewSeason(t *testing.T) {
 		requestCount++
 		w.Header().Set("Content-Type", "application/json")
 		if requestCount == 1 {
-			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID: "t-1",
-				SeriesID:   "s-season",
+			json.NewEncoder(w).Encode(TrackedMedia{
+				TrackingId: "t-1",
+				MediaId:    "m-season",
 				Status:     "WATCHING",
 			})
 		} else {
-			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID:    "t-1",
-				SeriesID:      "s-season",
+			json.NewEncoder(w).Encode(TrackedMedia{
+				TrackingId:    "t-1",
+				MediaId:       "m-season",
 				Status:        "WATCHING",
 				SeasonRatings: []SeasonRating{{SeasonNumber: 1, Rating: 8}},
 			})
@@ -353,9 +356,9 @@ func TestUserTrackingClient_RateSeason_NewSeason(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 8, "", "")
+	result, err := client.RateSeason(context.Background(), "user-1", "m-season", 1, 8, "", "")
 	require.NoError(t, err)
-	assert.Equal(t, "s-season", result.SeriesID)
+	assert.Equal(t, "m-season", result.MediaId)
 	assert.Len(t, result.SeasonRatings, 1)
 	assert.Equal(t, 1, result.SeasonRatings[0].SeasonNumber)
 	assert.Equal(t, 8, result.SeasonRatings[0].Rating)
@@ -369,7 +372,7 @@ func TestUserTrackingClient_RateSeason_GetTrackingError(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	_, err := client.RateSeason(context.Background(), "user-1", "s-nonexistent", 1, 8, "", "")
+	_, err := client.RateSeason(context.Background(), "user-1", "m-nonexistent", 1, 8, "", "")
 	assert.Error(t, err)
 }
 
@@ -379,9 +382,9 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 		requestCount++
 		w.Header().Set("Content-Type", "application/json")
 		if requestCount == 1 {
-			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID: "t-1",
-				SeriesID:   "s-season",
+			json.NewEncoder(w).Encode(TrackedMedia{
+				TrackingId: "t-1",
+				MediaId:    "m-season",
 				Status:     "WATCHING",
 				SeasonRatings: []SeasonRating{
 					{SeasonNumber: 1, Rating: 5},
@@ -389,9 +392,9 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 				},
 			})
 		} else {
-			json.NewEncoder(w).Encode(TrackedSeries{
-				TrackingID: "t-1",
-				SeriesID:   "s-season",
+			json.NewEncoder(w).Encode(TrackedMedia{
+				TrackingId: "t-1",
+				MediaId:    "m-season",
 				Status:     "WATCHING",
 				SeasonRatings: []SeasonRating{
 					{SeasonNumber: 1, Rating: 9},
@@ -404,7 +407,7 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
-	result, err := client.RateSeason(context.Background(), "user-1", "s-season", 1, 9, "", "")
+	result, err := client.RateSeason(context.Background(), "user-1", "m-season", 1, 9, "", "")
 	require.NoError(t, err)
 	assert.Len(t, result.SeasonRatings, 2)
 	assert.Equal(t, 9, result.SeasonRatings[0].Rating)

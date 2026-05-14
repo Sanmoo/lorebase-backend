@@ -35,6 +35,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 	}
 
 	status := request.QueryStringParameters["status"]
+	mediaType := request.QueryStringParameters["mediaType"]
 	page := 1
 	pageSize := 10
 
@@ -50,7 +51,7 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 	}
 
 	includeSeries := request.QueryStringParameters["includeSeries"] == "true"
-	result, err := h.client.ListTracking(ctx, userID, status, page, pageSize, authToken, locale, includeSeries)
+	result, err := h.client.ListTracking(ctx, userID, status, mediaType, page, pageSize, authToken, locale, includeSeries)
 	if err != nil {
 		return h.serviceError("list tracking failed", err), nil
 	}
@@ -66,8 +67,9 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 
 // CreateTrackingRequest represents a request to create tracking
 type CreateTrackingRequest struct {
-	SeriesID string `json:"seriesId"`
-	Status   string `json:"status"`
+	MediaId   string `json:"mediaId"`
+	MediaType string `json:"mediaType"`
+	Status    string `json:"status"`
 }
 
 // HandleCreate handles POST /tracking requests
@@ -87,14 +89,17 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
-	if req.SeriesID == "" {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing seriesId"), nil
+	if req.MediaId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing mediaId"), nil
+	}
+	if req.MediaType == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing mediaType"), nil
 	}
 	if req.Status == "" {
 		req.Status = "WANT_TO_WATCH"
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.SeriesID, req.Status, authToken, locale)
+	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}
@@ -111,8 +116,8 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 // UpdateTrackingRequest represents a partial update to tracking
 type UpdateTrackingRequest struct {
 	Status        *string                 `json:"status,omitempty"`
-	SeriesRating  *int                    `json:"seriesRating,omitempty"`
-	SeriesReview  *string                 `json:"seriesReview,omitempty"`
+	Rating        *int                    `json:"rating,omitempty"`
+	Review        *string                 `json:"review,omitempty"`
 	SeasonRatings []clients.SeasonRating  `json:"seasonRatings,omitempty"`
 }
 
@@ -128,9 +133,9 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	seriesID := request.PathParameters["id"]
-	if seriesID == "" {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+	mediaID := request.PathParameters["id"]
+	if mediaID == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing media ID"), nil
 	}
 
 	var req UpdateTrackingRequest
@@ -140,12 +145,12 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 
 	updateReq := clients.UpdateProgressRequest{
 		Status:        req.Status,
-		SeriesRating:  req.SeriesRating,
-		SeriesReview:  req.SeriesReview,
+		Rating:        req.Rating,
+		Review:        req.Review,
 		SeasonRatings: req.SeasonRatings,
 	}
 
-	tracking, err := h.client.UpdateProgress(ctx, userID, seriesID, updateReq, authToken, locale)
+	tracking, err := h.client.UpdateProgress(ctx, userID, mediaID, updateReq, authToken, locale)
 	if err != nil {
 		return h.serviceError("update tracking failed", err), nil
 	}
@@ -171,12 +176,12 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	seriesID := request.PathParameters["id"]
-	if seriesID == "" {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing series ID"), nil
+	mediaID := request.PathParameters["id"]
+	if mediaID == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing media ID"), nil
 	}
 
-	if err := h.client.DeleteTracking(ctx, userID, seriesID, authToken, locale); err != nil {
+	if err := h.client.DeleteTracking(ctx, userID, mediaID, authToken, locale); err != nil {
 		return h.serviceError("delete tracking failed", err), nil
 	}
 
