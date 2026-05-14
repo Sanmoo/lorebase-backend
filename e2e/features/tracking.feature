@@ -13,7 +13,8 @@ Funcionalidade: Gerenciamento de Tracking
     Quando faço `POST /tracking`
     """
     {
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -23,7 +24,8 @@ Funcionalidade: Gerenciamento de Tracking
     {
       "trackingId": "<any-string>",
       "userId": "<any-string>",
-      "seriesId": "46260",
+      "mediaId": "46260",
+      "mediaType": "SERIES",
       "status": "WANT_TO_WATCH",
       "addedAt": "<any-string>",
       "lastUpdated": "<any-string>"

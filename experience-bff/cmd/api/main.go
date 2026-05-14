@@ -181,6 +181,7 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 				resp, handlerErr := movieHandler.HandleSearch(ctx, request, locale)
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 			}
+			request.PathParameters["id"] = strings.TrimPrefix(path, "/movies/")
 			resp, handlerErr := movieHandler.HandleGet(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}
