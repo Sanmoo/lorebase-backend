@@ -170,12 +170,9 @@ func (r *MovieDynamoRepository) BatchGetByIDs(ctx context.Context, ids []domain.
 
 func (r *MovieDynamoRepository) Save(ctx context.Context, movie *domain.Movie) error {
 	record := movieToRecord(movie)
-	item, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	item, _ := attributevalue.MarshalMap(record)
 
-	_, err = r.client.PutItem(ctx, &dynamodb.PutItemInput{
+	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: strPtr(r.tableName),
 		Item:      item,
 	})

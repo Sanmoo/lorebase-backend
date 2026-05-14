@@ -248,6 +248,80 @@ func TestMapGenreIdsToName(t *testing.T) {
 	}
 }
 
+func TestTmdbMovieClient_SearchMovies_HTTPError(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return nil, assert.AnError
+				},
+			},
+		},
+	}
+
+	_, err := client.SearchMovies(context.Background(), "test", "en-US")
+	assert.Error(t, err)
+}
+
+func TestTmdbMovieClient_SearchMovies_DecodeError(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader(`{invalid json`)),
+					}, nil
+				},
+			},
+		},
+	}
+
+	_, err := client.SearchMovies(context.Background(), "test", "en-US")
+	assert.Error(t, err)
+}
+
+func TestTmdbMovieClient_GetMovieDetails_HTTPError(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return nil, assert.AnError
+				},
+			},
+		},
+	}
+
+	_, err := client.GetMovieDetails(context.Background(), 1, "en-US")
+	assert.Error(t, err)
+}
+
+func TestTmdbMovieClient_GetMovieDetails_DecodeError(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return &http.Response{
+						StatusCode: http.StatusOK,
+						Body:       io.NopCloser(strings.NewReader(`{invalid json`)),
+					}, nil
+				},
+			},
+		},
+	}
+
+	_, err := client.GetMovieDetails(context.Background(), 1, "en-US")
+	assert.Error(t, err)
+}
+
 func TestTmdbMovieClient_SearchMovies_DefaultLocale(t *testing.T) {
 	var capturedLanguage string
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -266,6 +340,47 @@ func TestTmdbMovieClient_SearchMovies_DefaultLocale(t *testing.T) {
 	_, err := client.SearchMovies(context.Background(), "test", "")
 	require.NoError(t, err)
 	assert.Equal(t, "pt-BR", capturedLanguage)
+}
+
+func TestTmdbMovieClient_GetMovieDetails_NewMovieValidationError(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return jsonResponse(tmdbMovieDetails{
+						Id: 1, Title: "", Runtime: 120, ReleaseDate: "2020-01-01",
+						Genres: []tmdbGenre{{Id: 28, Name: "Action"}},
+					}), nil
+				},
+			},
+		},
+	}
+
+	_, err := client.GetMovieDetails(context.Background(), 1, "en-US")
+	assert.Error(t, err)
+}
+
+func TestTmdbMovieClient_GetMovieDetails_EmptyGenres(t *testing.T) {
+	client := &TmdbMovieClient{
+		apiKey:  "fake-key",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					return jsonResponse(tmdbMovieDetails{
+						Id: 1, Title: "No Genre", Runtime: 100, ReleaseDate: "2020-01-01",
+						Genres: []tmdbGenre{},
+					}), nil
+				},
+			},
+		},
+	}
+
+	movie, err := client.GetMovieDetails(context.Background(), 1, "en-US")
+	require.NoError(t, err)
+	assert.Equal(t, domain.GenreOther, movie.Genre)
 }
 
 func TestTmdbMovieClient_GetMovieDetails_DefaultLocale(t *testing.T) {

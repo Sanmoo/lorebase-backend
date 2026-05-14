@@ -75,10 +75,7 @@ func (c *TmdbMovieClient) SearchMovies(ctx context.Context, query string, locale
 	}
 
 	url := fmt.Sprintf("%s/search/movie?query=%s&language=%s&api_key=%s", c.baseURL, query, locale, c.apiKey)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
@@ -122,10 +119,7 @@ func (c *TmdbMovieClient) GetMovieDetails(ctx context.Context, tmdbId int, local
 	}
 
 	url := fmt.Sprintf("%s/movie/%d?language=%s&api_key=%s", c.baseURL, tmdbId, locale, c.apiKey)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {

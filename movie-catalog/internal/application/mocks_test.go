@@ -22,6 +22,9 @@ func (m *MockMovieRepository) GetById(ctx context.Context, id domain.MovieId) (*
 
 func (m *MockMovieRepository) SearchByTitle(ctx context.Context, query string, limit int) ([]*domain.Movie, error) {
 	args := m.Called(ctx, query, limit)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
 	return args.Get(0).([]*domain.Movie), args.Error(1)
 }
 

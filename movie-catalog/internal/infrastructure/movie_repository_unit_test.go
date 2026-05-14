@@ -246,6 +246,24 @@ func TestMovieRepository_BatchGetByIDs_Error(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestMovieRepository_BatchGetByIDs_UnmarshalError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewMovieDynamoRepository(mc, "t")
+
+	badItem := map[string]types.AttributeValue{
+		"PK":          &types.AttributeValueMemberS{Value: "MOVIE#1"},
+		"SK":          &types.AttributeValueMemberS{Value: "META#1"},
+		"lastUpdated": &types.AttributeValueMemberS{Value: "not-a-valid-time"},
+	}
+
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{
+		Responses: map[string][]map[string]types.AttributeValue{"t": {badItem}},
+	}, nil)
+
+	_, err := repo.BatchGetByIDs(context.Background(), []domain.MovieId{domain.NewMovieId("1")})
+	assert.Error(t, err)
+}
+
 func TestRecordsToMovies_Success(t *testing.T) {
 	now := time.Now().UTC()
 	record := movieRecord{

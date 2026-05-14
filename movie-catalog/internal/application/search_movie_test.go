@@ -3,6 +3,7 @@ package application
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -166,6 +167,56 @@ func TestSearchMoviesUseCase_TMDBFallback_SaveError(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Movie With Save Error", results[0].Title)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchMoviesUseCase_TruncateResults(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "test"
+	movies := []*domain.Movie{}
+	for i := 0; i < 5; i++ {
+		id := fmt.Sprintf("%d", 1000+i)
+		movies = append(movies, &domain.Movie{
+			MovieId:     domain.NewMovieId(id),
+			Title:       fmt.Sprintf("Movie %d", i),
+			TmdbId:      id,
+			LastUpdated: time.Now().UTC(),
+		})
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 2).Return(movies, nil)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 2, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 2)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertNotCalled(t, "SearchMovies", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestSearchMoviesUseCase_SearchByTitleError(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "error"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(nil, errors.New("db error"))
+	mockTmdb.On("SearchMovies", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 1, Title: "Fallback Movie", Runtime: 120},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Fallback Movie", results[0].Title)
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
