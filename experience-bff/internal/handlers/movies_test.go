@@ -102,3 +102,44 @@ func TestMovieHandler_HandleGet_ClientError(t *testing.T) {
 	resp, _ := h.HandleGet(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
+
+func TestMovieHandler_NewMovieHandler(t *testing.T) {
+	h := NewMovieHandler(nil, &mockLogger{})
+	assert.NotNil(t, h)
+}
+
+func TestMovieHandler_HandleSearch_ValidLimit(t *testing.T) {
+	mockClient := new(MockMovieGetter)
+	mockClient.On("Search", mock.Anything, "test", 5, "pt-BR").Return(&clients.SearchResponse{
+		Items: []clients.SearchResult{}, Query: "test", Count: 0,
+	}, nil)
+
+	h := &MovieHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		QueryStringParameters: map[string]string{"q": "test", "limit": "5"},
+	}
+	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestMovieHandler_HandleSearch_InvalidLimit(t *testing.T) {
+	mockClient := new(MockMovieGetter)
+	mockClient.On("Search", mock.Anything, "test", 10, "pt-BR").Return(&clients.SearchResponse{
+		Items: []clients.SearchResult{}, Query: "test", Count: 0,
+	}, nil)
+
+	h := &MovieHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		QueryStringParameters: map[string]string{"q": "test", "limit": "invalid"},
+	}
+	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestMovieHandler_internalError(t *testing.T) {
+	h := &MovieHandler{log: &mockLogger{}}
+	resp := h.internalError("test msg", assert.AnError)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}

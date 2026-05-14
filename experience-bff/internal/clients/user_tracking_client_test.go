@@ -59,6 +59,23 @@ func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 	assert.NotNil(t, result)
 }
 
+func TestUserTrackingClient_ListTracking_WithMediaType(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "MOVIE", r.URL.Query().Get("mediaType"))
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	result, err := client.ListTracking(context.Background(), "user-1", "", "MOVIE", 1, 10, "", "")
+	require.NoError(t, err)
+	assert.NotNil(t, result)
+}
+
 func TestUserTrackingClient_ListTracking_WithIncludeSeries(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "true", r.URL.Query().Get("includeSeries"))
