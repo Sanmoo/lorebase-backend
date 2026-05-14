@@ -20,33 +20,33 @@ type mockTrackingRepository struct {
 	mock.Mock
 }
 
-func (m *mockTrackingRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedSeries, error) {
+func (m *mockTrackingRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) GetByUserAndSeries(ctx context.Context, userId valueobject.UserId, seriesId valueobject.SeriesId) (*entity.TrackedSeries, error) {
-	args := m.Called(ctx, userId, seriesId)
+func (m *mockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error) {
+	args := m.Called(ctx, userId, mediaId)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
-	args := m.Called(ctx, userId, status, limit)
-	return args.Get(0).([]*entity.TrackedSeries), args.Error(1)
+func (m *mockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit)
+	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
+func (m *mockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
 	args := m.Called(ctx, status, limit)
-	return args.Get(0).([]*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
+func (m *mockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
 	args := m.Called(ctx, tracking)
 	return args.Error(0)
 }
@@ -56,18 +56,19 @@ func (m *mockTrackingRepository) Delete(ctx context.Context, id valueobject.Trac
 	return args.Error(0)
 }
 
-func (m *mockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error) {
-	args := m.Called(ctx, userId, status)
+func (m *mockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
+	args := m.Called(ctx, userId, status, mediaType)
 	return args.Int(0), args.Error(1)
 }
 
-func makeTrackedSeries(t *testing.T, trackingID, userID, seriesID string, status domain.TrackingStatus) *entity.TrackedSeries {
+func makeTrackedMedia(t *testing.T, trackingID, userID, mediaID string, status domain.TrackingStatus) *entity.TrackedMedia {
 	t.Helper()
 
-	tracked, err := entity.NewTrackedSeries(
+	tracked, err := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(trackingID),
 		valueobject.NewUserId(userID),
-		valueobject.NewSeriesId(seriesID),
+		valueobject.NewMediaId(mediaID),
+		valueobject.MediaTypeSeries,
 		status,
 	)
 	assert.NoError(t, err)
@@ -102,11 +103,11 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 	trackingCache = infrastructure.NewTrackingCache()
 	seriesCatalogClient = nil
 
-	trackingCache.Set("user-123:WANT_TO_WATCH:true:pt-BR", []byte(`{"items":[{"seriesId":"1396"}],"totalCount":1,"page":1,"pageSize":20}`))
+	trackingCache.Set("user-123:WANT_TO_WATCH:true:pt-BR", []byte(`{"items":[{"mediaId":"1396"}],"totalCount":1,"page":1,"pageSize":20}`))
 
-	fresh := makeTrackedSeries(t, "track-1", "user-123", "1399", domain.TrackingStatusWantToWatch)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, 21).Return([]*entity.TrackedSeries{fresh}, nil)
-	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch).Return(1, nil)
+	fresh := makeTrackedMedia(t, "track-1", "user-123", "1399", domain.TrackingStatusWantToWatch)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{fresh}, nil)
+	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	response, err := handleListTracking(context.Background(), "user-123", events.APIGatewayV2HTTPRequest{
 		RawQueryString: "status=WANT_TO_WATCH&includeSeries=true",
@@ -115,7 +116,7 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, response.StatusCode)
-	assert.Contains(t, response.Body, `"seriesId":"1399"`)
-	assert.NotContains(t, response.Body, `"seriesId":"1396"`)
+	assert.Contains(t, response.Body, `"mediaId":"1399"`)
+	assert.NotContains(t, response.Body, `"mediaId":"1396"`)
 	repo.AssertExpectations(t)
 }

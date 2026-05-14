@@ -12,11 +12,12 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
-func makeTrackedSeriesPtr(trackingId, userId, seriesId string, status domain.TrackingStatus) *entity.TrackedSeries {
-	ts, _ := entity.NewTrackedSeries(
+func makeTrackedMediaPtr(trackingId, userId, mediaId string, status domain.TrackingStatus) *entity.TrackedMedia {
+	ts, _ := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(trackingId),
 		valueobject.NewUserId(userId),
-		valueobject.NewSeriesId(seriesId),
+		valueobject.NewMediaId(mediaId),
+		valueobject.MediaTypeSeries,
 		status,
 	)
 	return ts
@@ -32,13 +33,13 @@ func TestListTrackingUseCase_Execute_DefaultPagination(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockItems := []*entity.TrackedSeries{
-		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
-		makeTrackedSeriesPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching),
+	mockItems := []*entity.TrackedMedia{
+		makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
+		makeTrackedMediaPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return(mockItems, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(2, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(2, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -63,12 +64,12 @@ func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
 		PageSize: 10,
 	}
 
-	mockItems := []*entity.TrackedSeries{
-		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
+	mockItems := []*entity.TrackedMedia{
+		makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 11).Return(mockItems, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(1, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 11).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -94,12 +95,12 @@ func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
 		Page:   1,
 	}
 
-	mockItems := []*entity.TrackedSeries{
-		makeTrackedSeriesPtr("track-1", "user-123", "series-1", domain.TrackingStatusWatching),
+	mockItems := []*entity.TrackedMedia{
+		makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusWatching),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, 21).Return(mockItems, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatusWatching).Return(1, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, (*valueobject.MediaType)(nil), 21).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatusWatching, (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -143,9 +144,9 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 		PageSize: 2000,
 	}
 
-	mockItems := make([]*entity.TrackedSeries, 1000)
+	mockItems := make([]*entity.TrackedMedia, 1000)
 	for i := 0; i < 1000; i++ {
-		mockItems[i] = makeTrackedSeriesPtr(
+		mockItems[i] = makeTrackedMediaPtr(
 			fmt.Sprintf("track-%d", i+1),
 			"user-123",
 			fmt.Sprintf("series-%d", i+1),
@@ -153,8 +154,8 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 		)
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 1001).Return(mockItems, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(1000, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 1001).Return(mockItems, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(1000, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -177,7 +178,7 @@ func TestListTrackingUseCase_Execute_RepositoryError(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, assert.AnError)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -198,9 +199,9 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 		PageSize: 5,
 	}
 
-	items := make([]*entity.TrackedSeries, 6)
+	items := make([]*entity.TrackedMedia, 6)
 	for i := 0; i < 6; i++ {
-		items[i] = makeTrackedSeriesPtr(
+		items[i] = makeTrackedMediaPtr(
 			fmt.Sprintf("track-%d", i+1),
 			"user-123",
 			fmt.Sprintf("series-%d", i+1),
@@ -208,8 +209,8 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 		)
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 6).Return(items, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(6, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 6).Return(items, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(6, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -230,8 +231,8 @@ func TestListTrackingUseCase_Execute_CountError(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(0, assert.AnError)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(0, assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -250,8 +251,8 @@ func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), 21).Return([]*entity.TrackedSeries{}, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus("")).Return(0, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(0, nil)
 
 	output, err := useCase.Execute(ctx, input)
 

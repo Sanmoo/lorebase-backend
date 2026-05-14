@@ -12,35 +12,38 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
-func setupUpdateProgressTest(t *testing.T) (*MockTrackingRepository, *UpdateProgressUseCase, context.Context, valueobject.TrackingId, *entity.TrackedSeries) {
+func setupUpdateProgressTest(t *testing.T) (*MockTrackingRepository, *UpdateProgressUseCase, context.Context, valueobject.MediaId, valueobject.UserId, *entity.TrackedMedia) {
 	t.Helper()
 	mockRepo := new(MockTrackingRepository)
 	useCase := NewUpdateProgressUseCase(mockRepo)
 	ctx := context.Background()
-	trackingId := valueobject.NewTrackingId("tracking-123")
+	mediaId := valueobject.NewMediaId("series-456")
+	userId := valueobject.NewUserId("user-123")
 
-	existing, err := entity.NewTrackedSeries(
-		trackingId,
-		valueobject.NewUserId("user-123"),
-		valueobject.NewSeriesId("series-456"),
+	existing, err := entity.NewTrackedMedia(
+		valueobject.NewTrackingId("tracking-123"),
+		userId,
+		mediaId,
+		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWantToWatch,
 	)
 	assert.NoError(t, err)
 
-	return mockRepo, useCase, ctx, trackingId, existing
+	return mockRepo, useCase, ctx, mediaId, userId, existing
 }
 
 func TestUpdateProgressUseCase_Execute_UpdateStatusOnly(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	status := domain.TrackingStatusWatching
 	input := UpdateProgressInput{
-		TrackingId: trackingId,
-		Status:     &status,
+		MediaId: mediaId,
+		UserId:  userId,
+		Status:  &status,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -51,58 +54,61 @@ func TestUpdateProgressUseCase_Execute_UpdateStatusOnly(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_UpdateSeriesRating(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	rating := 8
 	input := UpdateProgressInput{
-		TrackingId:   trackingId,
+		MediaId:      mediaId,
+		UserId:       userId,
 		SeriesRating: &rating,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
-	assert.NotNil(t, output.Tracking.SeriesRating)
-	assert.Equal(t, 8, *output.Tracking.SeriesRating)
+	assert.NotNil(t, output.Tracking.Rating)
+	assert.Equal(t, 8, *output.Tracking.Rating)
 	mockRepo.AssertExpectations(t)
 }
 
 func TestUpdateProgressUseCase_Execute_UpdateSeriesReview(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	review := "Great series!"
 	input := UpdateProgressInput{
-		TrackingId:   trackingId,
+		MediaId:      mediaId,
+		UserId:       userId,
 		SeriesReview: &review,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
-	assert.Equal(t, "Great series!", output.Tracking.SeriesReview)
+	assert.Equal(t, "Great series!", output.Tracking.Review)
 	mockRepo.AssertExpectations(t)
 }
 
 func TestUpdateProgressUseCase_Execute_AddSeasonRatings(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	sr1, _ := valueobject.NewSeasonRating(1, 8)
 	sr2, _ := valueobject.NewSeasonRating(2, 9)
 	input := UpdateProgressInput{
-		TrackingId:    trackingId,
+		MediaId:       mediaId,
+		UserId:        userId,
 		SeasonRatings: []valueobject.SeasonRating{*sr1, *sr2},
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -113,13 +119,14 @@ func TestUpdateProgressUseCase_Execute_AddSeasonRatings(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_NotFound(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, _ := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, _ := setupUpdateProgressTest(t)
 
 	input := UpdateProgressInput{
-		TrackingId: trackingId,
+		MediaId: mediaId,
+		UserId:  userId,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(nil, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -131,13 +138,14 @@ func TestUpdateProgressUseCase_Execute_NotFound(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_GetByIdError(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, _ := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, _ := setupUpdateProgressTest(t)
 
 	input := UpdateProgressInput{
-		TrackingId: trackingId,
+		MediaId: mediaId,
+		UserId:  userId,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(nil, assert.AnError)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -149,15 +157,16 @@ func TestUpdateProgressUseCase_Execute_GetByIdError(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_InvalidSeriesRating(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	rating := 15
 	input := UpdateProgressInput{
-		TrackingId:   trackingId,
+		MediaId:      mediaId,
+		UserId:       userId,
 		SeriesRating: &rating,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -169,16 +178,17 @@ func TestUpdateProgressUseCase_Execute_InvalidSeriesRating(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_SaveError(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	status := domain.TrackingStatusWatching
 	input := UpdateProgressInput{
-		TrackingId: trackingId,
-		Status:     &status,
+		MediaId: mediaId,
+		UserId:  userId,
+		Status:  &status,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(assert.AnError)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -188,15 +198,16 @@ func TestUpdateProgressUseCase_Execute_SaveError(t *testing.T) {
 }
 
 func TestUpdateProgressUseCase_Execute_InvalidStatus(t *testing.T) {
-	mockRepo, useCase, ctx, trackingId, existing := setupUpdateProgressTest(t)
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
 
 	invalidStatus := domain.TrackingStatus("INVALID")
 	input := UpdateProgressInput{
-		TrackingId: trackingId,
-		Status:     &invalidStatus,
+		MediaId: mediaId,
+		UserId:  userId,
+		Status:  &invalidStatus,
 	}
 
-	mockRepo.On("GetById", ctx, trackingId).Return(existing, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
 
 	output, err := useCase.Execute(ctx, input)
 

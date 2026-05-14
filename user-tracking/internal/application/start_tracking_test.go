@@ -19,33 +19,33 @@ type MockTrackingRepository struct {
 	mock.Mock
 }
 
-func (m *MockTrackingRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedSeries, error) {
+func (m *MockTrackingRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) GetByUserAndSeries(ctx context.Context, userId valueobject.UserId, seriesId valueobject.SeriesId) (*entity.TrackedSeries, error) {
-	args := m.Called(ctx, userId, seriesId)
+func (m *MockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error) {
+	args := m.Called(ctx, userId, mediaId)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
-	args := m.Called(ctx, userId, status, limit)
-	return args.Get(0).([]*entity.TrackedSeries), args.Error(1)
+func (m *MockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit)
+	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
+func (m *MockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
 	args := m.Called(ctx, status, limit)
-	return args.Get(0).([]*entity.TrackedSeries), args.Error(1)
+	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
+func (m *MockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
 	args := m.Called(ctx, tracking)
 	return args.Error(0)
 }
@@ -55,27 +55,27 @@ func (m *MockTrackingRepository) Delete(ctx context.Context, id valueobject.Trac
 	return args.Error(0)
 }
 
-func (m *MockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error) {
-	args := m.Called(ctx, userId, status)
+func (m *MockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
+	args := m.Called(ctx, userId, status, mediaType)
 	return args.Int(0), args.Error(1)
 }
 
-// MockSeriesCatalogClient is a mock implementation of SeriesCatalogClient
+// MockSeriesCatalogClient is a mock implementation of CatalogClient
 type MockSeriesCatalogClient struct {
 	mock.Mock
 }
 
-func (m *MockSeriesCatalogClient) SeriesExists(ctx context.Context, seriesId valueobject.SeriesId) (bool, error) {
-	args := m.Called(ctx, seriesId)
+func (m *MockSeriesCatalogClient) MediaExists(ctx context.Context, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (bool, error) {
+	args := m.Called(ctx, mediaId, mediaType)
 	return args.Bool(0), args.Error(1)
 }
 
-func (m *MockSeriesCatalogClient) GetSeriesByIDs(ctx context.Context, ids []valueobject.SeriesId, locale string) ([]ports.SeriesDTO, error) {
-	args := m.Called(ctx, ids, locale)
+func (m *MockSeriesCatalogClient) GetMediaByIDs(ctx context.Context, ids []valueobject.MediaId, mediaType valueobject.MediaType, locale string) (map[string]ports.CatalogDTO, error) {
+	args := m.Called(ctx, ids, mediaType, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).([]ports.SeriesDTO), args.Error(1)
+	return args.Get(0).(map[string]ports.CatalogDTO), args.Error(1)
 }
 
 func TestStartTrackingUseCase_Execute_Success(t *testing.T) {
@@ -86,18 +86,19 @@ func TestStartTrackingUseCase_Execute_Success(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -107,7 +108,7 @@ func TestStartTrackingUseCase_Execute_Success(t *testing.T) {
 	assert.NotNil(t, output)
 	assert.NotNil(t, output.Tracking)
 	assert.Equal(t, userId, output.Tracking.UserId)
-	assert.Equal(t, seriesId, output.Tracking.SeriesId)
+	assert.Equal(t, mediaId, output.Tracking.MediaId)
 	assert.Equal(t, status, output.Tracking.Status)
 	mockClient.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
@@ -121,16 +122,17 @@ func TestStartTrackingUseCase_Execute_SeriesDoesNotExist(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(false, nil)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(false, nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -138,14 +140,14 @@ func TestStartTrackingUseCase_Execute_SeriesDoesNotExist(t *testing.T) {
 	// Assert
 	assert.Error(t, err)
 	assert.Nil(t, output)
-	assert.Contains(t, err.Error(), "series")
+	assert.Contains(t, err.Error(), "media")
 	assert.Contains(t, err.Error(), "not found")
 	mockClient.AssertExpectations(t)
-	mockRepo.AssertNotCalled(t, "GetByUserAndSeries")
+	mockRepo.AssertNotCalled(t, "GetByUserAndMedia")
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
-func TestStartTrackingUseCase_Execute_SeriesExistsError(t *testing.T) {
+func TestStartTrackingUseCase_Execute_MediaExistsError(t *testing.T) {
 	// Arrange
 	mockRepo := new(MockTrackingRepository)
 	mockClient := new(MockSeriesCatalogClient)
@@ -153,16 +155,17 @@ func TestStartTrackingUseCase_Execute_SeriesExistsError(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(false, assert.AnError)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(false, assert.AnError)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -172,7 +175,7 @@ func TestStartTrackingUseCase_Execute_SeriesExistsError(t *testing.T) {
 	assert.Nil(t, output)
 	assert.Contains(t, err.Error(), assert.AnError.Error())
 	mockClient.AssertExpectations(t)
-	mockRepo.AssertNotCalled(t, "GetByUserAndSeries")
+	mockRepo.AssertNotCalled(t, "GetByUserAndMedia")
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
@@ -184,23 +187,25 @@ func TestStartTrackingUseCase_Execute_AlreadyTracking(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	existingTracking := &entity.TrackedSeries{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   domain.TrackingStatusWatching,
+	existingTracking := &entity.TrackedMedia{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    domain.TrackingStatusWatching,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(existingTracking, nil)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existingTracking, nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -222,19 +227,20 @@ func TestStartTrackingUseCase_Execute_NotFoundErrorAllowed(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	// Simulate not found error (which means user is not tracking this series yet)
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+	// Simulate not found error (which means user is not tracking this media yet)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -246,7 +252,7 @@ func TestStartTrackingUseCase_Execute_NotFoundErrorAllowed(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-func TestStartTrackingUseCase_Execute_GetByUserAndSeriesError(t *testing.T) {
+func TestStartTrackingUseCase_Execute_GetByUserAndMediaError(t *testing.T) {
 	// Arrange
 	mockRepo := new(MockTrackingRepository)
 	mockClient := new(MockSeriesCatalogClient)
@@ -254,17 +260,18 @@ func TestStartTrackingUseCase_Execute_GetByUserAndSeriesError(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, assert.AnError)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, assert.AnError)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -286,16 +293,14 @@ func TestStartTrackingUseCase_Execute_InvalidStatus(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   domain.TrackingStatus("INVALID_STATUS"),
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    domain.TrackingStatus("INVALID_STATUS"),
 	}
-
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, sharederrors.NewNotFound("tracking"))
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -304,8 +309,8 @@ func TestStartTrackingUseCase_Execute_InvalidStatus(t *testing.T) {
 	assert.Error(t, err)
 	assert.Nil(t, output)
 	assert.Contains(t, err.Error(), "invalid tracking status")
-	mockClient.AssertExpectations(t)
-	mockRepo.AssertExpectations(t)
+	mockClient.AssertNotCalled(t, "MediaExists")
+	mockRepo.AssertNotCalled(t, "GetByUserAndMedia")
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
@@ -317,18 +322,19 @@ func TestStartTrackingUseCase_Execute_SaveError(t *testing.T) {
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
-	seriesId := valueobject.NewSeriesId("series-456")
+	mediaId := valueobject.NewMediaId("series-456")
 	status := domain.TrackingStatusWantToWatch
 
 	input := StartTrackingInput{
-		UserId:   userId,
-		SeriesId: seriesId,
-		Status:   status,
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    status,
 	}
 
-	mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-	mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(assert.AnError)
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(assert.AnError)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -358,17 +364,18 @@ func TestStartTrackingUseCase_Execute_AllStatuses(t *testing.T) {
 
 			ctx := context.Background()
 			userId := valueobject.NewUserId("user-123")
-			seriesId := valueobject.NewSeriesId("series-456")
+			mediaId := valueobject.NewMediaId("series-456")
 
 			input := StartTrackingInput{
-				UserId:   userId,
-				SeriesId: seriesId,
-				Status:   status,
+				UserId:    userId,
+				MediaId:   mediaId,
+				MediaType: valueobject.MediaTypeSeries,
+				Status:    status,
 			}
 
-			mockClient.On("SeriesExists", ctx, seriesId).Return(true, nil)
-			mockRepo.On("GetByUserAndSeries", ctx, userId, seriesId).Return(nil, sharederrors.NewNotFound("tracking"))
-			mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedSeries")).Return(nil)
+			mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+			mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+			mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
 
 			// Act
 			output, err := useCase.Execute(ctx, input)
