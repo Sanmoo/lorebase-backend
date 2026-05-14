@@ -285,6 +285,35 @@ func TestStartTrackingUseCase_Execute_GetByUserAndMediaError(t *testing.T) {
 	mockRepo.AssertNotCalled(t, "Save")
 }
 
+func TestStartTrackingUseCase_Execute_InvalidMediaType(t *testing.T) {
+	// Arrange
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("series-456")
+
+	input := StartTrackingInput{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaType("INVALID"),
+		Status:    domain.TrackingStatusWatching,
+	}
+
+	// Act
+	output, err := useCase.Execute(ctx, input)
+
+	// Assert
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "invalid media type")
+	mockClient.AssertNotCalled(t, "MediaExists")
+	mockRepo.AssertNotCalled(t, "GetByUserAndMedia")
+	mockRepo.AssertNotCalled(t, "Save")
+}
+
 func TestStartTrackingUseCase_Execute_InvalidStatus(t *testing.T) {
 	// Arrange
 	mockRepo := new(MockTrackingRepository)
