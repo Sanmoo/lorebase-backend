@@ -323,7 +323,7 @@ help:
 	@echo "Available targets:"
 	@echo ""
 	@echo "  Local Dev (start everything with one command):"
-	@echo "    make start-all          Build -> DynamoDB -> all 4 services (goreman)"
+	@echo "    make start-all          Build -> DynamoDB -> all 5 services (goreman)"
 	@echo "    make stop-all           Stop all services + DynamoDB"
 	@echo "    make dynamo-start       Start DynamoDB Local (persistent storage)"
 	@echo "    make dynamo-create-tables  Create both tables + GSIs"
