@@ -53,13 +53,11 @@ type SeasonRating struct {
 
 // ListTrackingResponse represents the response from listing tracking entries
 type ListTrackingResponse struct {
-	Items      []TrackedSeries `json:"items"`
-	TotalCount int             `json:"totalCount"`
-	Page       int             `json:"page"`
-	PageSize   int             `json:"pageSize"`
+	Items      []TrackedMedia `json:"items"`
+	TotalCount int            `json:"totalCount"`
+	Page       int            `json:"page"`
+	PageSize   int            `json:"pageSize"`
 }
-
-
 
 // NewUserTrackingClient creates a new UserTrackingClient
 func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *UserTrackingClient {
@@ -70,10 +68,13 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 }
 
 // ListTracking retrieves all tracking entries for a user
-func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*ListTrackingResponse, error) {
+func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, mediaType string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*ListTrackingResponse, error) {
 	queryParams := map[string]string{}
 	if status != "" {
 		queryParams["status"] = status
+	}
+	if mediaType != "" {
+		queryParams["mediaType"] = mediaType
 	}
 	if page > 0 {
 		queryParams["page"] = strconv.Itoa(page)
@@ -106,8 +107,8 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	return &response, nil
 }
 
-// GetTracking retrieves a specific tracking entry by user and series ID
-func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID string, authToken string, locale string) (*TrackedSeries, error) {
+// GetTracking retrieves a specific tracking entry by user and media ID
+func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID string, authToken string, locale string) (*TrackedMedia, error) {
 	hdrs := buildLocaleHeaders(locale)
 	if hdrs == nil {
 		hdrs = map[string]string{}
@@ -116,12 +117,12 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking/"+seriesID, nil, nil, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking/"+mediaID, nil, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracking: %w", err)
 	}
 
-	var tracking TrackedSeries
+	var tracking TrackedMedia
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
 	}
@@ -129,11 +130,11 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 	return &tracking, nil
 }
 
-// StartTracking starts tracking a series for a user
-func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID, status string, authToken string, locale string) (*TrackedSeries, error) {
+// StartTracking starts tracking a media item for a user
+func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, authToken string, locale string) (*TrackedMedia, error) {
 	reqBody := StartTrackingRequest{
-		MediaId:   seriesID,
-		MediaType: "SERIES",
+		MediaId:   mediaID,
+		MediaType: mediaType,
 		Status:    status,
 	}
 	body, _ := json.Marshal(reqBody)
@@ -151,7 +152,7 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 		return nil, fmt.Errorf("failed to start tracking: %w", err)
 	}
 
-	var tracking TrackedSeries
+	var tracking TrackedMedia
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
 	}
@@ -159,8 +160,8 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID
 	return &tracking, nil
 }
 
-// UpdateProgress updates the progress of a tracked series
-func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedSeries, error) {
+// UpdateProgress updates the progress of a tracked media item
+func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, mediaID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedMedia, error) {
 	body, _ := json.Marshal(req)
 
 	hdrs := buildLocaleHeaders(locale)
@@ -171,12 +172,12 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/tracking/"+seriesID, nil, body, hdrs)
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/tracking/"+mediaID, nil, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update progress: %w", err)
 	}
 
-	var tracking TrackedSeries
+	var tracking TrackedMedia
 	if err := json.Unmarshal(responseBody, &tracking); err != nil {
 		return nil, fmt.Errorf("failed to parse tracking response: %w", err)
 	}
@@ -185,7 +186,7 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, seriesI
 }
 
 // DeleteTracking removes a tracking entry
-func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesID string, authToken string, locale string) error {
+func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, mediaID string, authToken string, locale string) error {
 	hdrs := buildLocaleHeaders(locale)
 	if hdrs == nil {
 		hdrs = map[string]string{}
@@ -194,7 +195,7 @@ func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesI
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/tracking/"+seriesID, nil, nil, hdrs)
+	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/tracking/"+mediaID, nil, nil, hdrs)
 	if err != nil {
 		return fmt.Errorf("failed to delete tracking: %w", err)
 	}
@@ -202,32 +203,32 @@ func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, seriesI
 	return nil
 }
 
-// GetWantToWatchList retrieves the list of series IDs the user wants to watch
+// GetWantToWatchList retrieves the list of media IDs the user wants to watch
 func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID string, authToken string, locale string) ([]string, error) {
-	response, err := c.ListTracking(ctx, userID, "WANT_TO_WATCH", 1, 100, authToken, locale)
+	response, err := c.ListTracking(ctx, userID, "WANT_TO_WATCH", "", 1, 100, authToken, locale)
 	if err != nil {
 		return nil, err
 	}
 
-	seriesIDs := make([]string, 0, len(response.Items))
+	mediaIDs := make([]string, 0, len(response.Items))
 	for _, item := range response.Items {
-		seriesIDs = append(seriesIDs, item.SeriesID)
+		mediaIDs = append(mediaIDs, item.MediaId)
 	}
 
-	return seriesIDs, nil
+	return mediaIDs, nil
 }
 
 // RateSeries rates a series
-func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, seriesID string, rating int, authToken string, locale string) (*TrackedSeries, error) {
+func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, mediaID string, rating int, authToken string, locale string) (*TrackedMedia, error) {
 	req := UpdateProgressRequest{
 		Rating: &rating,
 	}
-	return c.UpdateProgress(ctx, userID, seriesID, req, authToken, locale)
+	return c.UpdateProgress(ctx, userID, mediaID, req, authToken, locale)
 }
 
 // RateSeason rates a specific season of a series
-func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID string, seasonNumber, rating int, authToken string, locale string) (*TrackedSeries, error) {
-	existing, err := c.GetTracking(ctx, userID, seriesID, authToken, locale)
+func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, mediaID string, seasonNumber, rating int, authToken string, locale string) (*TrackedMedia, error) {
+	existing, err := c.GetTracking(ctx, userID, mediaID, authToken, locale)
 	if err != nil {
 		return nil, err
 	}
@@ -255,5 +256,5 @@ func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, seriesID st
 	req := UpdateProgressRequest{
 		SeasonRatings: seasonRatings,
 	}
-	return c.UpdateProgress(ctx, userID, seriesID, req, authToken, locale)
+	return c.UpdateProgress(ctx, userID, mediaID, req, authToken, locale)
 }
