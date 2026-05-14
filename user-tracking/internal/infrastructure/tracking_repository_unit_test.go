@@ -135,6 +135,20 @@ func TestTrackingRepo_ListByUser_WithStatus(t *testing.T) {
 	assert.Len(t, r, 1)
 }
 
+func TestTrackingRepo_ListByUser_WithStatusAndMediaType(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeSeries
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index" && in.FilterExpression == nil
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+}
+
 func TestTrackingRepo_ListByUser_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
@@ -313,6 +327,22 @@ func TestTrackingRepo_CountByUserAndStatus_Success(t *testing.T) {
 	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 5, count)
+}
+
+func TestTrackingRepo_CountByUserAndStatus_WithMediaType(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeSeries
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.Select == types.SelectCount && in.IndexName != nil && *in.IndexName == "status-index" && in.FilterExpression == nil
+	})).Return(&dynamodb.QueryOutput{
+		Count: 3,
+	}, nil)
+
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt)
+	require.NoError(t, err)
+	assert.Equal(t, 3, count)
 }
 
 func TestTrackingRepo_CountByUserAndStatus_NoStatus(t *testing.T) {

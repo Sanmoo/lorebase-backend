@@ -14,6 +14,11 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestNewSeriesCatalogClient(t *testing.T) {
+	c := NewSeriesCatalogClient(nil, "")
+	assert.NotNil(t, c)
+}
+
 func TestSeriesCatalogClient_MediaExists_SeriesType(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
