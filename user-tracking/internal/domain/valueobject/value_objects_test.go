@@ -16,9 +16,9 @@ func TestNewTrackingId(t *testing.T) {
 	assert.Equal(t, "tracking-123", id.String())
 }
 
-func TestNewSeriesId(t *testing.T) {
-	id := NewSeriesId("series-123")
-	assert.Equal(t, "series-123", id.String())
+func TestNewMediaId(t *testing.T) {
+	id := NewMediaId("media-123")
+	assert.Equal(t, "media-123", id.String())
 }
 
 func TestNewSeasonRating_Success(t *testing.T) {
