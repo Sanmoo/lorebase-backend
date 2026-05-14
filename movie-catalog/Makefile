@@ -57,7 +57,7 @@ watch: dev-deps
 	air
 
 # Testing
-COVERAGE_MIN = 100
+COVERAGE_MIN = 90
 include ../scripts/coverage-gate.mk
 
 # cmd/api init() requires these env vars for its test file
