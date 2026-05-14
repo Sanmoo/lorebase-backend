@@ -59,19 +59,7 @@ type ListTrackingResponse struct {
 	PageSize   int             `json:"pageSize"`
 }
 
-// StartTrackingRequest represents a request to start tracking a series
-type StartTrackingRequest struct {
-	SeriesID string `json:"seriesId"`
-	Status   string `json:"status"`
-}
 
-// UpdateProgressRequest represents a request to update tracking progress
-type UpdateProgressRequest struct {
-	Status        *string         `json:"status,omitempty"`
-	SeriesRating  *int            `json:"seriesRating,omitempty"`
-	SeriesReview  *string         `json:"seriesReview,omitempty"`
-	SeasonRatings []SeasonRating  `json:"seasonRatings,omitempty"`
-}
 
 // NewUserTrackingClient creates a new UserTrackingClient
 func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *UserTrackingClient {
@@ -144,8 +132,9 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, seriesID s
 // StartTracking starts tracking a series for a user
 func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, seriesID, status string, authToken string, locale string) (*TrackedSeries, error) {
 	reqBody := StartTrackingRequest{
-		SeriesID: seriesID,
-		Status:   status,
+		MediaId:   seriesID,
+		MediaType: "SERIES",
+		Status:    status,
 	}
 	body, _ := json.Marshal(reqBody)
 
@@ -231,7 +220,7 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID stri
 // RateSeries rates a series
 func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, seriesID string, rating int, authToken string, locale string) (*TrackedSeries, error) {
 	req := UpdateProgressRequest{
-		SeriesRating: &rating,
+		Rating: &rating,
 	}
 	return c.UpdateProgress(ctx, userID, seriesID, req, authToken, locale)
 }

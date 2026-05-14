@@ -83,7 +83,7 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 
 		var req StartTrackingRequest
 		json.NewDecoder(r.Body).Decode(&req)
-		assert.Equal(t, "s-1", req.SeriesID)
+		assert.Equal(t, "s-1", req.MediaId)
 		assert.Equal(t, "WATCHING", req.Status)
 
 		resp := TrackedSeries{
@@ -243,13 +243,13 @@ func TestUserTrackingClient_RateSeries(t *testing.T) {
 
 		var req UpdateProgressRequest
 		json.NewDecoder(r.Body).Decode(&req)
-		require.NotNil(t, req.SeriesRating)
-		assert.Equal(t, 8, *req.SeriesRating)
+		require.NotNil(t, req.Rating)
+		assert.Equal(t, 8, *req.Rating)
 
 		resp := TrackedSeries{
 			TrackingID:   "t-1",
 			SeriesID:     "s-1",
-			SeriesRating: req.SeriesRating,
+			SeriesRating: req.Rating,
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)

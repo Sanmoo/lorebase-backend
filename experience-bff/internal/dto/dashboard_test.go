@@ -10,10 +10,10 @@ import (
 
 func TestDashboardResponse_JSON(t *testing.T) {
 	d := DashboardResponse{
-		Watching:    ListSection{Items: []SeriesSummary{}, Total: 0, HasMore: false},
-		WantToWatch: ListSection{Items: []SeriesSummary{{SeriesID: "s-1", Title: "Show", Status: "WANT_TO_WATCH", SeasonCount: 3, AddedAt: "2026-01-01T00:00:00Z"}}, Total: 1},
-		Completed:   ListSection{Items: []SeriesSummary{}, Total: 0},
-		Dropped:     ListSection{Items: []SeriesSummary{}, Total: 0},
+		Watching:    ListSection{Items: []MediaSummary{}, Total: 0, HasMore: false},
+		WantToWatch: ListSection{Items: []MediaSummary{{MediaId: "s-1", Title: "Show", Status: "WANT_TO_WATCH", SeasonCount: 3, AddedAt: "2026-01-01T00:00:00Z"}}, Total: 1},
+		Completed:   ListSection{Items: []MediaSummary{}, Total: 0},
+		Dropped:     ListSection{Items: []MediaSummary{}, Total: 0},
 		Stats:       DashboardStats{WatchingCount: 0, WantToWatchCount: 1, CompletedCount: 0, DroppedCount: 0, TotalTracked: 1},
 	}
 	body, err := json.Marshal(d)
@@ -24,10 +24,10 @@ func TestDashboardResponse_JSON(t *testing.T) {
 	assert.Equal(t, "Show", parsed.WantToWatch.Items[0].Title)
 }
 
-func TestSeriesSummary_OmitEmpty(t *testing.T) {
-	s := SeriesSummary{SeriesID: "s-1", Title: "No Extra Fields", Status: "COMPLETED"}
+func TestMediaSummary_OmitEmpty(t *testing.T) {
+	s := MediaSummary{MediaId: "s-1", Title: "No Extra Fields", Status: "COMPLETED"}
 	body, _ := json.Marshal(s)
-	assert.Contains(t, string(body), "seriesId")
+	assert.Contains(t, string(body), "mediaId")
 	assert.NotContains(t, string(body), "posterPath")
 	assert.NotContains(t, string(body), "trackingRating")
 }
