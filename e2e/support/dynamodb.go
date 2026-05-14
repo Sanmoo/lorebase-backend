@@ -83,6 +83,26 @@ type TrackingSeedRecord struct {
 	LastUpdated   time.Time             `dynamodbav:"lastUpdated"`
 }
 
+type MovieSeedRecord struct {
+	PK          string    `dynamodbav:"PK"`
+	SK          string    `dynamodbav:"SK"`
+	MovieId     string    `dynamodbav:"movieId"`
+	Title       string    `dynamodbav:"title"`
+	Overview    string    `dynamodbav:"overview"`
+	Genre       string    `dynamodbav:"genre"`
+	Runtime     int       `dynamodbav:"runtime"`
+	ReleaseDate string    `dynamodbav:"releaseDate"`
+	PosterUrl   string    `dynamodbav:"posterUrl"`
+	BackdropUrl string    `dynamodbav:"backdropUrl"`
+	TmdbId      string    `dynamodbav:"tmdbId"`
+	Language    string    `dynamodbav:"language"`
+	LastUpdated time.Time `dynamodbav:"lastUpdated"`
+	GSI1PK      string    `dynamodbav:"GSI1PK"`
+	GSI1SK      string    `dynamodbav:"GSI1SK"`
+	GSI2PK      string    `dynamodbav:"GSI2PK"`
+	GSI2SK      string    `dynamodbav:"GSI2SK"`
+}
+
 func NewDynamoHelper(cfg *Config) *DynamoHelper {
 	return &DynamoHelper{cfg: cfg}
 }
@@ -215,6 +235,86 @@ func (d *DynamoHelper) SeedLegacySeries(ctx context.Context, seriesId, title, de
 	return nil
 }
 
+func (d *DynamoHelper) SeedMovie(ctx context.Context, movieId, title, overview, genre, tmdbId string, runtime int, releaseDate, language, posterUrl, backdropUrl string) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+
+	record := MovieSeedRecord{
+		PK:          "MOVIE#" + movieId,
+		SK:          "META#" + movieId,
+		MovieId:     movieId,
+		Title:       title,
+		Overview:    overview,
+		Genre:       genre,
+		Runtime:     runtime,
+		ReleaseDate: releaseDate,
+		PosterUrl:   posterUrl,
+		BackdropUrl: backdropUrl,
+		TmdbId:      tmdbId,
+		Language:    language,
+		LastUpdated: now,
+		GSI1PK:      "GENRE#" + genre,
+		GSI1SK:      "TITLE#" + strings.ToLower(title),
+		GSI2PK:      "TITLE_PREFIX#" + firstN(strings.ToLower(title), 3),
+		GSI2SK:      "TITLE#" + strings.ToLower(title),
+	}
+
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal movie record: %w", err)
+	}
+
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.MovieTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed movie: %w", err)
+	}
+
+	return nil
+}
+
+func (d *DynamoHelper) ClearMovieCatalog(ctx context.Context) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	var lastKey map[string]types.AttributeValue
+	for {
+		out, err := d.client.Scan(ctx, &dynamodb.ScanInput{
+			TableName:              aws.String(d.cfg.MovieTableName),
+			ProjectionExpression:   aws.String("PK,SK"),
+			ExclusiveStartKey:      lastKey,
+		})
+		if err != nil {
+			return fmt.Errorf("failed to scan movie table: %w", err)
+		}
+
+		for _, item := range out.Items {
+			pk := item["PK"].(*types.AttributeValueMemberS).Value
+			sk := item["SK"].(*types.AttributeValueMemberS).Value
+			_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+				TableName: aws.String(d.cfg.MovieTableName),
+				Key: map[string]types.AttributeValue{
+					"PK": &types.AttributeValueMemberS{Value: pk},
+					"SK": &types.AttributeValueMemberS{Value: sk},
+				},
+			})
+		}
+
+		if out.LastEvaluatedKey == nil {
+			break
+		}
+		lastKey = out.LastEvaluatedKey
+	}
+
+	return nil
+}
+
 func (d *DynamoHelper) SeedTracking(ctx context.Context, userId, seriesId, status string) error {
 	if err := d.ensureClient(); err != nil {
 		return err
@@ -264,6 +364,8 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 		tableName := d.cfg.SeriesTableName
 		if k.Table == "tracking" {
 			tableName = d.cfg.TrackingTableName
+		} else if k.Table == "movie" {
+			tableName = d.cfg.MovieTableName
 		}
 
 		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
@@ -346,4 +448,11 @@ func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) err
 	}
 
 	return nil
+}
+
+func firstN(s string, n int) string {
+	if len(s) < n {
+		return s
+	}
+	return s[:n]
 }
