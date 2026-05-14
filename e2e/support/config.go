@@ -14,6 +14,7 @@ type Config struct {
 	CognitoPassword   string
 	DynamoEndpoint    string
 	SeriesTableName   string
+	MovieTableName    string
 	TrackingTableName string
 	AWSRegion         string
 }
@@ -28,6 +29,7 @@ func LoadConfig() (*Config, error) {
 		CognitoPassword:   requireEnv("E2E_COGNITO_PASSWORD"),
 		DynamoEndpoint:    os.Getenv("E2E_DYNAMODB_ENDPOINT"),
 		SeriesTableName:   getEnv("E2E_SERIES_TABLE_NAME", "series-catalog-local"),
+		MovieTableName:    getEnv("E2E_MOVIE_TABLE_NAME", "movie-catalog-local"),
 		TrackingTableName: getEnv("E2E_TRACKING_TABLE_NAME", "user-tracking-local"),
 		AWSRegion:         getEnv("E2E_AWS_REGION", "us-east-1"),
 	}
