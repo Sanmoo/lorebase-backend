@@ -29,23 +29,23 @@ func NewTrackingDynamoRepository(client sharedaws.DynamoDBClient, tableName stri
 	}
 }
 
-// trackingRecord represents the DynamoDB record structure
 type trackingRecord struct {
-	PK            string            `dynamodbav:"PK"`            // USER#<userId>
-	SK            string            `dynamodbav:"SK"`            // TRACKING#<seriesId>
-	GSI1PK        string            `dynamodbav:"GSI1PK"`        // SERIES#<seriesId>
-	GSI1SK        string            `dynamodbav:"GSI1SK"`        // USER#<userId>
-	GSI2PK        string            `dynamodbav:"GSI2PK"`        // STATUS#<status>
-	GSI2SK        string            `dynamodbav:"GSI2SK"`        // USER#<userId>#SERIES#<seriesId>
-	TrackingId    string            `dynamodbav:"trackingId"`
-	UserId        string            `dynamodbav:"userId"`
-	SeriesId      string            `dynamodbav:"seriesId"`
-	Status        string            `dynamodbav:"status"`
-	SeriesRating  *int              `dynamodbav:"seriesRating,omitempty"`
-	SeriesReview  string            `dynamodbav:"seriesReview,omitempty"`
+	PK            string               `dynamodbav:"PK"`
+	SK            string               `dynamodbav:"SK"`
+	GSI1PK        string               `dynamodbav:"GSI1PK"`
+	GSI1SK        string               `dynamodbav:"GSI1SK"`
+	GSI2PK        string               `dynamodbav:"GSI2PK"`
+	GSI2SK        string               `dynamodbav:"GSI2SK"`
+	TrackingId    string               `dynamodbav:"trackingId"`
+	UserId        string               `dynamodbav:"userId"`
+	MediaId       string               `dynamodbav:"mediaId"`
+	MediaType     string               `dynamodbav:"mediaType"`
+	Status        string               `dynamodbav:"status"`
+	Rating        *int                 `dynamodbav:"rating,omitempty"`
+	Review        string               `dynamodbav:"review,omitempty"`
 	SeasonRatings []seasonRatingRecord `dynamodbav:"seasonRatings,omitempty"`
-	AddedAt       time.Time         `dynamodbav:"addedAt"`
-	LastUpdated   time.Time         `dynamodbav:"lastUpdated"`
+	AddedAt       time.Time            `dynamodbav:"addedAt"`
+	LastUpdated   time.Time            `dynamodbav:"lastUpdated"`
 }
 
 type seasonRatingRecord struct {
@@ -54,9 +54,7 @@ type seasonRatingRecord struct {
 	RatedAt      time.Time `dynamodbav:"ratedAt"`
 }
 
-func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedSeries, error) {
-	// Scan is required because TrackingId is not the primary key
-	// In production, consider adding a GSI for tracking ID lookups
+func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error) {
 	result, err := r.client.Scan(ctx, &dynamodb.ScanInput{
 		TableName:        aws.String(r.tableName),
 		FilterExpression: aws.String("trackingId = :trackingId"),
@@ -69,7 +67,7 @@ func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.T
 	}
 
 	if len(result.Items) == 0 {
-		return nil, errors.NewNotFound("TrackedSeries")
+		return nil, errors.NewNotFound("TrackedMedia")
 	}
 
 	var record trackingRecord
@@ -81,12 +79,12 @@ func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.T
 	return r.toDomain(record), nil
 }
 
-func (r *TrackingDynamoRepository) GetByUserAndSeries(ctx context.Context, userId valueobject.UserId, seriesId valueobject.SeriesId) (*entity.TrackedSeries, error) {
+func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error) {
 	result, err := r.client.GetItem(ctx, &dynamodb.GetItemInput{
 		TableName: aws.String(r.tableName),
 		Key: map[string]types.AttributeValue{
 			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
-			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", seriesId.String())},
+			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", mediaId.String())},
 		},
 	})
 	if err != nil {
@@ -94,7 +92,7 @@ func (r *TrackingDynamoRepository) GetByUserAndSeries(ctx context.Context, userI
 	}
 
 	if result.Item == nil {
-		return nil, errors.NewNotFound("TrackedSeries")
+		return nil, errors.NewNotFound("TrackedMedia")
 	}
 
 	var record trackingRecord
@@ -106,7 +104,7 @@ func (r *TrackingDynamoRepository) GetByUserAndSeries(ctx context.Context, userI
 	return r.toDomain(record), nil
 }
 
-func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
+func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
 	if limit == 0 {
 		limit = 20
 	}
@@ -115,19 +113,34 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 	var err error
 
 	if status.IsValid() {
-		// Query by status using GSI2
-		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
+		exprAttr := map[string]types.AttributeValue{
+			":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+		}
+		keyCond := "GSI2PK = :status"
+
+		if mediaType != nil {
+			keyCond += " AND begins_with(GSI2SK, :mediaTypePrefix)"
+			exprAttr[":mediaTypePrefix"] = &types.AttributeValueMemberS{
+				Value: fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#", mediaType.String(), userId.String()),
+			}
+		} else {
+			exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
+		}
+
+		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			IndexName:              aws.String("status-index"),
-			KeyConditionExpression: aws.String("GSI2PK = :status AND begins_with(GSI2SK, :userPrefix)"),
-			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":status":      &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
-				":userPrefix":  &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s#", userId.String())},
-			},
+			KeyConditionExpression: aws.String(keyCond),
+			ExpressionAttributeValues: exprAttr,
 			Limit: aws.Int32(int32(limit)),
-		})
+		}
+		if mediaType == nil {
+			f := "userId = :userId"
+			queryInput.FilterExpression = &f
+		}
+
+		result, err = r.client.Query(ctx, queryInput)
 	} else {
-		// Query all user tracking entries by PK
 		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			KeyConditionExpression: aws.String("PK = :pk"),
@@ -142,7 +155,7 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 		return nil, err
 	}
 
-	var trackings []*entity.TrackedSeries
+	var trackings []*entity.TrackedMedia
 	for _, item := range result.Items {
 		var record trackingRecord
 		err := attributevalue.UnmarshalMap(item, &record)
@@ -155,7 +168,7 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 	return trackings, nil
 }
 
-func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedSeries, error) {
+func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
 	if limit == 0 {
 		limit = 20
 	}
@@ -177,7 +190,7 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 		return nil, err
 	}
 
-	var trackings []*entity.TrackedSeries
+	var trackings []*entity.TrackedMedia
 	for _, item := range result.Items {
 		var record trackingRecord
 		err := attributevalue.UnmarshalMap(item, &record)
@@ -190,21 +203,38 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 	return trackings, nil
 }
 
-func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus) (int, error) {
+func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
 	var result *dynamodb.QueryOutput
 	var err error
 
 	if status.IsValid() {
-		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
+		exprAttr := map[string]types.AttributeValue{
+			":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+		}
+		keyCond := "GSI2PK = :status"
+
+		if mediaType != nil {
+			keyCond += " AND begins_with(GSI2SK, :mediaTypePrefix)"
+			exprAttr[":mediaTypePrefix"] = &types.AttributeValueMemberS{
+				Value: fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#", mediaType.String(), userId.String()),
+			}
+		} else {
+			exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
+		}
+
+		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			IndexName:              aws.String("status-index"),
 			Select:                 types.SelectCount,
-			KeyConditionExpression: aws.String("GSI2PK = :status AND begins_with(GSI2SK, :userPrefix)"),
-			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":status":     &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
-				":userPrefix": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s#", userId.String())},
-			},
-		})
+			KeyConditionExpression: aws.String(keyCond),
+			ExpressionAttributeValues: exprAttr,
+		}
+		if mediaType == nil {
+			f := "userId = :userId"
+			queryInput.FilterExpression = &f
+		}
+
+		result, err = r.client.Query(ctx, queryInput)
 	} else {
 		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
@@ -222,7 +252,7 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 	return int(result.Count), nil
 }
 
-func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedSeries) error {
+func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
 	record := r.toRecord(tracking)
 	item, _ := attributevalue.MarshalMap(record)
 
@@ -234,7 +264,6 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.Tr
 }
 
 func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.TrackingId) error {
-	// First need to find the record by trackingId to get PK and SK
 	tracked, err := r.GetById(ctx, id)
 	if err != nil {
 		return err
@@ -244,13 +273,13 @@ func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.Tr
 		TableName: aws.String(r.tableName),
 		Key: map[string]types.AttributeValue{
 			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", tracked.UserId.String())},
-			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", tracked.SeriesId.String())},
+			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", tracked.MediaId.String())},
 		},
 	})
 	return err
 }
 
-func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedSeries) trackingRecord {
+func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingRecord {
 	var seasonRatings []seasonRatingRecord
 	for _, sr := range t.SeasonRatings {
 		seasonRatings = append(seasonRatings, seasonRatingRecord{
@@ -262,24 +291,25 @@ func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedSeries) trackingRec
 
 	return trackingRecord{
 		PK:            fmt.Sprintf("USER#%s", t.UserId.String()),
-		SK:            fmt.Sprintf("TRACKING#%s", t.SeriesId.String()),
-		GSI1PK:        fmt.Sprintf("SERIES#%s", t.SeriesId.String()),
+		SK:            fmt.Sprintf("TRACKING#%s", t.MediaId.String()),
+		GSI1PK:        fmt.Sprintf("MEDIA#%s", t.MediaId.String()),
 		GSI1SK:        fmt.Sprintf("USER#%s", t.UserId.String()),
 		GSI2PK:        fmt.Sprintf("STATUS#%s", t.Status),
-		GSI2SK:        fmt.Sprintf("USER#%s#SERIES#%s", t.UserId.String(), t.SeriesId.String()),
+		GSI2SK:        fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#MEDIA#%s", t.MediaType.String(), t.UserId.String(), t.MediaId.String()),
 		TrackingId:    t.TrackingId.String(),
 		UserId:        t.UserId.String(),
-		SeriesId:      t.SeriesId.String(),
+		MediaId:       t.MediaId.String(),
+		MediaType:     t.MediaType.String(),
 		Status:        string(t.Status),
-		SeriesRating:  t.SeriesRating,
-		SeriesReview:  t.SeriesReview,
+		Rating:        t.Rating,
+		Review:        t.Review,
 		SeasonRatings: seasonRatings,
 		AddedAt:       t.AddedAt,
 		LastUpdated:   t.LastUpdated,
 	}
 }
 
-func (r *TrackingDynamoRepository) toDomain(record trackingRecord) *entity.TrackedSeries {
+func (r *TrackingDynamoRepository) toDomain(record trackingRecord) *entity.TrackedMedia {
 	var seasonRatings []valueobject.SeasonRating
 	for _, sr := range record.SeasonRatings {
 		seasonRatings = append(seasonRatings, valueobject.SeasonRating{
@@ -289,13 +319,14 @@ func (r *TrackingDynamoRepository) toDomain(record trackingRecord) *entity.Track
 		})
 	}
 
-	return &entity.TrackedSeries{
+	return &entity.TrackedMedia{
 		TrackingId:    valueobject.NewTrackingId(record.TrackingId),
 		UserId:        valueobject.NewUserId(record.UserId),
-		SeriesId:      valueobject.NewSeriesId(record.SeriesId),
+		MediaId:       valueobject.NewMediaId(record.MediaId),
+		MediaType:     valueobject.MediaType(record.MediaType),
 		Status:        domain.TrackingStatus(record.Status),
-		SeriesRating:  record.SeriesRating,
-		SeriesReview:  record.SeriesReview,
+		Rating:        record.Rating,
+		Review:        record.Review,
 		SeasonRatings: seasonRatings,
 		AddedAt:       record.AddedAt,
 		LastUpdated:   record.LastUpdated,

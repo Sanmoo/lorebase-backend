@@ -74,7 +74,7 @@ func (m *MockDynamoDBClient) UpdateItem(ctx context.Context, params *dynamodb.Up
 func newTestSeriesCatalogServer() (*httptest.Server, *SeriesCatalogClient) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		json.NewEncoder(w).Encode(SeriesResponse{SeriesID: "s-1", Title: "Test"})
+		json.NewEncoder(w).Encode(map[string]string{"seriesId": "s-1", "title": "Test"})
 	}))
 	c := &SeriesCatalogClient{
 		lambdaClient: newTestLambdaClient(ts.Client(), false),

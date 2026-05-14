@@ -16,13 +16,14 @@ func TestTrackingToRecord(t *testing.T) {
 
 	t.Run("full data", func(t *testing.T) {
 		r := &TrackingDynamoRepository{}
-		tracking := &entity.TrackedSeries{
+		tracking := &entity.TrackedMedia{
 			TrackingId:   valueobject.NewTrackingId("track-1"),
 			UserId:       valueobject.NewUserId("user-1"),
-			SeriesId:     valueobject.NewSeriesId("series-1"),
+			MediaId:      valueobject.NewMediaId("series-1"),
+			MediaType:    valueobject.MediaTypeSeries,
 			Status:       domain.TrackingStatusWatching,
-			SeriesRating: &rating,
-			SeriesReview: "Great show!",
+			Rating:       &rating,
+			Review:       "Great show!",
 			SeasonRatings: []valueobject.SeasonRating{
 				{SeasonNumber: 1, Rating: 8, RatedAt: now},
 				{SeasonNumber: 2, Rating: 7, RatedAt: now},
@@ -35,16 +36,17 @@ func TestTrackingToRecord(t *testing.T) {
 
 		assert.Equal(t, "USER#user-1", record.PK)
 		assert.Equal(t, "TRACKING#series-1", record.SK)
-		assert.Equal(t, "SERIES#series-1", record.GSI1PK)
+		assert.Equal(t, "MEDIA#series-1", record.GSI1PK)
 		assert.Equal(t, "USER#user-1", record.GSI1SK)
 		assert.Equal(t, "STATUS#WATCHING", record.GSI2PK)
-		assert.Equal(t, "USER#user-1#SERIES#series-1", record.GSI2SK)
+		assert.Equal(t, "MEDIA_TYPE#SERIES#USER#user-1#MEDIA#series-1", record.GSI2SK)
 		assert.Equal(t, "track-1", record.TrackingId)
 		assert.Equal(t, "user-1", record.UserId)
-		assert.Equal(t, "series-1", record.SeriesId)
+		assert.Equal(t, "series-1", record.MediaId)
+		assert.Equal(t, "SERIES", record.MediaType)
 		assert.Equal(t, "WATCHING", record.Status)
-		assert.Equal(t, &rating, record.SeriesRating)
-		assert.Equal(t, "Great show!", record.SeriesReview)
+		assert.Equal(t, &rating, record.Rating)
+		assert.Equal(t, "Great show!", record.Review)
 		assert.Len(t, record.SeasonRatings, 2)
 		assert.Equal(t, 1, record.SeasonRatings[0].SeasonNumber)
 		assert.Equal(t, 8, record.SeasonRatings[0].Rating)
@@ -56,13 +58,14 @@ func TestTrackingToRecord(t *testing.T) {
 
 	t.Run("empty optional fields", func(t *testing.T) {
 		r := &TrackingDynamoRepository{}
-		tracking := &entity.TrackedSeries{
+		tracking := &entity.TrackedMedia{
 			TrackingId:    valueobject.NewTrackingId("track-2"),
 			UserId:        valueobject.NewUserId("user-2"),
-			SeriesId:      valueobject.NewSeriesId("series-2"),
+			MediaId:       valueobject.NewMediaId("series-2"),
+			MediaType:     valueobject.MediaTypeSeries,
 			Status:        domain.TrackingStatusWantToWatch,
-			SeriesRating:  nil,
-			SeriesReview:  "",
+			Rating:        nil,
+			Review:        "",
 			SeasonRatings: []valueobject.SeasonRating{},
 			AddedAt:       now,
 			LastUpdated:   now,
@@ -73,8 +76,8 @@ func TestTrackingToRecord(t *testing.T) {
 		assert.Equal(t, "USER#user-2", record.PK)
 		assert.Equal(t, "TRACKING#series-2", record.SK)
 		assert.Equal(t, "WANT_TO_WATCH", record.Status)
-		assert.Nil(t, record.SeriesRating)
-		assert.Equal(t, "", record.SeriesReview)
+		assert.Nil(t, record.Rating)
+		assert.Equal(t, "", record.Review)
 		assert.Empty(t, record.SeasonRatings)
 	})
 }
@@ -90,10 +93,11 @@ func TestTrackingToDomain(t *testing.T) {
 			SK:           "TRACKING#series-1",
 			TrackingId:   "track-1",
 			UserId:       "user-1",
-			SeriesId:     "series-1",
+			MediaId:      "series-1",
+			MediaType:    "SERIES",
 			Status:       "WATCHING",
-			SeriesRating: &rating,
-			SeriesReview: "Great show!",
+			Rating:       &rating,
+			Review:       "Great show!",
 			SeasonRatings: []seasonRatingRecord{
 				{SeasonNumber: 1, Rating: 8, RatedAt: now},
 			},
@@ -105,10 +109,11 @@ func TestTrackingToDomain(t *testing.T) {
 
 		assert.Equal(t, "track-1", tracking.TrackingId.String())
 		assert.Equal(t, "user-1", tracking.UserId.String())
-		assert.Equal(t, "series-1", tracking.SeriesId.String())
+		assert.Equal(t, "series-1", tracking.MediaId.String())
+		assert.Equal(t, valueobject.MediaTypeSeries, tracking.MediaType)
 		assert.Equal(t, domain.TrackingStatusWatching, tracking.Status)
-		assert.Equal(t, &rating, tracking.SeriesRating)
-		assert.Equal(t, "Great show!", tracking.SeriesReview)
+		assert.Equal(t, &rating, tracking.Rating)
+		assert.Equal(t, "Great show!", tracking.Review)
 		assert.Len(t, tracking.SeasonRatings, 1)
 		assert.Equal(t, 1, tracking.SeasonRatings[0].SeasonNumber)
 		assert.Equal(t, 8, tracking.SeasonRatings[0].Rating)
@@ -116,17 +121,18 @@ func TestTrackingToDomain(t *testing.T) {
 		assert.WithinDuration(t, now, tracking.LastUpdated, time.Second)
 	})
 
-	t.Run("nil series rating", func(t *testing.T) {
+	t.Run("nil rating", func(t *testing.T) {
 		r := &TrackingDynamoRepository{}
 		record := trackingRecord{
 			PK:            "USER#user-2",
 			SK:            "TRACKING#series-2",
 			TrackingId:    "track-2",
 			UserId:        "user-2",
-			SeriesId:      "series-2",
+			MediaId:       "series-2",
+			MediaType:     "SERIES",
 			Status:        "COMPLETED",
-			SeriesRating:  nil,
-			SeriesReview:  "",
+			Rating:        nil,
+			Review:        "",
 			SeasonRatings: []seasonRatingRecord{},
 			AddedAt:       now,
 			LastUpdated:   now,
@@ -135,8 +141,9 @@ func TestTrackingToDomain(t *testing.T) {
 		tracking := r.toDomain(record)
 
 		assert.Equal(t, domain.TrackingStatusCompleted, tracking.Status)
-		assert.Nil(t, tracking.SeriesRating)
-		assert.Equal(t, "", tracking.SeriesReview)
+		assert.Equal(t, valueobject.MediaTypeSeries, tracking.MediaType)
+		assert.Nil(t, tracking.Rating)
+		assert.Equal(t, "", tracking.Review)
 		assert.Empty(t, tracking.SeasonRatings)
 	})
 
@@ -147,9 +154,10 @@ func TestTrackingToDomain(t *testing.T) {
 			SK:            "TRACKING#series-3",
 			TrackingId:    "track-3",
 			UserId:        "user-3",
-			SeriesId:      "series-3",
+			MediaId:       "series-3",
+			MediaType:     "SERIES",
 			Status:        "UNKNOWN",
-			SeriesRating:  nil,
+			Rating:        nil,
 			SeasonRatings: []seasonRatingRecord{},
 			AddedAt:       now,
 			LastUpdated:   now,

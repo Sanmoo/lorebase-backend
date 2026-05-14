@@ -16,18 +16,19 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func newDDBItem(userId, seriesId, status string) map[string]types.AttributeValue {
+func newDDBItem(userId, mediaId, status string) map[string]types.AttributeValue {
 	now := time.Now().UTC().Format(time.RFC3339)
 	return map[string]types.AttributeValue{
 		"PK":          &types.AttributeValueMemberS{Value: "USER#" + userId},
-		"SK":          &types.AttributeValueMemberS{Value: "TRACKING#" + seriesId},
-		"GSI1PK":      &types.AttributeValueMemberS{Value: "SERIES#" + seriesId},
+		"SK":          &types.AttributeValueMemberS{Value: "TRACKING#" + mediaId},
+		"GSI1PK":      &types.AttributeValueMemberS{Value: "MEDIA#" + mediaId},
 		"GSI1SK":      &types.AttributeValueMemberS{Value: "USER#" + userId},
 		"GSI2PK":      &types.AttributeValueMemberS{Value: "STATUS#" + status},
-		"GSI2SK":      &types.AttributeValueMemberS{Value: "USER#" + userId + "#SERIES#" + seriesId},
-		"trackingId":  &types.AttributeValueMemberS{Value: "track-" + seriesId},
+		"GSI2SK":      &types.AttributeValueMemberS{Value: "MEDIA_TYPE#SERIES#USER#" + userId + "#MEDIA#" + mediaId},
+		"trackingId":  &types.AttributeValueMemberS{Value: "track-" + mediaId},
 		"userId":      &types.AttributeValueMemberS{Value: userId},
-		"seriesId":    &types.AttributeValueMemberS{Value: seriesId},
+		"mediaId":     &types.AttributeValueMemberS{Value: mediaId},
+		"mediaType":   &types.AttributeValueMemberS{Value: "SERIES"},
 		"status":      &types.AttributeValueMemberS{Value: status},
 		"addedAt":     &types.AttributeValueMemberS{Value: now},
 		"lastUpdated": &types.AttributeValueMemberS{Value: now},
@@ -40,38 +41,38 @@ func TestNewTrackingDynamoRepository(t *testing.T) {
 	assert.NotNil(t, repo)
 }
 
-func TestTrackingRepo_GetByUserAndSeries_Success(t *testing.T) {
+func TestTrackingRepo_GetByUserAndMedia_Success(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("GetItem", mock.Anything, mock.Anything).
 		Return(&dynamodb.GetItemOutput{Item: newDDBItem("u1", "s1", "WANT_TO_WATCH")}, nil)
 
-	tr, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	tr, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
 	require.NoError(t, err)
 	assert.Equal(t, "u1", tr.UserId.String())
-	assert.Equal(t, "s1", tr.SeriesId.String())
+	assert.Equal(t, "s1", tr.MediaId.String())
 	assert.Equal(t, domain.TrackingStatusWantToWatch, tr.Status)
 }
 
-func TestTrackingRepo_GetByUserAndSeries_NotFound(t *testing.T) {
+func TestTrackingRepo_GetByUserAndMedia_NotFound(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("GetItem", mock.Anything, mock.Anything).
 		Return(&dynamodb.GetItemOutput{Item: nil}, nil)
 
-	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("x"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("x"))
 	assert.True(t, errors.IsNotFound(err))
 }
 
-func TestTrackingRepo_GetByUserAndSeries_Error(t *testing.T) {
+func TestTrackingRepo_GetByUserAndMedia_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("GetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
 	assert.Error(t, err)
 }
 
@@ -116,7 +117,7 @@ func TestTrackingRepo_ListByUser_NoStatus(t *testing.T) {
 		return in.IndexName == nil
 	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
 	require.NoError(t, err)
 	assert.Len(t, r, 1)
 }
@@ -129,7 +130,7 @@ func TestTrackingRepo_ListByUser_WithStatus(t *testing.T) {
 		return in.IndexName != nil && *in.IndexName == "status-index"
 	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, 10)
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10)
 	require.NoError(t, err)
 	assert.Len(t, r, 1)
 }
@@ -140,7 +141,7 @@ func TestTrackingRepo_ListByUser_Error(t *testing.T) {
 
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
 	assert.Error(t, err)
 }
 
@@ -179,7 +180,7 @@ func TestTrackingRepo_Save_Success(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	tr, _ := entity.NewTrackedSeries(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"), domain.TrackingStatusWantToWatch)
+	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
 	mc.On("PutItem", mock.Anything, mock.Anything).Return(&dynamodb.PutItemOutput{}, nil)
 
 	assert.NoError(t, repo.Save(context.Background(), tr))
@@ -189,7 +190,7 @@ func TestTrackingRepo_Save_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	tr, _ := entity.NewTrackedSeries(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"), domain.TrackingStatusWantToWatch)
+	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
 	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
 	assert.Error(t, repo.Save(context.Background(), tr))
@@ -234,7 +235,7 @@ func TestTrackingRepo_ListByUser_LimitZero(t *testing.T) {
 		return in.IndexName == nil
 	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{}}, nil)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 0)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 0)
 	assert.NoError(t, err)
 }
 
@@ -253,7 +254,7 @@ func TestTrackingRepo_GetById_UnmarshalError(t *testing.T) {
 	assert.Error(t, err)
 }
 
-func TestTrackingRepo_GetByUserAndSeries_UnmarshalError(t *testing.T) {
+func TestTrackingRepo_GetByUserAndMedia_UnmarshalError(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
@@ -265,7 +266,7 @@ func TestTrackingRepo_GetByUserAndSeries_UnmarshalError(t *testing.T) {
 			},
 		}, nil)
 
-	_, err := repo.GetByUserAndSeries(context.Background(), valueobject.NewUserId("u1"), valueobject.NewSeriesId("s1"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
 	assert.Error(t, err)
 }
 
@@ -282,7 +283,7 @@ func TestTrackingRepo_ListByUser_UnmarshalContinue(t *testing.T) {
 		},
 	}, nil)
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", 10)
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
 	require.NoError(t, err)
 	assert.Len(t, r, 1)
 }
@@ -309,7 +310,7 @@ func TestTrackingRepo_CountByUserAndStatus_Success(t *testing.T) {
 		Count: 5,
 	}, nil)
 
-	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching)
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil)
 	require.NoError(t, err)
 	assert.Equal(t, 5, count)
 }
@@ -324,7 +325,7 @@ func TestTrackingRepo_CountByUserAndStatus_NoStatus(t *testing.T) {
 		Count: 3,
 	}, nil)
 
-	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), "")
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), "", nil)
 	require.NoError(t, err)
 	assert.Equal(t, 3, count)
 }
@@ -335,7 +336,7 @@ func TestTrackingRepo_CountByUserAndStatus_Error(t *testing.T) {
 
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching)
+	_, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil)
 	assert.Error(t, err)
 }
 
