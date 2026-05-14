@@ -34,6 +34,9 @@ func TestE2E(t *testing.T) {
 					panic("failed to authenticate: " + err.Error())
 				}
 				dynamo.ClearUserTracking(context.Background(), auth.UserID())
+				if err := dynamo.ClearMovieCatalog(context.Background()); err != nil {
+					panic("failed to clear movie catalog: " + err.Error())
+				}
 			})
 		},
 		ScenarioInitializer: func(ctx *godog.ScenarioContext) {
