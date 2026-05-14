@@ -39,3 +39,6 @@ report.json
 cover.out
 .dynamodb-data
 *.cov.out
+
+# Standalone binary scripts
+scripts/backfill-media-type/backfill-media-type
