@@ -1,16 +1,16 @@
 package clients
 
 type Movie struct {
-	MovieId      string   `json:"movieId"`
-	TmdbID       string   `json:"tmdbId"`
-	Title        string   `json:"title"`
-	Overview     string   `json:"overview,omitempty"`
-	PosterPath   string   `json:"posterPath,omitempty"`
-	BackdropPath string   `json:"backdropPath,omitempty"`
-	Genre        string   `json:"genre,omitempty"`
-	Runtime      int      `json:"runtime"`
-	ReleaseDate  string   `json:"releaseDate,omitempty"`
-	Language     string   `json:"language,omitempty"`
+	MovieId      string `json:"movieId"`
+	TmdbID       string `json:"tmdbId"`
+	Title        string `json:"title"`
+	Overview     string `json:"overview,omitempty"`
+	PosterPath   string `json:"posterPath,omitempty"`
+	BackdropPath string `json:"backdropPath,omitempty"`
+	Genre        string `json:"genre,omitempty"`
+	Runtime      int    `json:"runtime"`
+	ReleaseDate  string `json:"releaseDate,omitempty"`
+	Language     string `json:"language,omitempty"`
 }
 
 type TrackedMedia struct {
@@ -34,8 +34,8 @@ type StartTrackingRequest struct {
 }
 
 type UpdateProgressRequest struct {
-	Status        *string         `json:"status,omitempty"`
-	Rating        *int            `json:"rating,omitempty"`
-	Review        *string         `json:"review,omitempty"`
-	SeasonRatings []SeasonRating  `json:"seasonRatings,omitempty"`
+	Status        *string        `json:"status,omitempty"`
+	Rating        *int           `json:"seriesRating,omitempty"`
+	Review        *string        `json:"review,omitempty"`
+	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
 }

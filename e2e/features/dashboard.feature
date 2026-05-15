@@ -41,7 +41,8 @@ Funcionalidade: Dashboard
       "watching": {
         "items": [
           {
-            "seriesId": "66732",
+            "mediaId": "66732",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -56,7 +57,8 @@ Funcionalidade: Dashboard
       "wantToWatch": {
         "items": [
           {
-            "seriesId": "1396",
+            "mediaId": "1396",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -129,7 +131,8 @@ Funcionalidade: Dashboard
       "watching": {
         "items": [
           {
-            "seriesId": "66732",
+            "mediaId": "66732",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -144,7 +147,8 @@ Funcionalidade: Dashboard
       "wantToWatch": {
         "items": [
           {
-            "seriesId": "1396",
+            "mediaId": "1396",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -159,7 +163,8 @@ Funcionalidade: Dashboard
       "completed": {
         "items": [
           {
-            "seriesId": "1399",
+            "mediaId": "1399",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
@@ -174,7 +179,8 @@ Funcionalidade: Dashboard
       "dropped": {
         "items": [
           {
-            "seriesId": "46260",
+            "mediaId": "46260",
+            "mediaType": "SERIES",
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",

@@ -212,7 +212,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	locale := resolveLocale(request)
 
-	cacheKey := fmt.Sprintf("%s:%s:%t:%s", userId, params["status"], includeSeries, locale)
+	cacheKey := fmt.Sprintf("%s:%s:%t:%s:%s", userId, params["status"], includeSeries, locale, params["mediaType"])
 	if shouldUseTrackingCache() {
 		if cached := trackingCache.Get(cacheKey); cached != nil {
 			return successResponseFromBytes(cached)
@@ -275,9 +275,9 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		items[i] = trackingResponseDTO(tracking)
 		if mediaMap != nil {
 			if s, ok := mediaMap[tracking.MediaId.String()]; ok {
-				items[i]["media"] = s
+				items[i]["series"] = s
 			} else {
-				items[i]["media"] = nil
+				items[i]["series"] = nil
 			}
 		}
 	}

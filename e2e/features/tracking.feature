@@ -229,7 +229,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "status": "COMPLETED",
-      "rating": 5
+      "seriesRating": 5
     }
     """
     Então o status é `200`
@@ -237,7 +237,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "COMPLETED",
       "rating": 5
     }
@@ -272,7 +272,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -281,7 +281,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "WANT_TO_WATCH"
     }
     """
@@ -293,7 +293,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "status": "COMPLETED",
-      "rating": 5
+      "seriesRating": 5
     }
     """
     Então o status é `200`
@@ -301,7 +301,7 @@ Funcionalidade: Gerenciamento de Tracking
     """
     {
       "mediaId": "27205",
-      "mediaType": "movie",
+      "mediaType": "MOVIE",
       "status": "COMPLETED",
       "rating": 5
     }
@@ -312,7 +312,7 @@ Funcionalidade: Gerenciamento de Tracking
     E que a série "Naruto" existe no catálogo
     E que eu acompanho o filme "The Matrix" como "COMPLETED"
     E que eu acompanho "Naruto" como "WANT_TO_WATCH"
-    Quando faço `GET /tracking?mediaType=movie`
+    Quando faço `GET /tracking?mediaType=MOVIE`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -320,7 +320,7 @@ Funcionalidade: Gerenciamento de Tracking
       "items": [
         {
           "mediaId": "603",
-          "mediaType": "movie",
+          "mediaType": "MOVIE",
           "status": "COMPLETED"
         }
       ],

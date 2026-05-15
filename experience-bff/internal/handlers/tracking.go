@@ -115,10 +115,10 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 // UpdateTrackingRequest represents a partial update to tracking
 type UpdateTrackingRequest struct {
-	Status        *string                 `json:"status,omitempty"`
-	Rating        *int                    `json:"rating,omitempty"`
-	Review        *string                 `json:"review,omitempty"`
-	SeasonRatings []clients.SeasonRating  `json:"seasonRatings,omitempty"`
+	Status        *string                `json:"status,omitempty"`
+	Rating        *int                   `json:"seriesRating,omitempty"`
+	Review        *string                `json:"review,omitempty"`
+	SeasonRatings []clients.SeasonRating `json:"seasonRatings,omitempty"`
 }
 
 // HandleUpdate handles PUT /tracking/{id} requests
