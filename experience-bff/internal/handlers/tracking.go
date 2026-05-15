@@ -50,8 +50,8 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 		}
 	}
 
-	includeSeries := request.QueryStringParameters["includeSeries"] == "true"
-	result, err := h.client.ListTracking(ctx, userID, status, mediaType, page, pageSize, authToken, locale, includeSeries)
+	includeMedia := request.QueryStringParameters["includeMedia"] == "true"
+	result, err := h.client.ListTracking(ctx, userID, status, mediaType, page, pageSize, authToken, locale, includeMedia)
 	if err != nil {
 		return h.serviceError("list tracking failed", err), nil
 	}
