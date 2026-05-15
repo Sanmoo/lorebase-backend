@@ -35,6 +35,25 @@ func newDDBItem(userId, mediaId, status string) map[string]types.AttributeValue 
 	}
 }
 
+func newDDBItemWithType(userId, mediaId, status, mediaType string) map[string]types.AttributeValue {
+	now := time.Now().UTC().Format(time.RFC3339)
+	return map[string]types.AttributeValue{
+		"PK":          &types.AttributeValueMemberS{Value: "USER#" + userId},
+		"SK":          &types.AttributeValueMemberS{Value: "TRACKING#" + mediaId},
+		"GSI1PK":      &types.AttributeValueMemberS{Value: "MEDIA#" + mediaId},
+		"GSI1SK":      &types.AttributeValueMemberS{Value: "USER#" + userId},
+		"GSI2PK":      &types.AttributeValueMemberS{Value: "STATUS#" + status},
+		"GSI2SK":      &types.AttributeValueMemberS{Value: "MEDIA_TYPE#" + mediaType + "#USER#" + userId + "#MEDIA#" + mediaId},
+		"trackingId":  &types.AttributeValueMemberS{Value: "track-" + mediaId},
+		"userId":      &types.AttributeValueMemberS{Value: userId},
+		"mediaId":     &types.AttributeValueMemberS{Value: mediaId},
+		"mediaType":   &types.AttributeValueMemberS{Value: mediaType},
+		"status":      &types.AttributeValueMemberS{Value: status},
+		"addedAt":     &types.AttributeValueMemberS{Value: now},
+		"lastUpdated": &types.AttributeValueMemberS{Value: now},
+	}
+}
+
 func TestNewTrackingDynamoRepository(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
@@ -157,6 +176,44 @@ func TestTrackingRepo_ListByUser_Error(t *testing.T) {
 
 	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
 	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_PaginatesWithLastEvaluatedKey(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeMovie
+
+	// First query: returns 2 SERIES items (won't match MOVIE filter) + LastEvaluatedKey
+	lastKey := map[string]types.AttributeValue{
+		"PK": &types.AttributeValueMemberS{Value: "USER#u1"},
+		"SK": &types.AttributeValueMemberS{Value: "TRACKING#s2"},
+	}
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil && in.FilterExpression != nil && in.ExclusiveStartKey == nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItemWithType("u1", "s1", "WATCHING", "SERIES"),
+			newDDBItemWithType("u1", "s2", "COMPLETED", "SERIES"),
+		},
+		LastEvaluatedKey: lastKey,
+	}, nil)
+
+	// Second query: returns 1 MOVIE item (matches filter)
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil && in.FilterExpression != nil && in.ExclusiveStartKey != nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE"),
+		},
+	}, nil).Once()
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 3)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+	assert.Equal(t, "m1", r[0].MediaId.String())
+	assert.Equal(t, valueobject.MediaTypeMovie, r[0].MediaType)
+	mc.AssertExpectations(t)
 }
 
 func TestTrackingRepo_ListByStatus_Success(t *testing.T) {
