@@ -208,11 +208,11 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		pageSize = ps
 	}
 
-	includeSeries := params["includeSeries"] == "true"
+	includeMedia := params["includeMedia"] == "true"
 
 	locale := resolveLocale(request)
 
-	cacheKey := fmt.Sprintf("%s:%s:%t:%s:%s", userId, params["status"], includeSeries, locale, params["mediaType"])
+	cacheKey := fmt.Sprintf("%s:%s:%t:%s:%s", userId, params["status"], includeMedia, locale, params["mediaType"])
 	if shouldUseTrackingCache() {
 		if cached := trackingCache.Get(cacheKey); cached != nil {
 			return successResponseFromBytes(cached)
@@ -233,7 +233,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 
 	var mediaMap map[string]ports.CatalogDTO
-	if includeSeries && len(output.Items) > 0 {
+	if includeMedia && len(output.Items) > 0 {
 		seriesIDs := make([]valueobject.MediaId, 0)
 		movieIDs := make([]valueobject.MediaId, 0)
 		for _, tracking := range output.Items {
@@ -275,9 +275,9 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		items[i] = trackingResponseDTO(tracking)
 		if mediaMap != nil {
 			if s, ok := mediaMap[tracking.MediaId.String()]; ok {
-				items[i]["series"] = s
+				items[i]["media"] = s
 			} else {
-				items[i]["series"] = nil
+				items[i]["media"] = nil
 			}
 		}
 	}
