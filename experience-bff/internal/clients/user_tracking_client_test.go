@@ -76,9 +76,9 @@ func TestUserTrackingClient_ListTracking_WithMediaType(t *testing.T) {
 	assert.NotNil(t, result)
 }
 
-func TestUserTrackingClient_ListTracking_WithIncludeSeries(t *testing.T) {
+func TestUserTrackingClient_ListTracking_WithIncludeMedia(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "true", r.URL.Query().Get("includeSeries"))
+		assert.Equal(t, "true", r.URL.Query().Get("includeMedia"))
 		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
