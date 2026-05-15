@@ -120,17 +120,17 @@ func (c *TmdbMovieClient) SearchMovies(ctx context.Context, query string, locale
 	results := make([]ports.TmdbSearchResult, len(tmdbResp.Results))
 	for i, r := range tmdbResp.Results {
 		results[i] = ports.TmdbSearchResult{
-			Id:            r.Id,
-			Title:         r.Title,
-			Overview:      r.Overview,
-			Genre:         mapGenreIdsToName(r.GenreIds, genreMap),
-			PosterUrl:     imagePath(r.PosterPath),
-			BackdropUrl:   imagePath(r.BackdropPath),
-			ReleaseDate:   r.ReleaseDate,
-			Runtime:       0,
-			VoteAverage:   r.VoteAverage,
-			VoteCount:     r.VoteCount,
-			Popularity:    r.Popularity,
+			Id:          r.Id,
+			Title:       r.Title,
+			Overview:    r.Overview,
+			Genre:       mapGenreIdsToName(r.GenreIds, genreMap),
+			PosterUrl:   imagePath(r.PosterPath),
+			BackdropUrl: imagePath(r.BackdropPath),
+			ReleaseDate: r.ReleaseDate,
+			Runtime:     0,
+			VoteAverage: r.VoteAverage,
+			VoteCount:   r.VoteCount,
+			Popularity:  r.Popularity,
 		}
 	}
 
