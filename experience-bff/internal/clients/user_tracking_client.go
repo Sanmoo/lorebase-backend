@@ -10,8 +10,8 @@ import (
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 )
 
-// SeriesInfo represents series metadata used for enrichment
-type SeriesInfo struct {
+// MediaInfo represents media metadata used for enrichment
+type MediaInfo struct {
 	TmdbID       int      `json:"tmdbId"`
 	Title        string   `json:"title"`
 	Overview     string   `json:"overview,omitempty"`
@@ -39,7 +39,7 @@ type TrackedSeries struct {
 	SeriesRating  *int           `json:"seriesRating,omitempty"`
 	SeriesReview  string         `json:"seriesReview,omitempty"`
 	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
-	Series        *SeriesInfo    `json:"series,omitempty"`
+	Media         *MediaInfo     `json:"media,omitempty"`
 	AddedAt       string         `json:"addedAt"`
 	LastUpdated   string         `json:"lastUpdated"`
 }

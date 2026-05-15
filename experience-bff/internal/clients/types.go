@@ -22,7 +22,7 @@ type TrackedMedia struct {
 	Rating        *int           `json:"rating,omitempty"`
 	Review        string         `json:"review,omitempty"`
 	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
-	SeriesInfo    *SeriesInfo    `json:"series,omitempty"`
+	MediaInfo     *MediaInfo     `json:"media,omitempty"`
 	AddedAt       string         `json:"addedAt"`
 	LastUpdated   string         `json:"lastUpdated"`
 }

@@ -21,7 +21,7 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 						MediaId:    "s-" + status,
 						MediaType:  "SERIES",
 						Status:     status,
-						SeriesInfo: &clients.SeriesInfo{
+						MediaInfo: &clients.MediaInfo{
 							Title:       "Series " + status,
 							SeasonCount: 5,
 						},

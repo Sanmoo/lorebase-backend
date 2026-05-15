@@ -23,7 +23,7 @@ func Test_buildMediaSummary_WithSeriesData(t *testing.T) {
 		MediaType: "SERIES",
 		Status:    "WATCHING",
 		AddedAt:   "now",
-		SeriesInfo: &clients.SeriesInfo{
+		MediaInfo: &clients.MediaInfo{
 			Title:       "Test Series",
 			PosterPath:  "/poster.jpg",
 			SeasonCount: 3,
@@ -48,7 +48,7 @@ func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 					MediaId:    "s-1",
 					MediaType:  "SERIES",
 					Status:     "WATCHING",
-					SeriesInfo: &clients.SeriesInfo{
+					MediaInfo: &clients.MediaInfo{
 						Title:       "Series One",
 						PosterPath:  "/one.jpg",
 						SeasonCount: 1,
@@ -59,7 +59,7 @@ func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 					MediaId:    "s-2",
 					MediaType:  "SERIES",
 					Status:     "WATCHING",
-					SeriesInfo: nil,
+					MediaInfo: nil,
 				},
 			},
 			TotalCount: 2,

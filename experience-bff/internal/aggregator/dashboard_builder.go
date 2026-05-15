@@ -148,11 +148,11 @@ func buildMediaSummary(tracked clients.TrackedMedia) dto.MediaSummary {
 		AddedAt:        tracked.AddedAt,
 	}
 
-	if tracked.SeriesInfo != nil {
-		summary.Title = tracked.SeriesInfo.Title
-		summary.Overview = tracked.SeriesInfo.Overview
-		summary.PosterPath = tracked.SeriesInfo.PosterPath
-		summary.SeasonCount = tracked.SeriesInfo.SeasonCount
+	if tracked.MediaInfo != nil {
+		summary.Title = tracked.MediaInfo.Title
+		summary.Overview = tracked.MediaInfo.Overview
+		summary.PosterPath = tracked.MediaInfo.PosterPath
+		summary.SeasonCount = tracked.MediaInfo.SeasonCount
 	}
 
 	return summary
