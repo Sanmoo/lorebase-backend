@@ -68,7 +68,7 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 }
 
 // ListTracking retrieves all tracking entries for a user
-func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, mediaType string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*ListTrackingResponse, error) {
+func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*ListTrackingResponse, error) {
 	queryParams := map[string]string{}
 	if status != "" {
 		queryParams["status"] = status
@@ -82,8 +82,8 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	if pageSize > 0 {
 		queryParams["pageSize"] = strconv.Itoa(pageSize)
 	}
-	if len(includeSeries) > 0 && includeSeries[0] {
-		queryParams["includeSeries"] = "true"
+	if len(includeMedia) > 0 && includeMedia[0] {
+		queryParams["includeMedia"] = "true"
 	}
 
 	hdrs := buildLocaleHeaders(locale)
