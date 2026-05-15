@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
@@ -69,14 +70,37 @@ type tmdbGenre struct {
 	Name string `json:"name"`
 }
 
+func (c *TmdbMovieClient) newRequest(ctx context.Context, path string, queryParams map[string]string, locale string) *http.Request {
+	var url string
+	if c.isJWT() {
+		url = fmt.Sprintf("%s%s?language=%s", c.baseURL, path, locale)
+		for k, v := range queryParams {
+			url += "&" + k + "=" + v
+		}
+	} else {
+		url = fmt.Sprintf("%s%s?api_key=%s&language=%s", c.baseURL, path, c.apiKey, locale)
+		for k, v := range queryParams {
+			url += "&" + k + "=" + v
+		}
+	}
+
+	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if c.isJWT() {
+		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+	}
+	return req
+}
+
+func (c *TmdbMovieClient) isJWT() bool {
+	return strings.HasPrefix(c.apiKey, "eyJ")
+}
+
 func (c *TmdbMovieClient) SearchMovies(ctx context.Context, query string, locale string) ([]ports.TmdbSearchResult, error) {
 	if locale == "" {
 		locale = "pt-BR"
 	}
 
-	url := fmt.Sprintf("%s/search/movie?query=%s&language=%s&api_key=%s", c.baseURL, query, locale, c.apiKey)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-
+	req := c.newRequest(ctx, "/search/movie", map[string]string{"query": query}, locale)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
@@ -118,9 +142,7 @@ func (c *TmdbMovieClient) GetMovieDetails(ctx context.Context, tmdbId int, local
 		locale = "pt-BR"
 	}
 
-	url := fmt.Sprintf("%s/movie/%d?language=%s&api_key=%s", c.baseURL, tmdbId, locale, c.apiKey)
-	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-
+	req := c.newRequest(ctx, fmt.Sprintf("/movie/%d", tmdbId), nil, locale)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return nil, fmt.Errorf("failed to execute request: %w", err)
