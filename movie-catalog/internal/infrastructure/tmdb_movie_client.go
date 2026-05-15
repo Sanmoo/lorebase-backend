@@ -87,6 +87,7 @@ func (c *TmdbMovieClient) newRequest(ctx context.Context, path string, queryPara
 	req, _ := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if c.isJWT() {
 		req.Header.Set("Authorization", "Bearer "+c.apiKey)
+		req.Header.Set("Content-Type", "application/json;charset=utf-8")
 	}
 	return req
 }
