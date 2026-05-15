@@ -38,7 +38,7 @@ func (m *MockSeriesGetter) Get(ctx context.Context, seriesID string, locale stri
 
 type MockTrackingOperator struct{ mock.Mock }
 
-func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeSeries ...bool) (*clients.ListTrackingResponse, error) {
+func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*clients.ListTrackingResponse, error) {
 	args := m.Called(ctx, userID, status, mediaType, page, pageSize, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
