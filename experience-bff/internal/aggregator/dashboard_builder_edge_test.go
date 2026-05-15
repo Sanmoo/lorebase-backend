@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/mock"
 )
 
-func Test_buildMediaSummary_NilSeries(t *testing.T) {
+func Test_buildMediaSummary_NilMediaInfo(t *testing.T) {
 	tracked := clients.TrackedMedia{MediaId: "s-1", MediaType: "SERIES", Status: "WATCHING", AddedAt: "now"}
 	summary := buildMediaSummary(tracked)
 	assert.Equal(t, "s-1", summary.MediaId)
@@ -59,7 +59,7 @@ func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 					MediaId:    "s-2",
 					MediaType:  "SERIES",
 					Status:     "WATCHING",
-					MediaInfo: nil,
+					MediaInfo:  nil,
 				},
 			},
 			TotalCount: 2,

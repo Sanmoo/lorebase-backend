@@ -77,7 +77,7 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 
 	// Aggregate results into the dashboard response
 	dashboard := &dto.DashboardResponse{}
-	
+
 	// Collect section results
 	for result := range sectionChan {
 		if result.err != nil {
@@ -138,7 +138,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status, med
 }
 
 // buildMediaSummary creates a MediaSummary from tracking data enriched with
-// embedded series data from batch enrichment
+// embedded media data from batch enrichment
 func buildMediaSummary(tracked clients.TrackedMedia) dto.MediaSummary {
 	summary := dto.MediaSummary{
 		MediaId:        tracked.MediaId,
