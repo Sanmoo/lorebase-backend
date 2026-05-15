@@ -74,7 +74,8 @@ type TrackingSeedRecord struct {
 	GSI2SK        string                `dynamodbav:"GSI2SK"`
 	TrackingId    string                `dynamodbav:"trackingId"`
 	UserId        string                `dynamodbav:"userId"`
-	SeriesId      string                `dynamodbav:"seriesId"`
+	MediaId       string                `dynamodbav:"mediaId"`
+	MediaType     string                `dynamodbav:"mediaType"`
 	Status        string                `dynamodbav:"status"`
 	SeriesRating  *int                  `dynamodbav:"seriesRating,omitempty"`
 	SeriesReview  string                `dynamodbav:"seriesReview,omitempty"`
@@ -315,24 +316,25 @@ func (d *DynamoHelper) ClearMovieCatalog(ctx context.Context) error {
 	return nil
 }
 
-func (d *DynamoHelper) SeedTracking(ctx context.Context, userId, seriesId, status string) error {
+func (d *DynamoHelper) SeedTracking(ctx context.Context, userId, mediaId, mediaType, status string) error {
 	if err := d.ensureClient(); err != nil {
 		return err
 	}
 
 	now := time.Now().UTC()
-	trackingId := "TRACKING#e2e-" + seriesId + "-" + userId
+	trackingId := "TRACKING#e2e-" + mediaId + "-" + userId
 
 	record := TrackingSeedRecord{
 		PK:            "USER#" + userId,
-		SK:            "TRACKING#" + seriesId,
-		GSI1PK:        "SERIES#" + seriesId,
+		SK:            "TRACKING#" + mediaId,
+		GSI1PK:        "MEDIA#" + mediaId,
 		GSI1SK:        "USER#" + userId,
 		GSI2PK:        "STATUS#" + status,
-		GSI2SK:        "USER#" + userId + "#SERIES#" + seriesId,
+		GSI2SK:        "MEDIA_TYPE#" + mediaType + "#USER#" + userId + "#MEDIA#" + mediaId,
 		TrackingId:    trackingId,
 		UserId:        userId,
-		SeriesId:      seriesId,
+		MediaId:       mediaId,
+		MediaType:     mediaType,
 		Status:        status,
 		SeasonRatings: []SeasonRatingRecord{},
 		AddedAt:       now,

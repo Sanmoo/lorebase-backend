@@ -102,7 +102,7 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 			return fmt.Errorf("unknown test series: %s", title)
 		}
 
-		if err := dynamo.SeedTracking(ctx, client.UserID(), s.SeriesID, status); err != nil {
+		if err := dynamo.SeedTracking(ctx, client.UserID(), s.SeriesID, "SERIES", status); err != nil {
 			return fmt.Errorf("failed to seed tracking for %q: %w", title, err)
 		}
 		state.TrackCleanup("tracking", "USER#"+client.UserID(), "TRACKING#"+s.SeriesID)

@@ -27,6 +27,7 @@ type CatalogDTO struct {
 	Runtime      int      `json:"runtime,omitempty"`
 	SeasonCount  int      `json:"seasonCount,omitempty"`
 	Status       string   `json:"status,omitempty"`
+	Genres       []string `json:"genres,omitempty"`
 }
 
 type CatalogClient interface {

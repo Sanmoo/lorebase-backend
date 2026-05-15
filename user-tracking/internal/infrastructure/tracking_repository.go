@@ -141,14 +141,22 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 
 		result, err = r.client.Query(ctx, queryInput)
 	} else {
-		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
+		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			KeyConditionExpression: aws.String("PK = :pk"),
 			ExpressionAttributeValues: map[string]types.AttributeValue{
 				":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 			},
 			Limit: aws.Int32(int32(limit)),
-		})
+		}
+		if mediaType != nil {
+			f := "mediaType = :mediaType"
+			queryInput.FilterExpression = &f
+			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{
+				Value: mediaType.String(),
+			}
+		}
+		result, err = r.client.Query(ctx, queryInput)
 	}
 
 	if err != nil {
@@ -236,14 +244,22 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 
 		result, err = r.client.Query(ctx, queryInput)
 	} else {
-		result, err = r.client.Query(ctx, &dynamodb.QueryInput{
+		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			Select:                 types.SelectCount,
 			KeyConditionExpression: aws.String("PK = :pk"),
 			ExpressionAttributeValues: map[string]types.AttributeValue{
 				":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 			},
-		})
+		}
+		if mediaType != nil {
+			f := "mediaType = :mediaType"
+			queryInput.FilterExpression = &f
+			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{
+				Value: mediaType.String(),
+			}
+		}
+		result, err = r.client.Query(ctx, queryInput)
 	}
 	if err != nil {
 		return 0, fmt.Errorf("failed to count tracking by status: %w", err)

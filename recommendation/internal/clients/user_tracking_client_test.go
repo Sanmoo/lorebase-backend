@@ -21,8 +21,8 @@ func TestUserTrackingClient_GetWantToWatchList_Success(t *testing.T) {
 
 		response := map[string]interface{}{
 			"items": []map[string]string{
-				{"seriesId": "s1"},
-				{"seriesId": "s2"},
+				{"mediaId": "s1"},
+				{"mediaId": "s2"},
 			},
 		}
 		w.Header().Set("Content-Type", "application/json")

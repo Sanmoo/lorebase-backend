@@ -50,17 +50,17 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId stri
 
 	var response struct {
 		Items []struct {
-			SeriesId string `json:"seriesId"`
+			MediaId string `json:"mediaId"`
 		} `json:"items"`
 	}
 	if err := json.Unmarshal(responseBody, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse user tracking response: %w", err)
 	}
 
-	seriesIds := make([]string, 0, len(response.Items))
+	mediaIDs := make([]string, 0, len(response.Items))
 	for _, item := range response.Items {
-		seriesIds = append(seriesIds, item.SeriesId)
+		mediaIDs = append(mediaIDs, item.MediaId)
 	}
 
-	return seriesIds, nil
+	return mediaIDs, nil
 }
