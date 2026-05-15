@@ -36,27 +36,27 @@ type tmdbEnrichmentSeedRecord struct {
 }
 
 type SeriesSeedRecord struct {
-	PK              string                        `dynamodbav:"PK"`
-	SK              string                        `dynamodbav:"SK"`
-	SeriesId        string                        `dynamodbav:"seriesId"`
-	Title           string                        `dynamodbav:"title"`
-	Description     string                        `dynamodbav:"description"`
-	Genre           string                        `dynamodbav:"genre"`
-	TotalSeasons    int                           `dynamodbav:"totalSeasons"`
-	PosterUrl       string                        `dynamodbav:"posterUrl"`
-	BackdropUrl     string                        `dynamodbav:"backdropUrl"`
-	FirstAirDate    string                        `dynamodbav:"firstAirDate"`
-	Networks        []string                      `dynamodbav:"networks"`
-	TmdbId          string                        `dynamodbav:"tmdbId"`
-	LastUpdated     time.Time                     `dynamodbav:"lastUpdated"`
-	SchemaVersion   int                           `dynamodbav:"schemaVersion"`
-	Status          string                        `dynamodbav:"status"`
-	Localized       map[string]localizedSeedRecord `dynamodbav:"localized,omitempty"`
-	TmdbEnrichment  *tmdbEnrichmentSeedRecord      `dynamodbav:"tmdbEnrichment,omitempty"`
-	GSI1PK          string                        `dynamodbav:"GSI1PK"`
-	GSI1SK          string                        `dynamodbav:"GSI1SK"`
-	GSI2PK          string                        `dynamodbav:"GSI2PK"`
-	GSI2SK          string                        `dynamodbav:"GSI2SK"`
+	PK             string                         `dynamodbav:"PK"`
+	SK             string                         `dynamodbav:"SK"`
+	SeriesId       string                         `dynamodbav:"seriesId"`
+	Title          string                         `dynamodbav:"title"`
+	Description    string                         `dynamodbav:"description"`
+	Genre          string                         `dynamodbav:"genre"`
+	TotalSeasons   int                            `dynamodbav:"totalSeasons"`
+	PosterUrl      string                         `dynamodbav:"posterUrl"`
+	BackdropUrl    string                         `dynamodbav:"backdropUrl"`
+	FirstAirDate   string                         `dynamodbav:"firstAirDate"`
+	Networks       []string                       `dynamodbav:"networks"`
+	TmdbId         string                         `dynamodbav:"tmdbId"`
+	LastUpdated    time.Time                      `dynamodbav:"lastUpdated"`
+	SchemaVersion  int                            `dynamodbav:"schemaVersion"`
+	Status         string                         `dynamodbav:"status"`
+	Localized      map[string]localizedSeedRecord `dynamodbav:"localized,omitempty"`
+	TmdbEnrichment *tmdbEnrichmentSeedRecord      `dynamodbav:"tmdbEnrichment,omitempty"`
+	GSI1PK         string                         `dynamodbav:"GSI1PK"`
+	GSI1SK         string                         `dynamodbav:"GSI1SK"`
+	GSI2PK         string                         `dynamodbav:"GSI2PK"`
+	GSI2SK         string                         `dynamodbav:"GSI2SK"`
 }
 
 type SeasonRatingRecord struct {
@@ -66,22 +66,22 @@ type SeasonRatingRecord struct {
 }
 
 type TrackingSeedRecord struct {
-	PK            string                `dynamodbav:"PK"`
-	SK            string                `dynamodbav:"SK"`
-	GSI1PK        string                `dynamodbav:"GSI1PK"`
-	GSI1SK        string                `dynamodbav:"GSI1SK"`
-	GSI2PK        string                `dynamodbav:"GSI2PK"`
-	GSI2SK        string                `dynamodbav:"GSI2SK"`
-	TrackingId    string                `dynamodbav:"trackingId"`
-	UserId        string                `dynamodbav:"userId"`
-	MediaId       string                `dynamodbav:"mediaId"`
-	MediaType     string                `dynamodbav:"mediaType"`
-	Status        string                `dynamodbav:"status"`
-	SeriesRating  *int                  `dynamodbav:"seriesRating,omitempty"`
-	SeriesReview  string                `dynamodbav:"seriesReview,omitempty"`
-	SeasonRatings []SeasonRatingRecord  `dynamodbav:"seasonRatings,omitempty"`
-	AddedAt       time.Time             `dynamodbav:"addedAt"`
-	LastUpdated   time.Time             `dynamodbav:"lastUpdated"`
+	PK            string               `dynamodbav:"PK"`
+	SK            string               `dynamodbav:"SK"`
+	GSI1PK        string               `dynamodbav:"GSI1PK"`
+	GSI1SK        string               `dynamodbav:"GSI1SK"`
+	GSI2PK        string               `dynamodbav:"GSI2PK"`
+	GSI2SK        string               `dynamodbav:"GSI2SK"`
+	TrackingId    string               `dynamodbav:"trackingId"`
+	UserId        string               `dynamodbav:"userId"`
+	MediaId       string               `dynamodbav:"mediaId"`
+	MediaType     string               `dynamodbav:"mediaType"`
+	Status        string               `dynamodbav:"status"`
+	SeriesRating  *int                 `dynamodbav:"seriesRating,omitempty"`
+	SeriesReview  string               `dynamodbav:"seriesReview,omitempty"`
+	SeasonRatings []SeasonRatingRecord `dynamodbav:"seasonRatings,omitempty"`
+	AddedAt       time.Time            `dynamodbav:"addedAt"`
+	LastUpdated   time.Time            `dynamodbav:"lastUpdated"`
 }
 
 type MovieSeedRecord struct {
@@ -170,10 +170,10 @@ func (d *DynamoHelper) SeedSeries(ctx context.Context, seriesId, title, descript
 			CreatedBy:        []string{"Creator"},
 			Type:             "Scripted",
 		},
-		GSI1PK:        "GENRE#" + genre,
-		GSI1SK:        seriesId,
-		GSI2PK:        "TITLE",
-		GSI2SK:        strings.ToLower(title),
+		GSI1PK: "GENRE#" + genre,
+		GSI1SK: seriesId,
+		GSI2PK: "TITLE",
+		GSI2SK: strings.ToLower(title),
 	}
 
 	item, err := attributevalue.MarshalMap(record)
@@ -287,9 +287,9 @@ func (d *DynamoHelper) ClearMovieCatalog(ctx context.Context) error {
 	var lastKey map[string]types.AttributeValue
 	for {
 		out, err := d.client.Scan(ctx, &dynamodb.ScanInput{
-			TableName:              aws.String(d.cfg.MovieTableName),
-			ProjectionExpression:   aws.String("PK,SK"),
-			ExclusiveStartKey:      lastKey,
+			TableName:            aws.String(d.cfg.MovieTableName),
+			ProjectionExpression: aws.String("PK,SK"),
+			ExclusiveStartKey:    lastKey,
 		})
 		if err != nil {
 			return fmt.Errorf("failed to scan movie table: %w", err)

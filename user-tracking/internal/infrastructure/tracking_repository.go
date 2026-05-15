@@ -128,11 +128,11 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 		}
 
 		queryInput := &dynamodb.QueryInput{
-			TableName:              aws.String(r.tableName),
-			IndexName:              aws.String("status-index"),
-			KeyConditionExpression: aws.String(keyCond),
+			TableName:                 aws.String(r.tableName),
+			IndexName:                 aws.String("status-index"),
+			KeyConditionExpression:    aws.String(keyCond),
 			ExpressionAttributeValues: exprAttr,
-			Limit: aws.Int32(int32(limit)),
+			Limit:                     aws.Int32(int32(limit)),
 		}
 		if mediaType == nil {
 			f := "userId = :userId"
@@ -231,10 +231,10 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 		}
 
 		queryInput := &dynamodb.QueryInput{
-			TableName:              aws.String(r.tableName),
-			IndexName:              aws.String("status-index"),
-			Select:                 types.SelectCount,
-			KeyConditionExpression: aws.String(keyCond),
+			TableName:                 aws.String(r.tableName),
+			IndexName:                 aws.String("status-index"),
+			Select:                    types.SelectCount,
+			KeyConditionExpression:    aws.String(keyCond),
 			ExpressionAttributeValues: exprAttr,
 		}
 		if mediaType == nil {
