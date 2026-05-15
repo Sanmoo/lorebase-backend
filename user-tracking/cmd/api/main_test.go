@@ -110,7 +110,7 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	response, err := handleListTracking(context.Background(), "user-123", events.APIGatewayV2HTTPRequest{
-		RawQueryString: "status=WANT_TO_WATCH&includeSeries=true",
+		RawQueryString: "status=WANT_TO_WATCH&includeMedia=true",
 		Headers:        map[string]string{"Accept-Language": "pt-BR"},
 	})
 
