@@ -131,7 +131,7 @@ Funcionalidade: Gerenciamento de Tracking
     E que eu acompanho "Naruto" como "WANT_TO_WATCH"
     E que eu acompanho "Stranger Things" como "WATCHING"
     E que uso o cabeçalho "Accept-Language: en-US"
-    Quando faço `GET /tracking?includeSeries=true`
+    Quando faço `GET /tracking?includeMedia=true`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -143,7 +143,7 @@ Funcionalidade: Gerenciamento de Tracking
           "mediaId": "<any-string>",
           "mediaType": "SERIES",
           "status": "<any-string>",
-          "series": {
+          "media": {
             "tmdbId": "<any-number>",
             "title": "<any-string>",
             "overview": "<any-string>",
@@ -160,7 +160,7 @@ Funcionalidade: Gerenciamento de Tracking
           "userId": "<any-string>",
           "mediaId": "<any-string>",
           "status": "<any-string>",
-          "series": {
+          "media": {
             "tmdbId": "<any-number>",
             "title": "<any-string>",
             "overview": "<any-string>",
