@@ -16,8 +16,7 @@ Funcionalidade: Busca de Filmes
     {
       "items": [
         {
-          "tmdbId": 27205,
-          "title": "Inception"
+          "tmdbId": 27205
         }
       ]
     }
