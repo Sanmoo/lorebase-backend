@@ -141,6 +141,60 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 
 		result, err = r.client.Query(ctx, queryInput)
 	} else {
+		// When a FilterExpression is present (e.g. mediaType filter), DynamoDB applies
+		// it AFTER fetching up to Limit items. Items matching the filter that fall
+		// beyond the Limit are silently dropped. To work around this, we loop via
+		// ExclusiveStartKey until we collect enough matching items or exhaust the
+		// partition.
+		if mediaType != nil {
+			var collected []*entity.TrackedMedia
+			var startKey map[string]types.AttributeValue
+
+			for {
+				queryInput := &dynamodb.QueryInput{
+					TableName:              aws.String(r.tableName),
+					KeyConditionExpression: aws.String("PK = :pk"),
+					ExpressionAttributeValues: map[string]types.AttributeValue{
+						":pk":        &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+						":mediaType": &types.AttributeValueMemberS{Value: mediaType.String()},
+					},
+					FilterExpression:     aws.String("mediaType = :mediaType"),
+					Limit:                aws.Int32(int32(limit)),
+					ExclusiveStartKey:    startKey,
+				}
+				result, err = r.client.Query(ctx, queryInput)
+				if err != nil {
+					return nil, err
+				}
+
+				for _, item := range result.Items {
+					var record trackingRecord
+					unmarshalErr := attributevalue.UnmarshalMap(item, &record)
+					if unmarshalErr != nil {
+						continue
+					}
+					// Client-side filter check for safety (DynamoDB FilterExpression
+					// is also applied server-side, but we verify here for correctness
+					// in pagination loops where the limit check depends on collected count).
+					if record.MediaType != mediaType.String() {
+						continue
+					}
+					collected = append(collected, r.toDomain(record))
+					if len(collected) >= limit {
+						break
+					}
+				}
+
+				if result.LastEvaluatedKey == nil || len(collected) >= limit {
+					break
+				}
+				startKey = result.LastEvaluatedKey
+			}
+
+			return collected, nil
+		}
+
+		// No FilterExpression: single query is sufficient
 		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			KeyConditionExpression: aws.String("PK = :pk"),
@@ -148,13 +202,6 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 				":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 			},
 			Limit: aws.Int32(int32(limit)),
-		}
-		if mediaType != nil {
-			f := "mediaType = :mediaType"
-			queryInput.FilterExpression = &f
-			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{
-				Value: mediaType.String(),
-			}
 		}
 		result, err = r.client.Query(ctx, queryInput)
 	}
