@@ -32,16 +32,16 @@ type UserTrackingClient struct {
 
 // TrackedSeries represents a user's tracking entry for a series
 type TrackedSeries struct {
-	TrackingID     string           `json:"trackingId"`
-	UserID         string           `json:"userId"`
-	SeriesID       string           `json:"seriesId"`
-	Status         string           `json:"status"`
-	SeriesRating   *int             `json:"seriesRating,omitempty"`
-	SeriesReview   string           `json:"seriesReview,omitempty"`
-	SeasonRatings  []SeasonRating   `json:"seasonRatings,omitempty"`
-	Series         *SeriesInfo      `json:"series,omitempty"`
-	AddedAt        string           `json:"addedAt"`
-	LastUpdated    string           `json:"lastUpdated"`
+	TrackingID    string         `json:"trackingId"`
+	UserID        string         `json:"userId"`
+	SeriesID      string         `json:"seriesId"`
+	Status        string         `json:"status"`
+	SeriesRating  *int           `json:"seriesRating,omitempty"`
+	SeriesReview  string         `json:"seriesReview,omitempty"`
+	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
+	Series        *SeriesInfo    `json:"series,omitempty"`
+	AddedAt       string         `json:"addedAt"`
+	LastUpdated   string         `json:"lastUpdated"`
 }
 
 // SeasonRating represents a rating for a specific season
