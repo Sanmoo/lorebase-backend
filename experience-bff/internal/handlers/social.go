@@ -1,0 +1,277 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
+)
+
+// SocialHandler handles social-related requests (profiles, feed, discover).
+type SocialHandler struct {
+	client clients.SocialOperator
+	log    httputil.Logger
+}
+
+// NewSocialHandler creates a new SocialHandler.
+func NewSocialHandler(client clients.SocialOperator, log httputil.Logger) *SocialHandler {
+	return &SocialHandler{client: client, log: log}
+}
+
+// HandleGetProfile handles GET /users/{targetUserId} requests.
+func (h *SocialHandler) HandleGetProfile(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+
+	targetUserId := strings.TrimPrefix(request.RawPath, "/users/")
+	// Remove any trailing path segments (e.g. /follow, /following, /followers)
+	if idx := strings.Index(targetUserId, "/"); idx > 0 {
+		targetUserId = targetUserId[:idx]
+	}
+	if targetUserId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+
+	profile, err := h.client.GetProfile(ctx, targetUserId, authToken)
+	if err != nil {
+		return h.serviceError("get profile failed", err), nil
+	}
+
+	body, _ := json.Marshal(profile)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleUpdateProfile handles PUT /users requests.
+func (h *SocialHandler) HandleUpdateProfile(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	var body clients.UpdateProfileBody
+	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
+	}
+
+	profile, err := h.client.UpdateProfile(ctx, body, authToken)
+	if err != nil {
+		return h.serviceError("update profile failed", err), nil
+	}
+
+	resp, _ := json.Marshal(profile)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(resp),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleFollow handles POST /users/{targetUserId}/follow requests.
+func (h *SocialHandler) HandleFollow(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	targetUserId := extractUserIDFromPath(request.RawPath, "/users/", "/follow")
+	if targetUserId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing target user ID"), nil
+	}
+
+	if err := h.client.Follow(ctx, targetUserId, authToken); err != nil {
+		return h.serviceError("follow failed", err), nil
+	}
+
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       `{"message":"followed"}`,
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleUnfollow handles DELETE /users/{targetUserId}/follow requests.
+func (h *SocialHandler) HandleUnfollow(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	targetUserId := extractUserIDFromPath(request.RawPath, "/users/", "/follow")
+	if targetUserId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing target user ID"), nil
+	}
+
+	if err := h.client.Unfollow(ctx, targetUserId, authToken); err != nil {
+		return h.serviceError("unfollow failed", err), nil
+	}
+
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       `{"message":"unfollowed"}`,
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleListFollowing handles GET /users/{userId}/following requests.
+func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+
+	userId := extractUserIDFromPath(request.RawPath, "/users/", "/following")
+	if userId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+
+	page, limit := parsePageAndLimit(request)
+	result, err := h.client.ListFollowing(ctx, userId, page, limit, authToken)
+	if err != nil {
+		return h.serviceError("list following failed", err), nil
+	}
+
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleListFollowers handles GET /users/{userId}/followers requests.
+func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+
+	userId := extractUserIDFromPath(request.RawPath, "/users/", "/followers")
+	if userId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+
+	page, limit := parsePageAndLimit(request)
+	result, err := h.client.ListFollowers(ctx, userId, page, limit, authToken)
+	if err != nil {
+		return h.serviceError("list followers failed", err), nil
+	}
+
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleGetFeed handles GET /feed requests.
+func (h *SocialHandler) HandleGetFeed(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	page, limit := parsePageAndLimit(request)
+	result, err := h.client.GetFeed(ctx, page, limit, authToken)
+	if err != nil {
+		return h.serviceError("get feed failed", err), nil
+	}
+
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleDiscover handles GET /discover requests.
+func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	limit := 10
+	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+
+	result, err := h.client.Discover(ctx, limit, authToken)
+	if err != nil {
+		return h.serviceError("discover failed", err), nil
+	}
+
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// extractUserIDFromPath extracts a user ID from a path between a prefix and a suffix.
+// e.g. extractUserIDFromPath("/users/abc123/follow", "/users/", "/follow") -> "abc123"
+func extractUserIDFromPath(rawPath, prefix, suffix string) string {
+	trimmed := strings.TrimPrefix(rawPath, prefix)
+	if idx := strings.Index(trimmed, suffix); idx > 0 {
+		return trimmed[:idx]
+	}
+	// If the trimmed string starts with the suffix, there is no user ID
+	if strings.HasPrefix(trimmed, suffix) || trimmed == "" {
+		return ""
+	}
+	return trimmed
+}
+
+func parsePageAndLimit(request events.APIGatewayV2HTTPRequest) (int, int) {
+	page := 1
+	if pageStr := request.QueryStringParameters["page"]; pageStr != "" {
+		if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
+			page = p
+		}
+	}
+	limit := 10
+	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+	return page, limit
+}
+
+func (h *SocialHandler) internalError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.InternalErrorResponseV2(h.log, msg, err)
+}
+
+func (h *SocialHandler) serviceError(msg string, err error) events.APIGatewayV2HTTPResponse {
+	return httputil.ServiceErrorResponseV2(h.log, msg, err)
+}

@@ -27,8 +27,8 @@ func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.
 		return nil, fmt.Errorf("failed to get user summary: %w", err)
 	}
 	var response struct {
-		Genres       map[string]int `json:"genres"`
-		RecentMedia  []struct {
+		Genres      map[string]int `json:"genres"`
+		RecentMedia []struct {
 			MediaId   string `json:"mediaId"`
 			MediaType string `json:"mediaType"`
 			Title     string `json:"title"`

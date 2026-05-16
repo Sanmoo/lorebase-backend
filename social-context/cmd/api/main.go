@@ -31,16 +31,16 @@ import (
 )
 
 var (
-	log                *logger.Logger
-	repo               ports.SocialRepository
-	getProfileUC       *application.GetProfileUseCase
-	updateProfileUC    *application.UpdateProfileUseCase
-	followUserUC       *application.FollowUserUseCase
-	listFollowingUC    *application.ListFollowingUseCase
-	listFollowersUC    *application.ListFollowersUseCase
-	getFeedUC          *application.GetFeedUseCase
-	discoverUsersUC    *application.DiscoverUsersUseCase
-	ingestActivityUC   *application.IngestActivityUseCase
+	log              *logger.Logger
+	repo             ports.SocialRepository
+	getProfileUC     *application.GetProfileUseCase
+	updateProfileUC  *application.UpdateProfileUseCase
+	followUserUC     *application.FollowUserUseCase
+	listFollowingUC  *application.ListFollowingUseCase
+	listFollowersUC  *application.ListFollowersUseCase
+	getFeedUC        *application.GetFeedUseCase
+	discoverUsersUC  *application.DiscoverUsersUseCase
+	ingestActivityUC *application.IngestActivityUseCase
 )
 
 func init() {

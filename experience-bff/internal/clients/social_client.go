@@ -1,0 +1,206 @@
+package clients
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"strconv"
+
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+)
+
+// SocialClient provides access to the Social Context service.
+type SocialClient struct {
+	lambdaClient *sharedaws.LambdaClient
+	serviceURL   string
+}
+
+// NewSocialClient creates a new SocialClient.
+func NewSocialClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *SocialClient {
+	return &SocialClient{
+		lambdaClient: lambdaClient,
+		serviceURL:   serviceURL,
+	}
+}
+
+// GetProfile retrieves a user's profile.
+func (c *SocialClient) GetProfile(ctx context.Context, userId, authToken string) (*ProfileResponse, error) {
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId, nil, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get profile: %w", err)
+	}
+
+	var profile ProfileResponse
+	if err := json.Unmarshal(responseBody, &profile); err != nil {
+		return nil, fmt.Errorf("failed to parse profile response: %w", err)
+	}
+
+	return &profile, nil
+}
+
+// UpdateProfile updates the authenticated user's profile.
+func (c *SocialClient) UpdateProfile(ctx context.Context, body UpdateProfileBody, authToken string) (*ProfileResponse, error) {
+	reqBody, _ := json.Marshal(body)
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/profiles", nil, reqBody, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update profile: %w", err)
+	}
+
+	var profile ProfileResponse
+	if err := json.Unmarshal(responseBody, &profile); err != nil {
+		return nil, fmt.Errorf("failed to parse profile response: %w", err)
+	}
+
+	return &profile, nil
+}
+
+// Follow follows a user.
+func (c *SocialClient) Follow(ctx context.Context, userId, authToken string) error {
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/profiles/"+userId+"/follow", nil, nil, hdrs)
+	if err != nil {
+		return fmt.Errorf("failed to follow user: %w", err)
+	}
+
+	return nil
+}
+
+// Unfollow unfollows a user.
+func (c *SocialClient) Unfollow(ctx context.Context, userId, authToken string) error {
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/profiles/"+userId+"/follow", nil, nil, hdrs)
+	if err != nil {
+		return fmt.Errorf("failed to unfollow user: %w", err)
+	}
+
+	return nil
+}
+
+// ListFollowing retrieves the list of users that a user follows.
+func (c *SocialClient) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error) {
+	queryParams := map[string]string{}
+	if page > 0 {
+		queryParams["page"] = strconv.Itoa(page)
+	}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId+"/following", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list following: %w", err)
+	}
+
+	var response ListResponse
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse following list response: %w", err)
+	}
+
+	return &response, nil
+}
+
+// ListFollowers retrieves the list of followers for a user.
+func (c *SocialClient) ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error) {
+	queryParams := map[string]string{}
+	if page > 0 {
+		queryParams["page"] = strconv.Itoa(page)
+	}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId+"/followers", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list followers: %w", err)
+	}
+
+	var response ListResponse
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse followers list response: %w", err)
+	}
+
+	return &response, nil
+}
+
+// GetFeed retrieves the feed for the authenticated user.
+func (c *SocialClient) GetFeed(ctx context.Context, page, limit int, authToken string) (*FeedResponse, error) {
+	queryParams := map[string]string{}
+	if page > 0 {
+		queryParams["page"] = strconv.Itoa(page)
+	}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/feed", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get feed: %w", err)
+	}
+
+	var feed FeedResponse
+	if err := json.Unmarshal(responseBody, &feed); err != nil {
+		return nil, fmt.Errorf("failed to parse feed response: %w", err)
+	}
+
+	return &feed, nil
+}
+
+// Discover retrieves user discovery results.
+func (c *SocialClient) Discover(ctx context.Context, limit int, authToken string) (*DiscoveryResponse, error) {
+	queryParams := map[string]string{}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/discover", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to discover users: %w", err)
+	}
+
+	var discovery DiscoveryResponse
+	if err := json.Unmarshal(responseBody, &discovery); err != nil {
+		return nil, fmt.Errorf("failed to parse discover response: %w", err)
+	}
+
+	return &discovery, nil
+}

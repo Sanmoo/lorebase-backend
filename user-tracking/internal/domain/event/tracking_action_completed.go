@@ -47,5 +47,5 @@ func NewTrackingActionCompleted(userId valueobject.UserId, activityType Activity
 	}
 }
 
-func (e *TrackingActionCompleted) EventId() string { return e.eventId }
+func (e *TrackingActionCompleted) EventId() string       { return e.eventId }
 func (e *TrackingActionCompleted) OccurredOn() time.Time { return e.OccurredAt }

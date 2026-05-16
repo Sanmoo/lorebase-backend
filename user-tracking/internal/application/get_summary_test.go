@@ -1,0 +1,247 @@
+package application
+
+import (
+	"context"
+	"fmt"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
+)
+
+// MockSummaryCatalogClient is a mock implementation of CatalogClient for summary tests.
+type MockSummaryCatalogClient struct {
+	mock.Mock
+}
+
+func (m *MockSummaryCatalogClient) MediaExists(ctx context.Context, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (bool, error) {
+	args := m.Called(ctx, mediaId, mediaType)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *MockSummaryCatalogClient) GetMediaByIDs(ctx context.Context, ids []valueobject.MediaId, mediaType valueobject.MediaType, locale string) (map[string]ports.CatalogDTO, error) {
+	args := m.Called(ctx, ids, mediaType, locale)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[string]ports.CatalogDTO), args.Error(1)
+}
+
+func TestGetSummaryUseCase_Execute_Success(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	// Create tracked media: 1 series with rating, 1 series without rating, 1 movie
+	series1 := makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusCompleted)
+	series1.Rating = intPtr(8)
+	series1.MediaType = valueobject.MediaTypeSeries
+
+	series2 := makeTrackedMediaPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching)
+	series2.Rating = intPtr(6)
+	series2.MediaType = valueobject.MediaTypeSeries
+
+	movie1 := makeTrackedMediaPtr("track-3", "user-123", "movie-1", domain.TrackingStatusWantToWatch)
+	movie1.Rating = nil
+	movie1.MediaType = valueobject.MediaTypeMovie
+
+	trackings := []*entity.TrackedMedia{series1, series2, movie1}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+
+	// Mock series catalog response
+	seriesDTO := map[string]ports.CatalogDTO{
+		"series-1": {Title: "Series One", PosterPath: "/poster1.jpg", Genres: []string{"Action", "Drama"}},
+		"series-2": {Title: "Series Two", PosterPath: "/poster2.jpg", Genres: []string{"Comedy", "Drama"}},
+	}
+	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1"), valueobject.NewMediaId("series-2")}, valueobject.MediaTypeSeries, "pt-BR").Return(seriesDTO, nil)
+
+	// Mock movie catalog response
+	movieDTO := map[string]ports.CatalogDTO{
+		"movie-1": {Title: "Movie One", PosterPath: "/poster3.jpg", Genres: []string{"Action", "Thriller"}},
+	}
+	mockMovieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").Return(movieDTO, nil)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 3, output.TotalTracked)
+
+	// Check genre counts
+	assert.Equal(t, map[string]int{
+		"Action":   2,
+		"Drama":    2,
+		"Comedy":   1,
+		"Thriller": 1,
+	}, output.Genres)
+
+	// Check recent media sorted by rating DESC (8, 6, nil)
+	require.Len(t, output.RecentMedia, 3)
+	assert.Equal(t, "series-1", output.RecentMedia[0].MediaId)
+	assert.Equal(t, 8, *output.RecentMedia[0].Rating)
+	assert.Equal(t, "Series One", output.RecentMedia[0].Title)
+	assert.Equal(t, "/poster1.jpg", output.RecentMedia[0].Poster)
+	assert.Equal(t, []string{"Action", "Drama"}, output.RecentMedia[0].Genres)
+
+	assert.Equal(t, "series-2", output.RecentMedia[1].MediaId)
+	assert.Equal(t, 6, *output.RecentMedia[1].Rating)
+
+	assert.Equal(t, "movie-1", output.RecentMedia[2].MediaId)
+	assert.Nil(t, output.RecentMedia[2].Rating)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+	mockMovieClient.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_Execute_NoTracking(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-empty")
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 0, output.TotalTracked)
+	assert.Empty(t, output.Genres)
+	assert.Empty(t, output.RecentMedia)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertNotCalled(t, "GetMediaByIDs")
+	mockMovieClient.AssertNotCalled(t, "GetMediaByIDs")
+}
+
+func TestGetSummaryUseCase_Execute_NilCatalogClients(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewGetSummaryUseCase(mockRepo, nil, nil)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 0, output.TotalTracked)
+	assert.Empty(t, output.Genres)
+	assert.Empty(t, output.RecentMedia)
+
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_Execute_SeriesCatalogError(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	series := makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusCompleted)
+	series.MediaType = valueobject.MediaTypeSeries
+	trackings := []*entity.TrackedMedia{series}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").Return(nil, assert.AnError)
+
+	// Even with error, should return summary with just the total count
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 1, output.TotalTracked)
+	assert.Empty(t, output.Genres)
+	assert.Len(t, output.RecentMedia, 1)
+	assert.Equal(t, "series-1", output.RecentMedia[0].MediaId)
+	assert.Empty(t, output.RecentMedia[0].Title) // No enrichment due to error
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_Execute_RepositoryError(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, assert.AnError)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), assert.AnError.Error())
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertNotCalled(t, "GetMediaByIDs")
+	mockMovieClient.AssertNotCalled(t, "GetMediaByIDs")
+}
+
+func TestGetSummaryUseCase_Execute_LimitRecentMedia(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	// Create 15 trackings with various ratings
+	trackings := make([]*entity.TrackedMedia, 15)
+	ids := make([]valueobject.MediaId, 15)
+	for i := 0; i < 15; i++ {
+		rating := (15-i)%10 + 1 // ratings: 6,7,8,9,10,1,2,3,4,5,6,7,8,9,10
+		t := makeTrackedMediaPtr(
+			fmt.Sprintf("track-%d", i+1),
+			"user-123",
+			fmt.Sprintf("media-%d", i+1),
+			domain.TrackingStatusCompleted,
+		)
+		t.Rating = &rating
+		t.MediaType = valueobject.MediaTypeSeries
+		trackings[i] = t
+		ids[i] = t.MediaId
+	}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockSeriesClient.On("GetMediaByIDs", ctx, ids, valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 15, output.TotalTracked)
+	assert.Len(t, output.RecentMedia, 10) // Limited to 10
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+}
+
+func intPtr(n int) *int {
+	return &n
+}

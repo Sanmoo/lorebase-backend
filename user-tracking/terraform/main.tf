@@ -45,12 +45,12 @@ data "terraform_remote_state" "movie_catalog" {
 
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
-  name           = "user-tracking-${terraform.workspace}"
-  billing_mode   = "PROVISIONED"
-  read_capacity  = 1
-  write_capacity = 1
-  hash_key       = "PK"
-  range_key      = "SK"
+  name             = "user-tracking-${terraform.workspace}"
+  billing_mode     = "PROVISIONED"
+  read_capacity    = 1
+  write_capacity   = 1
+  hash_key         = "PK"
+  range_key        = "SK"
   stream_enabled   = true
   stream_view_type = "NEW_IMAGE"
 

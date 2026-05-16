@@ -33,6 +33,7 @@ import (
 var (
 	updateProgressUseCase *application.UpdateProgressUseCase
 	listTrackingUseCase   *application.ListTrackingUseCase
+	getSummaryUseCase     *application.GetSummaryUseCase
 	trackingRepo          ports.TrackingRepository
 	seriesCatalogClient   ports.CatalogClient
 	movieCatalogClient    ports.CatalogClient
@@ -108,6 +109,7 @@ func init() {
 
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
+	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient)
 }
 
 func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
@@ -122,6 +124,12 @@ func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 
 	path = strings.TrimPrefix(path, "/tracking")
 	path = strings.TrimPrefix(path, "/")
+
+	// Internal summary route — check BEFORE the general /tracking routing
+	if strings.HasPrefix(path, "internal/summary/") {
+		targetUserId := strings.TrimPrefix(path, "internal/summary/")
+		return handleGetSummary(ctx, targetUserId)
+	}
 
 	switch method {
 	case "GET":
@@ -436,6 +444,21 @@ func handleDeleteTracking(ctx context.Context, userId string, mediaId string) (e
 
 	trackingCache.InvalidateByUser(userId)
 	return successResponseWithStatus(map[string]string{"message": "deleted"}, http.StatusOK)
+}
+
+func handleGetSummary(ctx context.Context, userId string) (events.APIGatewayV2HTTPResponse, error) {
+	userIdVo := valueobject.NewUserId(userId)
+
+	if getSummaryUseCase == nil {
+		return sharedhttp.ErrorResponseV2(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "summary not available"), nil
+	}
+
+	output, err := getSummaryUseCase.Execute(ctx, userIdVo)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponse(output)
 }
 
 func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {

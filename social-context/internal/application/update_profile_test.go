@@ -4,9 +4,9 @@ import (
 	"context"
 	"testing"
 
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
-	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 func TestUpdateProfileUseCase_Update(t *testing.T) {
