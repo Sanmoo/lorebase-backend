@@ -1,6 +1,7 @@
 package entity
 
 import (
+	"fmt"
 	"time"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -25,9 +26,12 @@ func NewActivityEvent(
 	mediaType valueobject.MediaType,
 	mediaTitle string,
 	metadata map[string]interface{},
-) *ActivityEvent {
+) (*ActivityEvent, error) {
 	if !activityType.IsValid() {
-		panic("invalid activity type: " + string(activityType))
+		return nil, fmt.Errorf("invalid activity type: %s", activityType)
+	}
+	if !mediaType.IsValid() {
+		return nil, fmt.Errorf("invalid media type: %s", mediaType)
 	}
 	if metadata == nil {
 		metadata = make(map[string]interface{})
@@ -41,5 +45,5 @@ func NewActivityEvent(
 		MediaTitle:   mediaTitle,
 		Metadata:     metadata,
 		CreatedAt:    time.Now().UTC(),
-	}
+	}, nil
 }

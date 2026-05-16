@@ -56,7 +56,10 @@ func TestUserProfile_MakePrivate(t *testing.T) {
 func TestFollowRelationship_Create(t *testing.T) {
 	follower := valueobject.NewUserId("follower-1")
 	followed := valueobject.NewUserId("followed-2")
-	rel := entity.NewFollowRelationship(follower, followed)
+	rel, err := entity.NewFollowRelationship(follower, followed)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if rel.FollowerId.String() != "follower-1" {
 		t.Errorf("expected follower 'follower-1', got '%s'", rel.FollowerId.String())
@@ -71,12 +74,10 @@ func TestFollowRelationship_Create(t *testing.T) {
 
 func TestFollowRelationship_CannotFollowSelf(t *testing.T) {
 	uid := valueobject.NewUserId("same-user")
-	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic when following self")
-		}
-	}()
-	entity.NewFollowRelationship(uid, uid)
+	_, err := entity.NewFollowRelationship(uid, uid)
+	if err == nil {
+		t.Error("expected error when following self, got nil")
+	}
 }
 
 func TestActivityEvent_Create(t *testing.T) {
@@ -84,7 +85,7 @@ func TestActivityEvent_Create(t *testing.T) {
 	uid := valueobject.NewUserId("user-123")
 	mediaId := valueobject.NewMediaId("tt0903747")
 
-	event := entity.NewActivityEvent(
+	event, err := entity.NewActivityEvent(
 		eid,
 		uid,
 		valueobject.ActivityTypeRated,
@@ -93,6 +94,9 @@ func TestActivityEvent_Create(t *testing.T) {
 		"Breaking Bad",
 		map[string]interface{}{"rating": 9},
 	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 
 	if event.EventId.String() != eid.String() {
 		t.Error("event ID mismatch")
@@ -113,7 +117,7 @@ func TestActivityEvent_Create(t *testing.T) {
 }
 
 func TestActivityEvent_EmptyMetadata(t *testing.T) {
-	event := entity.NewActivityEvent(
+	event, err := entity.NewActivityEvent(
 		valueobject.NewEventId(),
 		valueobject.NewUserId("user-1"),
 		valueobject.ActivityTypeAddedToList,
@@ -122,18 +126,16 @@ func TestActivityEvent_EmptyMetadata(t *testing.T) {
 		"Inception",
 		nil,
 	)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
 	if event.Metadata == nil {
 		t.Error("metadata should be empty map, not nil")
 	}
 }
 
 func TestActivityEvent_ValidateActivityType(t *testing.T) {
-	defer func() {
-		if r := recover(); r == nil {
-			t.Error("expected panic for invalid activity type")
-		}
-	}()
-	entity.NewActivityEvent(
+	_, err := entity.NewActivityEvent(
 		valueobject.NewEventId(),
 		valueobject.NewUserId("user-1"),
 		valueobject.ActivityType("INVALID"),
@@ -142,4 +144,22 @@ func TestActivityEvent_ValidateActivityType(t *testing.T) {
 		"Test",
 		nil,
 	)
+	if err == nil {
+		t.Error("expected error for invalid activity type, got nil")
+	}
+}
+
+func TestActivityEvent_ValidateMediaType(t *testing.T) {
+	_, err := entity.NewActivityEvent(
+		valueobject.NewEventId(),
+		valueobject.NewUserId("user-1"),
+		valueobject.ActivityTypeRated,
+		valueobject.NewMediaId("tt1"),
+		valueobject.MediaType("INVALID"),
+		"Test",
+		nil,
+	)
+	if err == nil {
+		t.Error("expected error for invalid media type, got nil")
+	}
 }
