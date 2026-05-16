@@ -94,7 +94,7 @@ func TestMovieCatalogClient_Get(t *testing.T) {
 		resp := Movie{
 			MovieId: "movie-1",
 			Title:   "Test Movie",
-			TmdbID:  "123",
+			TmdbID:  123,
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)

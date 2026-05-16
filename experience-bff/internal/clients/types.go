@@ -2,7 +2,7 @@ package clients
 
 type Movie struct {
 	MovieId      string `json:"movieId"`
-	TmdbID       string `json:"tmdbId"`
+	TmdbID       int    `json:"tmdbId"`
 	Title        string `json:"title"`
 	Overview     string `json:"overview,omitempty"`
 	PosterPath   string `json:"posterPath,omitempty"`
