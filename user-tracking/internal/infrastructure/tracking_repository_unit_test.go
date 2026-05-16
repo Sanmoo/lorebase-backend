@@ -443,3 +443,98 @@ func TestTrackingRepo_ListByStatus_UnmarshalContinue(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, r, 1)
 }
+
+func TestTrackingRepo_ListByUser_WithStatus_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByUser_WithStatusAndMediaType_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeSeries
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_Error(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10)
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_CountByUserAndStatus_NoStatus_WithMediaType(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.Select == types.SelectCount && in.IndexName == nil && in.FilterExpression != nil
+	})).Return(&dynamodb.QueryOutput{
+		Count: 2,
+	}, nil)
+
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), "", &mt)
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+}
+
+func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_ReachesLimitInLoop(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeMovie
+
+	// Return enough matching items (≥ limit) from a single query so the inner loop
+	// hits the `len(collected) >= limit` break.
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil && in.FilterExpression != nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE"),
+			newDDBItemWithType("u1", "m2", "WATCHING", "MOVIE"),
+			newDDBItemWithType("u1", "m3", "WANT_TO_WATCH", "MOVIE"),
+		},
+	}, nil).Once()
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2)
+	require.NoError(t, err)
+	assert.Len(t, r, 2)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_UnmarshalErrorInLoop(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mt := valueobject.MediaTypeMovie
+
+	// First item fails unmarshal → continue; second item is valid.
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName == nil && in.FilterExpression != nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			{"addedAt": &types.AttributeValueMemberS{Value: "invalid-time"}},
+			newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE"),
+		},
+	}, nil).Once()
+
+	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2)
+	require.NoError(t, err)
+	assert.Len(t, r, 1)
+	assert.Equal(t, "m1", r[0].MediaId.String())
+	mc.AssertExpectations(t)
+}

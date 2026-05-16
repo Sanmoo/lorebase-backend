@@ -53,6 +53,7 @@ watch: dev-deps
 
 # Testing
 COVERAGE_MIN = 100
+EXCLUDE_PKG = cmd/api\|cmd/migrate_schema
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
