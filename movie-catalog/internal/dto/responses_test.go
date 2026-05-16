@@ -42,6 +42,36 @@ func TestFromDomain_NilMovie(t *testing.T) {
 	assert.Nil(t, resp)
 }
 
+func TestFromDomain_EmptyTmdbId(t *testing.T) {
+	m := &domain.Movie{
+		MovieId:     domain.NewMovieId("1"),
+		Title:       "No TMDB",
+		Genre:       domain.GenreAction,
+		TmdbId:      "",
+		LastUpdated: time.Now().UTC(),
+	}
+
+	resp := FromDomain(m)
+
+	assert.Equal(t, 0, resp.TmdbID)
+	assert.Equal(t, "Action", resp.Genre)
+}
+
+func TestFromDomain_NonNumericTmdbId(t *testing.T) {
+	m := &domain.Movie{
+		MovieId:     domain.NewMovieId("2"),
+		Title:       "Invalid TMDB",
+		Genre:       domain.GenreDrama,
+		TmdbId:      "not-a-number",
+		LastUpdated: time.Now().UTC(),
+	}
+
+	resp := FromDomain(m)
+
+	assert.Equal(t, 0, resp.TmdbID)
+	assert.Equal(t, "Drama", resp.Genre)
+}
+
 func TestFromDomain_EmptyFields(t *testing.T) {
 	m := &domain.Movie{
 		MovieId:     domain.NewMovieId("1"),
