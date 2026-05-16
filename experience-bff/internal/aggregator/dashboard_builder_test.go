@@ -46,6 +46,7 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 	assert.Equal(t, 1, result.Stats.CompletedCount)
 	assert.Equal(t, 1, result.Stats.DroppedCount)
 	assert.Equal(t, 4, result.Stats.TotalTracked)
+	assert.Equal(t, 120, result.Watching.Items[0].Runtime)
 
 	mockTracking.AssertExpectations(t)
 }
