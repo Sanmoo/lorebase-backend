@@ -409,3 +409,57 @@ func TestTmdbMovieClient_GetMovieDetails_DefaultLocale(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "pt-BR", capturedLanguage)
 }
+
+func TestTmdbMovieClient_isJWT_JWTKey(t *testing.T) {
+	client := &TmdbMovieClient{apiKey: "eyJhbGciOiJIUzI1NiJ9.eyJ"}
+	assert.True(t, client.isJWT())
+}
+
+func TestTmdbMovieClient_isJWT_RegularKey(t *testing.T) {
+	client := &TmdbMovieClient{apiKey: "abc123def456"}
+	assert.False(t, client.isJWT())
+}
+
+func TestTmdbMovieClient_isJWT_EmptyKey(t *testing.T) {
+	client := &TmdbMovieClient{apiKey: ""}
+	assert.False(t, client.isJWT())
+}
+
+func TestTmdbMovieClient_SearchMovies_WithJWT(t *testing.T) {
+	var capturedReq *http.Request
+	client := &TmdbMovieClient{
+		apiKey:  "eyJhbGciOiJIUzI1NiJ9.test",
+		baseURL: tmdbMovieBaseURL,
+		httpClient: &http.Client{
+			Transport: &mockTransport{
+				fn: func(req *http.Request) (*http.Response, error) {
+					capturedReq = req
+					return jsonResponse(tmdbMovieSearchResponse{
+						Results: []tmdbMovieResult{
+							{
+								Id:          123,
+								Title:       "Test",
+								GenreIds:    []int{18},
+								PosterPath:  "/poster.jpg",
+								VoteAverage: 8.5,
+								VoteCount:   100,
+								Popularity:  50.0,
+							},
+						},
+					}), nil
+				},
+			},
+		},
+	}
+
+	results, err := client.SearchMovies(context.Background(), "test", "en-US")
+	require.NoError(t, err)
+	require.Len(t, results, 1)
+
+	require.NotNil(t, capturedReq)
+	// JWT path: no api_key in URL
+	assert.NotContains(t, capturedReq.URL.RawQuery, "api_key")
+	// JWT path: Authorization header with Bearer
+	assert.Equal(t, "Bearer eyJhbGciOiJIUzI1NiJ9.test", capturedReq.Header.Get("Authorization"))
+	assert.Equal(t, "application/json;charset=utf-8", capturedReq.Header.Get("Content-Type"))
+}
