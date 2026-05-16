@@ -207,6 +207,35 @@ Funcionalidade: Dashboard
     E o body da resposta contém:
     """
     {
+      "wantToWatch": {
+        "items": [
+          {
+            "mediaId": "27205",
+            "mediaType": "MOVIE",
+            "title": "<any-string>",
+            "overview": "<any-string>",
+            "posterPath": "<any-string>",
+            "status": "WANT_TO_WATCH",
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1
+      },
+      "watching": {
+        "items": [
+          {
+            "mediaId": "46260",
+            "mediaType": "SERIES",
+            "title": "<any-string>",
+            "overview": "<any-string>",
+            "posterPath": "<any-string>",
+            "status": "WATCHING",
+            "seasonCount": "<any-number>",
+            "addedAt": "<any-string>"
+          }
+        ],
+        "total": 1
+      },
       "stats": {
         "watchingCount": 1,
         "wantToWatchCount": 1,
@@ -226,9 +255,20 @@ Funcionalidade: Dashboard
     """
     {
       "wantToWatch": {
+        "items": [
+          {
+            "mediaId": "27205",
+            "mediaType": "MOVIE",
+            "title": "<any-string>",
+            "posterPath": "<any-string>",
+            "status": "WANT_TO_WATCH",
+            "addedAt": "<any-string>"
+          }
+        ],
         "total": 1
       },
       "watching": {
+        "items": [],
         "total": 0
       },
       "stats": {
