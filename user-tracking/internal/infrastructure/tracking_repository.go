@@ -158,9 +158,9 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 						":pk":        &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 						":mediaType": &types.AttributeValueMemberS{Value: mediaType.String()},
 					},
-					FilterExpression:     aws.String("mediaType = :mediaType"),
-					Limit:                aws.Int32(int32(limit)),
-					ExclusiveStartKey:    startKey,
+					FilterExpression:  aws.String("mediaType = :mediaType"),
+					Limit:             aws.Int32(int32(limit)),
+					ExclusiveStartKey: startKey,
 				}
 				result, err = r.client.Query(ctx, queryInput)
 				if err != nil {
