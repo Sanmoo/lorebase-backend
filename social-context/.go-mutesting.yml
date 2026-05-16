@@ -1,10 +1,14 @@
-blacklist:
-  - cmd
+blacklist: []
 operators:
-  - arithmetic
-  - logical
-  - relational
-  - conditional
-skip_without_test: true
-score_threshold: 0.70
-exec: go test ./internal/... -count=1 -run "^$"
+  - branch/if
+  - branch/else
+  - conditional/negated
+  - conditional/boundary
+  - arithmetic/base
+  - expression/remove
+  - statement/remove
+skip_without_test: false
+score_threshold: 70
+exec:
+  command: "go"
+  args: ["test", "-count=1", "./internal/domain/...", "./internal/application/..."]
