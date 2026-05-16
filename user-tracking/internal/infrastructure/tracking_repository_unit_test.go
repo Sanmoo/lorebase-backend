@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/stretchr/testify/assert"
@@ -252,9 +253,15 @@ func TestTrackingRepo_Save_Success(t *testing.T) {
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
-	mc.On("PutItem", mock.Anything, mock.Anything).Return(&dynamodb.PutItemOutput{}, nil)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.AddTracking(*tr)
 
-	assert.NoError(t, repo.Save(context.Background(), tr))
+	// Expect TransactWriteItems with 1 tracking item (no domain events from AddTracking)
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 1
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	assert.NoError(t, repo.Save(context.Background(), agg))
 }
 
 func TestTrackingRepo_Save_Error(t *testing.T) {
@@ -262,9 +269,12 @@ func TestTrackingRepo_Save_Error(t *testing.T) {
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
-	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.AddTracking(*tr)
 
-	assert.Error(t, repo.Save(context.Background(), tr))
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Save(context.Background(), agg))
 }
 
 func TestTrackingRepo_Delete_Success(t *testing.T) {

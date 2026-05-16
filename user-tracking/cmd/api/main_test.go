@@ -9,6 +9,7 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/infrastructure"
@@ -46,8 +47,8 @@ func (m *mockTrackingRepository) ListByStatus(ctx context.Context, status domain
 	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
-	args := m.Called(ctx, tracking)
+func (m *mockTrackingRepository) Save(ctx context.Context, agg *aggregate.UserMediaTracking) error {
+	args := m.Called(ctx, agg)
 	return args.Error(0)
 }
 

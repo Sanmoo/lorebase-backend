@@ -43,7 +43,7 @@ func TestUpdateProgressUseCase_Execute_UpdateStatusOnly(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -64,7 +64,7 @@ func TestUpdateProgressUseCase_Execute_UpdateSeriesRating(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -86,7 +86,7 @@ func TestUpdateProgressUseCase_Execute_UpdateSeriesReview(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -108,7 +108,7 @@ func TestUpdateProgressUseCase_Execute_AddSeasonRatings(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -188,7 +188,7 @@ func TestUpdateProgressUseCase_Execute_SaveError(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(assert.AnError)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
