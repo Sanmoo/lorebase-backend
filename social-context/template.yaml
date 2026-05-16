@@ -40,7 +40,6 @@ Resources:
           TABLE_NAME: social-context-local
           AWS_REGION: us-east-1
           USER_TRACKING_URL: http://172.17.0.1:3001
-          COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
       Events:
         ApiEvent:
           Type: HttpApi

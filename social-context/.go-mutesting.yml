@@ -1,2 +1,10 @@
 blacklist:
-  - social-context/cmd
+  - cmd
+operators:
+  - arithmetic
+  - logical
+  - relational
+  - conditional
+skip_without_test: true
+score_threshold: 0.70
+exec: go test ./internal/... -count=1 -run "^$"
