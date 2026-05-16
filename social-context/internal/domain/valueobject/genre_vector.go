@@ -11,15 +11,15 @@ func (a GenreVector) CosineSimilarity(b GenreVector) float64 {
 
 	var dotProduct float64
 	for genre, countA := range a {
-		dotProduct += float64(countA * b[genre])
+		dotProduct += float64(countA) * float64(b[genre])
 	}
 
 	var magA, magB float64
 	for _, c := range a {
-		magA += float64(c * c)
+		magA += float64(c) * float64(c)
 	}
 	for _, c := range b {
-		magB += float64(c * c)
+		magB += float64(c) * float64(c)
 	}
 
 	magA = math.Sqrt(magA)
