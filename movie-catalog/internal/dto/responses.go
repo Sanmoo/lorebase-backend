@@ -1,10 +1,14 @@
 package dto
 
-import "github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
+import (
+	"strconv"
+
+	"github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
+)
 
 type MovieResponse struct {
 	MovieId      string `json:"movieId"`
-	TmdbID       string `json:"tmdbId"`
+	TmdbID       int    `json:"tmdbId"`
 	Title        string `json:"title"`
 	Overview     string `json:"overview,omitempty"`
 	PosterPath   string `json:"posterPath,omitempty"`
@@ -41,7 +45,10 @@ func FromDomain(m *domain.Movie) *MovieResponse {
 	}
 	return &MovieResponse{
 		MovieId:      m.MovieId.String(),
-		TmdbID:       m.TmdbId,
+		TmdbID: func() int {
+			id, _ := strconv.Atoi(m.TmdbId)
+			return id
+		}(),
 		Title:        m.Title,
 		Overview:     m.Overview,
 		PosterPath:   m.PosterUrl,

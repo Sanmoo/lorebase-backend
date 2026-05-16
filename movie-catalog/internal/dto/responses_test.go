@@ -26,7 +26,7 @@ func TestFromDomain_FullData(t *testing.T) {
 	resp := FromDomain(m)
 
 	assert.Equal(t, "27205", resp.MovieId)
-	assert.Equal(t, "27205", resp.TmdbID)
+	assert.Equal(t, 27205, resp.TmdbID)
 	assert.Equal(t, "Inception", resp.Title)
 	assert.Equal(t, "A mind-bending thriller", resp.Overview)
 	assert.Equal(t, "/inception.jpg", resp.PosterPath)
