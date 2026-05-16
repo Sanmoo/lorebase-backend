@@ -153,6 +153,7 @@ func buildMediaSummary(tracked clients.TrackedMedia) dto.MediaSummary {
 		summary.Overview = tracked.MediaInfo.Overview
 		summary.PosterPath = tracked.MediaInfo.PosterPath
 		summary.SeasonCount = tracked.MediaInfo.SeasonCount
+		summary.Runtime = tracked.MediaInfo.Runtime
 	}
 
 	return summary

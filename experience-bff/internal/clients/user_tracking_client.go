@@ -17,6 +17,7 @@ type MediaInfo struct {
 	Overview     string   `json:"overview,omitempty"`
 	PosterPath   string   `json:"posterPath,omitempty"`
 	BackdropPath string   `json:"backdropPath,omitempty"`
+	Runtime      int      `json:"runtime,omitempty"`
 	FirstAirDate string   `json:"firstAirDate,omitempty"`
 	Genres       []string `json:"genres,omitempty"`
 	Networks     []string `json:"networks,omitempty"`

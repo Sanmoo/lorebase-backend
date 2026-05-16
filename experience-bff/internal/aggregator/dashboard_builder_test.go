@@ -24,6 +24,7 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 						MediaInfo: &clients.MediaInfo{
 							Title:       "Series " + status,
 							SeasonCount: 5,
+							Runtime:     120,
 						},
 					},
 				},
