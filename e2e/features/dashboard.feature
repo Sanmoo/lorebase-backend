@@ -215,11 +215,13 @@ Funcionalidade: Dashboard
             "title": "<any-string>",
             "overview": "<any-string>",
             "posterPath": "<any-string>",
+            "runtime": "<any-number>",
             "status": "WANT_TO_WATCH",
             "addedAt": "<any-string>"
           }
         ],
-        "total": 1
+        "total": 1,
+        "hasMore": false
       },
       "watching": {
         "items": [
@@ -234,11 +236,14 @@ Funcionalidade: Dashboard
             "addedAt": "<any-string>"
           }
         ],
-        "total": 1
+        "total": 1,
+        "hasMore": false
       },
       "stats": {
         "watchingCount": 1,
         "wantToWatchCount": 1,
+        "completedCount": 0,
+        "droppedCount": 0,
         "totalTracked": 2
       }
     }
@@ -260,20 +265,26 @@ Funcionalidade: Dashboard
             "mediaId": "27205",
             "mediaType": "MOVIE",
             "title": "<any-string>",
+            "overview": "<any-string>",
             "posterPath": "<any-string>",
+            "runtime": "<any-number>",
             "status": "WANT_TO_WATCH",
             "addedAt": "<any-string>"
           }
         ],
-        "total": 1
+        "total": 1,
+        "hasMore": false
       },
       "watching": {
         "items": [],
-        "total": 0
+        "total": 0,
+        "hasMore": false
       },
       "stats": {
         "watchingCount": 0,
         "wantToWatchCount": 1,
+        "completedCount": 0,
+        "droppedCount": 0,
         "totalTracked": 1
       }
     }
