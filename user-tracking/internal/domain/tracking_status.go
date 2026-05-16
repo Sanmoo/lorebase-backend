@@ -1,5 +1,13 @@
 package domain
 
+import "errors"
+
+var (
+	ErrInvalidStatus   = errors.New("invalid tracking status")
+	ErrInvalidMediaType = errors.New("invalid media type")
+	ErrTrackingNotFound = errors.New("tracking not found")
+)
+
 type TrackingStatus string
 
 const (
