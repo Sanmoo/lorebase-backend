@@ -1,6 +1,6 @@
-SERVICES := series-catalog user-tracking recommendation experience-bff movie-catalog
+SERVICES := series-catalog user-tracking recommendation experience-bff movie-catalog social-context
 ALL_MODULES := $(SERVICES) shared
-MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff movie-catalog
+MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff movie-catalog social-context
 MUTATION_JOBS ?= 2
 
 DYNAMODB_CONTAINER := dynamodb-local
@@ -31,6 +31,8 @@ test-unit:
 	cd experience-bff && $(MAKE) test-unit
 	@echo "=== Running movie-catalog unit tests ==="
 	cd movie-catalog && $(MAKE) test-unit
+	@echo "=== Running social-context unit tests ==="
+	cd social-context && $(MAKE) test-unit
 
 # Run integration tests (requires DynamoDB Local)
 test-integration:
@@ -82,6 +84,9 @@ test/experience-bff:
 test/movie-catalog:
 	cd movie-catalog && $(MAKE) test-unit
 
+test/social-context:
+	cd social-context && $(MAKE) test-unit
+
 # Build all services
 build:
 	cd series-catalog && $(MAKE) build
@@ -89,6 +94,7 @@ build:
 	cd recommendation && $(MAKE) build
 	cd experience-bff && $(MAKE) build
 	cd movie-catalog && $(MAKE) build
+	cd social-context && $(MAKE) build
 
 # Build specific service
 build/series-catalog:
@@ -105,6 +111,9 @@ build/experience-bff:
 
 build/movie-catalog:
 	$(MAKE) -C movie-catalog build
+
+build/social-context:
+	$(MAKE) -C social-context build
 
 # Build all services in parallel (via make -j)
 build-all: $(addprefix build/,$(SERVICES))
@@ -187,6 +196,20 @@ dynamo-create-tables: dynamo-start
 		--global-secondary-indexes \
 			"[{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== Creating social-context-local table ==="
+	@aws dynamodb create-table --table-name social-context-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"followed-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== All tables ready ==="
 
 dynamo-stop:
@@ -239,6 +262,7 @@ deploy: _validate-deploy-env
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
 	@$(MAKE) deploy-series-catalog
 	@$(MAKE) deploy-user-tracking
+	@$(MAKE) deploy-social-context
 	@$(MAKE) deploy-recommendation
 	@$(MAKE) deploy-experience-bff
 	@$(MAKE) deploy-movie-catalog
@@ -251,12 +275,14 @@ deploy-qa: _validate-deploy-env
 	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-social-context || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
 	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
+	@TF_WORKSPACE=qa $(MAKE) deploy-social-context
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
@@ -318,12 +344,23 @@ deploy-movie-catalog:
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
 
+deploy-social-context:
+	@echo "=== Deploying social-context ==="
+	cd social-context/terraform && \
+		[ -d .terraform ] || terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
+		terraform plan -out=tfplan -input=false \
+			-var="frontend_cognito_user_pool_id=$(COGNITO_USER_POOL_ID)" \
+			-var="frontend_cognito_client_id=$(COGNITO_CLIENT_ID)" && \
+		terraform apply -input=false tfplan && \
+		rm -f tfplan
+
 # Parallel deployment (fast, trusts stable Lambda Function URLs)
 deploy-parallel: _validate-deploy-env
 	@echo "=== Building all services in parallel ==="
 	@$(MAKE) -j4 build-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
-	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
+	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-social-context deploy-recommendation deploy-experience-bff deploy-movie-catalog
 	@echo "=== All services deployed successfully ==="
 
 # Stop all locally running SAM Lambdas
@@ -336,10 +373,10 @@ help:
 	@echo "Available targets:"
 	@echo ""
 	@echo "  Local Dev (start everything with one command):"
-	@echo "    make start-all          Build -> DynamoDB -> all 5 services (goreman)"
+	@echo "    make start-all          Build -> DynamoDB -> all 6 services (goreman)"
 	@echo "    make stop-all           Stop all services + DynamoDB"
 	@echo "    make dynamo-start       Start DynamoDB Local (persistent storage)"
-	@echo "    make dynamo-create-tables  Create both tables + GSIs"
+	@echo "    make dynamo-create-tables  Create all tables + GSIs"
 	@echo "    make dynamo-stop        Stop DynamoDB Local"
 	@echo "    make dynamo-clean       Stop + delete persistent data"
 	@echo ""
