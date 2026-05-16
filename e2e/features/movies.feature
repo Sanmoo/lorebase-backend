@@ -30,7 +30,7 @@ Funcionalidade: Busca de Filmes
     """
     {
       "movieId": "27205",
-      "tmdbId": "27205",
+      "tmdbId": 27205,
       "title": "Inception",
       "overview": "<any-string>",
       "posterPath": "<any-string>",
