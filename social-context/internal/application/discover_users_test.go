@@ -1,0 +1,132 @@
+package application
+
+import (
+	"context"
+	"testing"
+
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/service"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
+)
+
+func TestDiscoverUsersUseCase(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar-bob", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile, bobProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			switch userId.String() {
+			case "requestor":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5, "Drama": 3},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}, nil
+			case "alice":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5, "Drama": 3},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}, nil
+			case "bob":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Comedy": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt2", Title: "Movie 2"}},
+					Total:       1,
+				}, nil
+			default:
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{},
+					RecentMedia: nil,
+					Total:       0,
+				}, nil
+			}
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Items) != 2 {
+		t.Errorf("expected 2 items, got %d", len(result.Items))
+	}
+
+	// Alice (identical profile) should be ranked higher than Bob
+	if result.Items[0].AffinityScore <= result.Items[1].AffinityScore {
+		t.Errorf("expected Alice (score: %f) to have higher affinity than Bob (score: %f)",
+			result.Items[0].AffinityScore, result.Items[1].AffinityScore)
+	}
+
+	// Alice should have affinity score close to 1.0
+	if result.Items[0].AffinityScore < 0.9 {
+		t.Errorf("expected Alice affinity ~1.0, got %f", result.Items[0].AffinityScore)
+	}
+
+	// Verify common media for Alice
+	if len(result.Items[0].CommonMedia) == 0 {
+		t.Error("expected common media for Alice")
+	}
+}
+
+func TestDiscoverUsersUseCase_ExcludesSelfAndFollowed(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			// Include self in public profiles (though unrealistic, should be filtered)
+			self := aggregate.NewUserProfile(requestorId, "Self", "", true)
+			return []*aggregate.UserProfile{self, aliceProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			// Already following Alice
+			return []*entity.FollowRelationship{
+				{FollowerId: requestorId, FollowedId: aliceId},
+			}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(result.Items) != 0 {
+		t.Errorf("expected 0 items (self excluded, followed excluded), got %d", len(result.Items))
+	}
+}
