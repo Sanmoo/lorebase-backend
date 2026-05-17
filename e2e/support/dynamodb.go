@@ -2,6 +2,7 @@ package support
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -457,4 +458,139 @@ func firstN(s string, n int) string {
 		return s
 	}
 	return s[:n]
+}
+
+type SocialProfileSeedRecord struct {
+	PK          string `dynamodbav:"PK"`          // USER#<userId>
+	SK          string `dynamodbav:"SK"`          // PROFILE
+	DisplayName string `dynamodbav:"displayName"`
+	AvatarUrl   string `dynamodbav:"avatarUrl"`
+	IsPublic    bool   `dynamodbav:"isPublic"`
+	CreatedAt   string `dynamodbav:"createdAt"`
+	UpdatedAt   string `dynamodbav:"updatedAt"`
+}
+
+func (d *DynamoHelper) SeedSocialProfile(ctx context.Context, userId, displayName string, isPublic bool) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC().Format(time.RFC3339)
+
+	record := SocialProfileSeedRecord{
+		PK:          "USER#" + userId,
+		SK:          "PROFILE",
+		DisplayName: displayName,
+		AvatarUrl:   "",
+		IsPublic:    isPublic,
+		CreatedAt:   now,
+		UpdatedAt:   now,
+	}
+
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal social profile record: %w", err)
+	}
+
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.SocialTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed social profile: %w", err)
+	}
+
+	return nil
+}
+
+func (d *DynamoHelper) ClearSocialContext(ctx context.Context, userId string) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	result, err := d.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(d.cfg.SocialTableName),
+		KeyConditionExpression: aws.String("PK = :pk"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: "USER#" + userId},
+		},
+	})
+	if err != nil {
+		return err
+	}
+
+	for _, item := range result.Items {
+		pk := item["PK"].(*types.AttributeValueMemberS).Value
+		sk := item["SK"].(*types.AttributeValueMemberS).Value
+		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: aws.String(d.cfg.SocialTableName),
+			Key: map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: pk},
+				"SK": &types.AttributeValueMemberS{Value: sk},
+			},
+		})
+	}
+
+	return nil
+}
+
+type SocialActivityEventSeedRecord struct {
+	PK           string `dynamodbav:"PK"`
+	SK           string `dynamodbav:"SK"`          // EVENT#<timestamp>#<eventId>
+	EventId      string `dynamodbav:"eventId"`
+	UserId       string `dynamodbav:"userId"`
+	ActivityType string `dynamodbav:"activityType"`
+	MediaId      string `dynamodbav:"mediaId"`
+	MediaType    string `dynamodbav:"mediaType"`
+	MediaTitle   string `dynamodbav:"mediaTitle"`
+	Metadata     string `dynamodbav:"metadata"`    // JSON-encoded map
+	CreatedAt    string `dynamodbav:"createdAt"`
+}
+
+func (d *DynamoHelper) SeedActivityEvent(ctx context.Context, userId, mediaId, mediaType, mediaTitle, activityType string, metadata map[string]interface{}) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC()
+	timestamp := now.Format("20060102T150405Z")
+	eventId := fmt.Sprintf("e2e-%s-%s", timestamp, userId)
+	sk := fmt.Sprintf("EVENT#%s#%s", timestamp, eventId)
+
+	var metadataJSON string
+	if metadata != nil {
+		b, err := json.Marshal(metadata)
+		if err != nil {
+			return fmt.Errorf("failed to marshal metadata: %w", err)
+		}
+		metadataJSON = string(b)
+	}
+
+	record := SocialActivityEventSeedRecord{
+		PK:           "USER#" + userId,
+		SK:           sk,
+		EventId:      eventId,
+		UserId:       userId,
+		ActivityType: activityType,
+		MediaId:      mediaId,
+		MediaType:    mediaType,
+		MediaTitle:   mediaTitle,
+		Metadata:     metadataJSON,
+		CreatedAt:    now.Format(time.RFC3339),
+	}
+
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal activity event record: %w", err)
+	}
+
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.SocialTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed activity event: %w", err)
+	}
+
+	return nil
 }
