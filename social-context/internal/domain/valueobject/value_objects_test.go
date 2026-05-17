@@ -75,6 +75,12 @@ func TestMediaType_String(t *testing.T) {
 	}
 }
 
+func TestActivityType_String(t *testing.T) {
+	if ActivityTypeRated.String() != "RATED" {
+		t.Errorf("expected 'RATED', got '%s'", ActivityTypeRated.String())
+	}
+}
+
 func TestActivityType_Valid(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -136,5 +142,14 @@ func TestGenreVector_CosineSimilarity_Empty(t *testing.T) {
 	result := a.CosineSimilarity(b)
 	if result != 0 {
 		t.Errorf("empty vector similarity should be 0, got %f", result)
+	}
+}
+
+func TestGenreVector_CosineSimilarity_ZeroMagnitude(t *testing.T) {
+	a := GenreVector{"Sci-Fi": 0, "Drama": 0}
+	b := GenreVector{"Sci-Fi": 5, "Drama": 3}
+	result := a.CosineSimilarity(b)
+	if result != 0 {
+		t.Errorf("zero magnitude vector similarity should be 0, got %f", result)
 	}
 }
