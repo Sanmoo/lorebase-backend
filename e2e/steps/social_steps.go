@@ -1,0 +1,124 @@
+package steps
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/cucumber/godog"
+	"github.com/lorebase/lorebase-backend/e2e/support"
+	"github.com/lorebase/lorebase-backend/e2e/testdata"
+)
+
+func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper, auth *support.AuthManager) {
+	sc.Step(`^que estou autenticado como segundo usuário$`, func(ctx context.Context) error {
+		if err := auth.AuthenticateSecondUser(); err != nil {
+			return fmt.Errorf("failed to authenticate second user: %w", err)
+		}
+		if err := dynamo.ClearSocialContext(ctx, auth.UserID2()); err != nil {
+			return fmt.Errorf("failed to clear social context for second user: %w", err)
+		}
+		return nil
+	})
+
+	sc.Step(`^que o contexto social está limpo para o usuário atual$`, func(ctx context.Context) error {
+		if err := dynamo.ClearSocialContext(ctx, client.UserID()); err != nil {
+			return fmt.Errorf("failed to clear social context: %w", err)
+		}
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário atualiza seu perfil como (público|privado)$`, func(ctx context.Context, visibility string) error {
+		isPublic := visibility == "público"
+		body := map[string]interface{}{
+			"displayName": "Segundo Usuário",
+			"isPublic":    isPublic,
+		}
+		resp, err := client.RequestAsUser2("PUT", "/users/me/profile", body)
+		if err != nil {
+			return fmt.Errorf("second user profile update request failed: %w", err)
+		}
+		if resp.StatusCode != 200 {
+			return fmt.Errorf("expected 200 updating second user profile, got %d: %s", resp.StatusCode, resp.String())
+		}
+		return nil
+	})
+
+	sc.Step(`^que eu sigo o segundo usuário$`, func(ctx context.Context) error {
+		resp, err := client.Request("POST", "/users/"+auth.UserID2()+"/follow", nil)
+		if err != nil {
+			return fmt.Errorf("follow request failed: %w", err)
+		}
+		if resp.StatusCode != 201 {
+			return fmt.Errorf("expected 201 following second user, got %d: %s", resp.StatusCode, resp.String())
+		}
+		return nil
+	})
+
+	sc.Step(`^quando o segundo usuário tenta ver meu perfil$`, func(ctx context.Context) error {
+		resp, err := client.RequestAsUser2("GET", "/users/"+client.UserID()+"/profile", nil)
+		if err != nil {
+			return fmt.Errorf("request failed: %w", err)
+		}
+		state.LastResponse = resp
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário tem uma atividade "([^"]*)" da série "([^"]*)" com nota (\d+)$`, func(ctx context.Context, activityType, seriesTitle string, rating int) error {
+		s, ok := testdata.FindSeries(seriesTitle)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", seriesTitle)
+		}
+
+		metadata := map[string]interface{}{
+			"rating": float64(rating),
+		}
+		if err := dynamo.SeedActivityEvent(ctx, auth.UserID2(), s.SeriesID, "SERIES", seriesTitle, activityType, metadata); err != nil {
+			return fmt.Errorf("failed to seed activity event: %w", err)
+		}
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário também acompanha "([^"]*)" como "([^"]*)"$`, func(ctx context.Context, title, status string) error {
+		s, ok := testdata.FindSeries(title)
+		if !ok {
+			return fmt.Errorf("unknown test series: %s", title)
+		}
+
+		if state.Get("seededSeries:"+title) == "" {
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			state.Set("seededSeries:"+title, s.SeriesID)
+		}
+
+		body := map[string]string{
+			"mediaId":   s.SeriesID,
+			"mediaType": "SERIES",
+			"status":    status,
+		}
+		resp, err := client.RequestAsUser2("POST", "/tracking", body)
+		if err != nil {
+			return fmt.Errorf("second user tracking request failed: %w", err)
+		}
+		if resp.StatusCode != 201 {
+			return fmt.Errorf("expected 201 starting tracking for second user, got %d: %s", resp.StatusCode, resp.String())
+		}
+		return nil
+	})
+
+	sc.Step(`^que atualizo meu perfil como privado$`, func(ctx context.Context) error {
+		body := map[string]interface{}{
+			"displayName": "Usuário Principal",
+			"isPublic":    false,
+		}
+		resp, err := client.Request("PUT", "/users/me/profile", body)
+		if err != nil {
+			return fmt.Errorf("profile update request failed: %w", err)
+		}
+		if resp.StatusCode != 200 {
+			return fmt.Errorf("expected 200 updating profile, got %d: %s", resp.StatusCode, resp.String())
+		}
+		return nil
+	})
+}

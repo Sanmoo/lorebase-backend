@@ -30,6 +30,8 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string) error {
 	return func(ctx context.Context, method, rawPath string) error {
 		resolvedPath := resolveVars(rawPath, state)
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
 		resp, err := client.Request(method, resolvedPath, nil, state.GetHeaders())
 		if err != nil {
 			return err
@@ -42,6 +44,8 @@ func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx conte
 func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
 	return func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
 		resolvedPath := resolveVars(rawPath, state)
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
 		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, map[string]string{headerKey: headerValue})
 		if err != nil {
 			return err
@@ -54,6 +58,8 @@ func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func
 func httpDoWithBody(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
 	return func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
 		resolvedPath := resolveVars(rawPath, state)
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
 		var bodyObj interface{}
 		if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
 			return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)

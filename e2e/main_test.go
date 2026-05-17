@@ -42,10 +42,12 @@ func TestE2E(t *testing.T) {
 		ScenarioInitializer: func(ctx *godog.ScenarioContext) {
 			steps.RegisterCommonSteps(ctx, testState, httpClient, dynamo)
 			steps.RegisterHTTPSteps(ctx, testState, httpClient)
+			steps.RegisterSocialSteps(ctx, testState, httpClient, dynamo, auth)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    []string{"features/"},
+			Tags:     os.Getenv("GODOG_TAGS"),
 			TestingT: t,
 		},
 	}

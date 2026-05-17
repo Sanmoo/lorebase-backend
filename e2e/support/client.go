@@ -146,3 +146,48 @@ func (r *APIResponse) String() string {
 func (c *HTTPClient) UserID() string {
 	return c.auth.UserID()
 }
+
+func (c *HTTPClient) UserID2() string {
+	return c.auth.UserID2()
+}
+
+func (c *HTTPClient) RequestAsUser2(method, path string, body interface{}) (*APIResponse, error) {
+	return c.doWithToken(method, path, body, c.auth.Token2())
+}
+
+func (c *HTTPClient) doWithToken(method, path string, body interface{}, token string) (*APIResponse, error) {
+	var bodyReader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			return nil, fmt.Errorf("failed to marshal request body: %w", err)
+		}
+		bodyReader = bytes.NewReader(data)
+	}
+
+	url := c.cfg.BFFBaseURL + path
+	req, err := http.NewRequest(method, url, bodyReader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create request: %w", err)
+	}
+
+	req.Header.Set("Authorization", "Bearer "+token)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read response: %w", err)
+	}
+
+	return &APIResponse{
+		StatusCode: resp.StatusCode,
+		Body:       respBody,
+		Headers:    resp.Header,
+	}, nil
+}
