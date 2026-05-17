@@ -141,6 +141,23 @@ func TestUserTrackingClient_GetSummary_EmptyRecentMedia(t *testing.T) {
 	}
 }
 
+func TestUserTrackingClient_GetSummary_MalformedJSON(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		w.Write([]byte(`{invalid json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	_, err := client.GetSummary(t.Context(), valueobject.NewUserId("user1"))
+	if err == nil {
+		t.Fatal("expected error for malformed JSON, got nil")
+	}
+}
+
 func TestUserTrackingClient_ImplementsInterface(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(nil, false)
 	client := NewUserTrackingClient(lambdaClient, "http://localhost:8080")

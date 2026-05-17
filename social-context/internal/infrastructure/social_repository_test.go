@@ -2,10 +2,13 @@ package infrastructure
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
@@ -472,5 +475,847 @@ func TestActivityEventRecord_RoundTrip(t *testing.T) {
 	}
 	if record.MediaTitle != recordBack.MediaTitle {
 		t.Errorf("MediaTitle round-trip mismatch: '%s' vs '%s'", record.MediaTitle, recordBack.MediaTitle)
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Repository method tests via mock DynamoDB
+// ---------------------------------------------------------------------------
+
+func TestSocialDynamoRepository_GetProfile(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	record := userProfileRecord{
+		PK: "USER#user1", SK: "PROFILE",
+		UserId: "user1", DisplayName: "Alice", AvatarUrl: "avatar", IsPublic: true,
+		CreatedAt: now, UpdatedAt: now,
+	}
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, params *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.GetItemOutput{Item: item}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	profile, err := repo.GetProfile(context.Background(), valueobject.NewUserId("user1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if profile.UserId.String() != "user1" {
+		t.Errorf("expected user1, got %s", profile.UserId.String())
+	}
+	if profile.DisplayName != "Alice" {
+		t.Errorf("expected Alice, got %s", profile.DisplayName)
+	}
+}
+
+func TestSocialDynamoRepository_GetProfile_NotFound(t *testing.T) {
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{Item: nil}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.GetProfile(context.Background(), valueobject.NewUserId("nonexistent"))
+	if err == nil {
+		t.Fatal("expected error for not found, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_SaveProfile(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, params *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.PutItemOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	profile := aggregate.NewUserProfile(valueobject.NewUserId("user1"), "Alice", "avatar", true)
+	err := repo.SaveProfile(context.Background(), profile)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_ListPublicProfiles(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	records := []userProfileRecord{
+		{PK: "USER#u1", SK: "PROFILE", UserId: "u1", DisplayName: "A", IsPublic: true, CreatedAt: now, UpdatedAt: now},
+		{PK: "USER#u2", SK: "PROFILE", UserId: "u2", DisplayName: "B", IsPublic: true, CreatedAt: now, UpdatedAt: now},
+	}
+
+	var items []map[string]types.AttributeValue
+	for _, r := range records {
+		item, err := attributevalue.MarshalMap(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, item)
+	}
+
+	mock := &mockDynamoDB{
+		scanFn: func(_ context.Context, params *dynamodb.ScanInput, _ ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.ScanOutput{Items: items, Count: int32(len(items))}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	profiles, err := repo.ListPublicProfiles(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(profiles) != 2 {
+		t.Errorf("expected 2 profiles, got %d", len(profiles))
+	}
+}
+
+func TestSocialDynamoRepository_Follow(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, params *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.PutItemOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rel, err := entity.NewFollowRelationship(valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.Follow(context.Background(), rel)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_Unfollow(t *testing.T) {
+	mock := &mockDynamoDB{
+		deleteItemFn: func(_ context.Context, params *dynamodb.DeleteItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.DeleteItemOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	err := repo.Unfollow(context.Background(), valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_IsFollowing_True(t *testing.T) {
+	rel := followRelationshipRecord{
+		PK: "USER#follower-1", SK: "FOLLOWING#followed-1",
+		FollowerId: "follower-1", FollowedId: "followed-1",
+	}
+	item, err := attributevalue.MarshalMap(rel)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{Item: item}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	result, err := repo.IsFollowing(context.Background(), valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if !result {
+		t.Error("expected IsFollowing to be true")
+	}
+}
+
+func TestSocialDynamoRepository_IsFollowing_False(t *testing.T) {
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{Item: nil}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	result, err := repo.IsFollowing(context.Background(), valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result {
+		t.Error("expected IsFollowing to be false")
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowing(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	records := []followRelationshipRecord{
+		{PK: "USER#user1", SK: "FOLLOWING#fu1", GSI1PK: "FOLLOWED#fu1", FollowerId: "user1", FollowedId: "fu1", FollowedAt: now},
+		{PK: "USER#user1", SK: "FOLLOWING#fu2", GSI1PK: "FOLLOWED#fu2", FollowerId: "user1", FollowedId: "fu2", FollowedAt: now},
+	}
+
+	var items []map[string]types.AttributeValue
+	for _, r := range records {
+		item, err := attributevalue.MarshalMap(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, item)
+	}
+
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.QueryOutput{Items: items, Count: int32(len(items))}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rels) != 2 {
+		t.Errorf("expected 2 relationships, got %d", len(rels))
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	records := []followRelationshipRecord{
+		{PK: "USER#fu1", SK: "FOLLOWING#user1", GSI1PK: "FOLLOWED#user1", FollowerId: "fu1", FollowedId: "user1", FollowedAt: now},
+		{PK: "USER#fu2", SK: "FOLLOWING#user1", GSI1PK: "FOLLOWED#user1", FollowerId: "fu2", FollowedId: "user1", FollowedAt: now},
+	}
+
+	var items []map[string]types.AttributeValue
+	for _, r := range records {
+		item, err := attributevalue.MarshalMap(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		items = append(items, item)
+	}
+
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			if params.IndexName == nil || *params.IndexName != "followed-index" {
+				t.Errorf("expected index 'followed-index', got %v", params.IndexName)
+			}
+			return &dynamodb.QueryOutput{Items: items, Count: int32(len(items))}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rels) != 2 {
+		t.Errorf("expected 2 followers, got %d", len(rels))
+	}
+}
+
+func TestSocialDynamoRepository_CountFollowing(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.Select != types.SelectCount {
+				t.Errorf("expected Select=COUNT, got %v", params.Select)
+			}
+			return &dynamodb.QueryOutput{Count: 3, ScannedCount: 3}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	count, err := repo.CountFollowing(context.Background(), valueobject.NewUserId("user1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if count != 3 {
+		t.Errorf("expected count 3, got %d", count)
+	}
+}
+
+func TestSocialDynamoRepository_CountFollowers(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.Select != types.SelectCount {
+				t.Errorf("expected Select=COUNT, got %v", params.Select)
+			}
+			if params.IndexName == nil || *params.IndexName != "followed-index" {
+				t.Errorf("expected index 'followed-index', got %v", params.IndexName)
+			}
+			return &dynamodb.QueryOutput{Count: 5, ScannedCount: 5}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	count, err := repo.CountFollowers(context.Background(), valueobject.NewUserId("user1"))
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if count != 5 {
+		t.Errorf("expected count 5, got %d", count)
+	}
+}
+
+func TestSocialDynamoRepository_SaveActivityEvent(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, params *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			if params.TableName != nil && *params.TableName != "test-table" {
+				t.Errorf("expected table 'test-table', got '%s'", *params.TableName)
+			}
+			return &dynamodb.PutItemOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	event, err := entity.NewActivityEvent(
+		valueobject.NewEventId(),
+		valueobject.NewUserId("user1"),
+		valueobject.ActivityTypeRated,
+		valueobject.NewMediaId("media1"),
+		valueobject.MediaTypeMovie,
+		"Test Movie",
+		map[string]interface{}{"rating": 8},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.SaveActivityEvent(context.Background(), event)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	eventRecords := []activityEventRecord{
+		{PK: "USER#followed1", SK: "EVENT#" + now.Add(-time.Hour).Format(time.RFC3339Nano) + "#e1", EventId: "e1", UserId: "followed1", ActivityType: "RATED", MediaId: "m1", MediaType: "MOVIE", MediaTitle: "Movie 1", CreatedAt: now.Add(-time.Hour)},
+		{PK: "USER#followed2", SK: "EVENT#" + now.Format(time.RFC3339Nano) + "#e2", EventId: "e2", UserId: "followed2", ActivityType: "COMPLETED", MediaId: "m2", MediaType: "SERIES", MediaTitle: "Series 1", CreatedAt: now},
+	}
+
+	var items1, items2 []map[string]types.AttributeValue
+	item1, _ := attributevalue.MarshalMap(eventRecords[0])
+	items1 = append(items1, item1)
+	item2, _ := attributevalue.MarshalMap(eventRecords[1])
+	items2 = append(items2, item2)
+
+	queryCount := 0
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			queryCount++
+			if queryCount == 1 {
+				return &dynamodb.QueryOutput{Items: items1, Count: 1}, nil
+			}
+			return &dynamodb.QueryOutput{Items: items2, Count: 1}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	events, err := repo.GetFeed(context.Background(), []valueobject.UserId{valueobject.NewUserId("followed1"), valueobject.NewUserId("followed2")}, 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Should have both events sorted by CreatedAt DESC
+	if len(events) != 2 {
+		t.Errorf("expected 2 events, got %d", len(events))
+	}
+	// Most recent first
+	if len(events) > 1 && events[0].CreatedAt.Before(events[1].CreatedAt) {
+		t.Error("expected events sorted by CreatedAt DESC")
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed_Empty(t *testing.T) {
+	mock := &mockDynamoDB{}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	events, err := repo.GetFeed(context.Background(), []valueobject.UserId{}, 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(events) != 0 {
+		t.Errorf("expected 0 events for empty input, got %d", len(events))
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed_DefaultLimit(t *testing.T) {
+	mock := &mockDynamoDB{}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	events, err := repo.GetFeed(context.Background(), []valueobject.UserId{valueobject.NewUserId("someone")}, 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// nil or empty is acceptable for no results
+	if events != nil && len(events) != 0 {
+		t.Errorf("expected no events, got %d", len(events))
+	}
+}
+
+// ---------------------------------------------------------------------------
+// Error path tests — DynamoDB client errors
+// ---------------------------------------------------------------------------
+
+func TestSocialDynamoRepository_GetProfile_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.GetProfile(context.Background(), valueobject.NewUserId("user1"))
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_SaveProfile_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, _ *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	profile := aggregate.NewUserProfile(valueobject.NewUserId("user1"), "Alice", "avatar", true)
+	err := repo.SaveProfile(context.Background(), profile)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_ListPublicProfiles_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		scanFn: func(_ context.Context, _ *dynamodb.ScanInput, _ ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListPublicProfiles(context.Background())
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_Follow_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, _ *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rel, err := entity.NewFollowRelationship(valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = repo.Follow(context.Background(), rel)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_Unfollow_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		deleteItemFn: func(_ context.Context, _ *dynamodb.DeleteItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.DeleteItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	err := repo.Unfollow(context.Background(), valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_IsFollowing_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.IsFollowing(context.Background(), valueobject.NewUserId("follower-1"), valueobject.NewUserId("followed-1"))
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowing_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_CountFollowing_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.CountFollowing(context.Background(), valueobject.NewUserId("user1"))
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_CountFollowers_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.CountFollowers(context.Background(), valueobject.NewUserId("user1"))
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_SaveActivityEvent_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		putItemFn: func(_ context.Context, _ *dynamodb.PutItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.PutItemOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	event, err := entity.NewActivityEvent(
+		valueobject.NewEventId(),
+		valueobject.NewUserId("user1"),
+		valueobject.ActivityTypeRated,
+		valueobject.NewMediaId("media1"),
+		valueobject.MediaTypeMovie,
+		"Test Movie",
+		map[string]interface{}{"rating": 8},
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	err = repo.SaveActivityEvent(context.Background(), event)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed_DynamoDBError(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return nil, fmt.Errorf("dynamodb error")
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.GetFeed(context.Background(), []valueobject.UserId{valueobject.NewUserId("followed1")}, 10)
+	if err == nil {
+		t.Fatal("expected dynamodb error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowing_DefaultLimit(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.Limit != nil && *params.Limit != 20 {
+				t.Errorf("expected default limit 20, got %d", *params.Limit)
+			}
+			return &dynamodb.QueryOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers_DefaultLimit(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.Limit != nil && *params.Limit != 20 {
+				t.Errorf("expected default limit 20, got %d", *params.Limit)
+			}
+			return &dynamodb.QueryOutput{}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 0)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_UnmarshalError_GetProfile(t *testing.T) {
+	// Return an item with wrong types that causes UnmarshalMap to fail
+	mock := &mockDynamoDB{
+		getItemFn: func(_ context.Context, _ *dynamodb.GetItemInput, _ ...func(*dynamodb.Options)) (*dynamodb.GetItemOutput, error) {
+			return &dynamodb.GetItemOutput{
+				Item: map[string]types.AttributeValue{
+					"PK":          &types.AttributeValueMemberS{Value: "USER#user1"},
+					"SK":          &types.AttributeValueMemberS{Value: "PROFILE"},
+					"userId":      &types.AttributeValueMemberS{Value: "user1"},
+					"displayName": &types.AttributeValueMemberS{Value: "Alice"},
+					"isPublic":    &types.AttributeValueMemberBOOL{Value: true},
+					"createdAt":   &types.AttributeValueMemberBOOL{Value: true}, // BOOL for time.Time causes error
+					"updatedAt":   &types.AttributeValueMemberBOOL{Value: true},
+				},
+			}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.GetProfile(context.Background(), valueobject.NewUserId("user1"))
+	if err == nil {
+		t.Fatal("expected unmarshal error, got nil")
+	}
+}
+
+func TestSocialDynamoRepository_ListPublicProfiles_UnmarshalContinue(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	// First item is valid, second item has wrong type for createdAt
+	validItem, _ := attributevalue.MarshalMap(userProfileRecord{
+		PK: "USER#u1", SK: "PROFILE", UserId: "u1", DisplayName: "A", IsPublic: true,
+		CreatedAt: now, UpdatedAt: now,
+	})
+	invalidItem := map[string]types.AttributeValue{
+		"PK":          &types.AttributeValueMemberS{Value: "USER#u2"},
+		"SK":          &types.AttributeValueMemberS{Value: "PROFILE"},
+		"userId":      &types.AttributeValueMemberS{Value: "u2"},
+		"displayName": &types.AttributeValueMemberS{Value: "B"},
+		"isPublic":    &types.AttributeValueMemberBOOL{Value: true},
+		"createdAt":   &types.AttributeValueMemberBOOL{Value: true}, // BOOL for time.Time causes error
+		"updatedAt":   &types.AttributeValueMemberBOOL{Value: true},
+	}
+
+	mock := &mockDynamoDB{
+		scanFn: func(_ context.Context, _ *dynamodb.ScanInput, _ ...func(*dynamodb.Options)) (*dynamodb.ScanOutput, error) {
+			return &dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{validItem, invalidItem}, Count: 2}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	profiles, err := repo.ListPublicProfiles(context.Background())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Should have only the valid profile (the invalid one was skipped)
+	if len(profiles) != 1 {
+		t.Errorf("expected 1 profile (invalid skipped), got %d", len(profiles))
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowing_UnmarshalContinue(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	validItem, _ := attributevalue.MarshalMap(followRelationshipRecord{
+		PK: "USER#u1", SK: "FOLLOWING#fu1", FollowerId: "u1", FollowedId: "fu1", FollowedAt: now,
+	})
+	invalidItem := map[string]types.AttributeValue{
+		"PK":         &types.AttributeValueMemberS{Value: "USER#u1"},
+		"SK":         &types.AttributeValueMemberS{Value: "FOLLOWING#fu2"},
+		"followerId": &types.AttributeValueMemberS{Value: "u1"},
+		"followedId": &types.AttributeValueMemberS{Value: "fu2"},
+		"followedAt": &types.AttributeValueMemberBOOL{Value: true}, // BOOL for time.Time causes error
+	}
+
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{validItem, invalidItem}, Count: 2}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("u1"), 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rels) != 1 {
+		t.Errorf("expected 1 relationship (invalid skipped), got %d", len(rels))
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed_UnmarshalContinue(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	validItem, _ := attributevalue.MarshalMap(activityEventRecord{
+		PK: "USER#u1", SK: "EVENT#" + now.Format(time.RFC3339Nano) + "#e1",
+		EventId: "e1", UserId: "u1", ActivityType: "RATED", MediaId: "m1", MediaType: "MOVIE",
+		MediaTitle: "Movie 1", CreatedAt: now,
+	})
+	invalidItem := map[string]types.AttributeValue{
+		"PK":           &types.AttributeValueMemberS{Value: "USER#u2"},
+		"SK":           &types.AttributeValueMemberS{Value: "EVENT#" + now.Format(time.RFC3339Nano) + "#e2"},
+		"eventId":      &types.AttributeValueMemberS{Value: "e2"},
+		"userId":       &types.AttributeValueMemberS{Value: "u2"},
+		"activityType": &types.AttributeValueMemberS{Value: "COMPLETED"},
+		"mediaId":      &types.AttributeValueMemberS{Value: "m2"},
+		"mediaType":    &types.AttributeValueMemberS{Value: "SERIES"},
+		"mediaTitle":   &types.AttributeValueMemberS{Value: "Series 2"},
+		"createdAt":    &types.AttributeValueMemberBOOL{Value: true}, // BOOL for time.Time causes error
+	}
+
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{validItem, invalidItem}, Count: 2}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	events, err := repo.GetFeed(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")}, 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Should have only the valid event (the invalid one was skipped)
+	if len(events) != 1 {
+		t.Errorf("expected 1 event (invalid skipped), got %d", len(events))
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers_UnmarshalContinue(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	validItem, _ := attributevalue.MarshalMap(followRelationshipRecord{
+		PK: "USER#fu1", SK: "FOLLOWING#u1", GSI1PK: "FOLLOWED#u1", FollowerId: "fu1", FollowedId: "u1", FollowedAt: now,
+	})
+	invalidItem := map[string]types.AttributeValue{
+		"PK":         &types.AttributeValueMemberS{Value: "USER#fu2"},
+		"SK":         &types.AttributeValueMemberS{Value: "FOLLOWING#u1"},
+		"GSI1PK":     &types.AttributeValueMemberS{Value: "FOLLOWED#u1"},
+		"followerId": &types.AttributeValueMemberS{Value: "fu2"},
+		"followedId": &types.AttributeValueMemberS{Value: "u1"},
+		"followedAt": &types.AttributeValueMemberBOOL{Value: true}, // BOOL for time.Time causes error
+	}
+
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{validItem, invalidItem}, Count: 2}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("u1"), 10)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(rels) != 1 {
+		t.Errorf("expected 1 follower (invalid skipped), got %d", len(rels))
+	}
+}
+
+func TestSocialDynamoRepository_GetFeed_Truncation(t *testing.T) {
+	now := time.Now().UTC().Truncate(time.Second)
+	// Create events from two users
+	event1, _ := attributevalue.MarshalMap(activityEventRecord{
+		PK: "USER#u1", SK: "EVENT#" + now.Add(-2*time.Hour).Format(time.RFC3339Nano) + "#e1",
+		EventId: "e1", UserId: "u1", ActivityType: "RATED", MediaId: "m1", MediaType: "MOVIE",
+		MediaTitle: "Movie 1", CreatedAt: now.Add(-2 * time.Hour),
+	})
+	event2, _ := attributevalue.MarshalMap(activityEventRecord{
+		PK: "USER#u2", SK: "EVENT#" + now.Add(-time.Hour).Format(time.RFC3339Nano) + "#e2",
+		EventId: "e2", UserId: "u2", ActivityType: "COMPLETED", MediaId: "m2", MediaType: "SERIES",
+		MediaTitle: "Series 2", CreatedAt: now.Add(-time.Hour),
+	})
+
+	queryCount := 0
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			queryCount++
+			if queryCount == 1 {
+				return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{event1}, Count: 1}, nil
+			}
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{event2}, Count: 1}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	// Limit of 1 should truncate 2 events to 1
+	events, err := repo.GetFeed(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1"), valueobject.NewUserId("u2")}, 1)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(events) != 1 {
+		t.Errorf("expected 1 event (truncated from 2), got %d", len(events))
+	}
+}
+
+// badMarshaler implements attributevalue.Marshaler to always return an error
+type badMarshaler struct{}
+
+func (b badMarshaler) MarshalDynamoDBAttributeValue() (types.AttributeValue, error) {
+	return nil, fmt.Errorf("marshal error")
+}
+
+func TestSocialDynamoRepository_SaveActivityEvent_MarshalMapError(t *testing.T) {
+	mock := &mockDynamoDB{}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	// Create an event with Metadata containing a value that implements
+	// attributevalue.Marshaler and returns an error
+	event := &entity.ActivityEvent{
+		EventId:      valueobject.NewEventId(),
+		UserId:       valueobject.NewUserId("user1"),
+		ActivityType: valueobject.ActivityTypeRated,
+		MediaId:      valueobject.NewMediaId("media1"),
+		MediaType:    valueobject.MediaTypeMovie,
+		MediaTitle:   "Test Movie",
+		Metadata:     map[string]interface{}{"bad": badMarshaler{}},
+		CreatedAt:    time.Now().UTC(),
+	}
+
+	err := repo.SaveActivityEvent(context.Background(), event)
+	if err == nil {
+		t.Fatal("expected marshal error, got nil")
 	}
 }
