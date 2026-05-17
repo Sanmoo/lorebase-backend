@@ -1290,32 +1290,61 @@ func TestSocialDynamoRepository_GetFeed_Truncation(t *testing.T) {
 	}
 }
 
-// badMarshaler implements attributevalue.Marshaler to always return an error
-type badMarshaler struct{}
+// ---------------------------------------------------------------------------
+// Marshal error tests via marshalItem override
+// ---------------------------------------------------------------------------
 
-func (b badMarshaler) MarshalDynamoDBAttributeValue() (types.AttributeValue, error) {
-	return nil, fmt.Errorf("marshal error")
+func TestSaveProfile_MarshalError(t *testing.T) {
+	originalMarshal := marshalItem
+	marshalItem = func(v interface{}) (map[string]types.AttributeValue, error) {
+		return nil, fmt.Errorf("simulated marshal error")
+	}
+	defer func() { marshalItem = originalMarshal }()
+
+	repo := NewSocialDynamoRepository(&mockDynamoDB{}, "test-table")
+	profile := aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Test", "", true)
+	err := repo.SaveProfile(context.Background(), profile)
+	if err == nil {
+		t.Error("expected marshal error")
+	}
 }
 
-func TestSocialDynamoRepository_SaveActivityEvent_MarshalMapError(t *testing.T) {
-	mock := &mockDynamoDB{}
-	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
-
-	// Create an event with Metadata containing a value that implements
-	// attributevalue.Marshaler and returns an error
-	event := &entity.ActivityEvent{
-		EventId:      valueobject.NewEventId(),
-		UserId:       valueobject.NewUserId("user1"),
-		ActivityType: valueobject.ActivityTypeRated,
-		MediaId:      valueobject.NewMediaId("media1"),
-		MediaType:    valueobject.MediaTypeMovie,
-		MediaTitle:   "Test Movie",
-		Metadata:     map[string]interface{}{"bad": badMarshaler{}},
-		CreatedAt:    time.Now().UTC(),
+func TestFollow_MarshalError(t *testing.T) {
+	originalMarshal := marshalItem
+	marshalItem = func(v interface{}) (map[string]types.AttributeValue, error) {
+		return nil, fmt.Errorf("simulated marshal error")
 	}
+	defer func() { marshalItem = originalMarshal }()
 
+	repo := NewSocialDynamoRepository(&mockDynamoDB{}, "test-table")
+	rel, _ := entity.NewFollowRelationship(
+		valueobject.NewUserId("follower"),
+		valueobject.NewUserId("followed"),
+	)
+	err := repo.Follow(context.Background(), rel)
+	if err == nil {
+		t.Error("expected marshal error")
+	}
+}
+
+func TestSaveActivityEvent_MarshalError(t *testing.T) {
+	originalMarshal := marshalItem
+	marshalItem = func(v interface{}) (map[string]types.AttributeValue, error) {
+		return nil, fmt.Errorf("simulated marshal error")
+	}
+	defer func() { marshalItem = originalMarshal }()
+
+	repo := NewSocialDynamoRepository(&mockDynamoDB{}, "test-table")
+	event, _ := entity.NewActivityEvent(
+		valueobject.NewEventId(),
+		valueobject.NewUserId("user-1"),
+		valueobject.ActivityTypeRated,
+		valueobject.NewMediaId("tt1"),
+		valueobject.MediaTypeSeries,
+		"Test", nil,
+	)
 	err := repo.SaveActivityEvent(context.Background(), event)
 	if err == nil {
-		t.Fatal("expected marshal error, got nil")
+		t.Error("expected marshal error")
 	}
 }

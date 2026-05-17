@@ -18,6 +18,10 @@ import (
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
 )
 
+// marshalItem is a package-level function for DynamoDB item marshaling.
+// Overridden in tests to inject marshal errors for coverage.
+var marshalItem = attributevalue.MarshalMap
+
 // SocialDynamoRepository implements ports.SocialRepository using a single DynamoDB table.
 type SocialDynamoRepository struct {
 	client    sharedaws.DynamoDBClient
@@ -177,7 +181,7 @@ func (r *SocialDynamoRepository) GetProfile(ctx context.Context, userId valueobj
 // SaveProfile creates or updates a user profile.
 func (r *SocialDynamoRepository) SaveProfile(ctx context.Context, profile *aggregate.UserProfile) error {
 	record := r.toUserProfileRecord(profile)
-	item, err := attributevalue.MarshalMap(record)
+	item, err := marshalItem(record)
 	if err != nil {
 		return err
 	}
@@ -220,7 +224,7 @@ func (r *SocialDynamoRepository) ListPublicProfiles(ctx context.Context) ([]*agg
 // Follow creates a follow relationship.
 func (r *SocialDynamoRepository) Follow(ctx context.Context, relationship *entity.FollowRelationship) error {
 	record := r.toFollowRelationshipRecord(relationship)
-	item, err := attributevalue.MarshalMap(record)
+	item, err := marshalItem(record)
 	if err != nil {
 		return err
 	}
@@ -359,7 +363,7 @@ func (r *SocialDynamoRepository) CountFollowers(ctx context.Context, userId valu
 // SaveActivityEvent persists an activity event.
 func (r *SocialDynamoRepository) SaveActivityEvent(ctx context.Context, event *entity.ActivityEvent) error {
 	record := r.toActivityEventRecord(event)
-	item, err := attributevalue.MarshalMap(record)
+	item, err := marshalItem(record)
 	if err != nil {
 		return err
 	}
