@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
@@ -46,6 +47,31 @@ func TestUpdateProfileUseCase_Update(t *testing.T) {
 	}
 	if result.Profile.DisplayName != "NewName" {
 		t.Errorf("expected DisplayName 'NewName', got '%s'", result.Profile.DisplayName)
+	}
+}
+
+func TestUpdateProfileUseCase_SaveProfileError(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	originalProfile := aggregate.NewUserProfile(userId, "OldName", "old.jpg", false)
+
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return originalProfile, nil
+		},
+		saveProfileFn: func(_ context.Context, profile *aggregate.UserProfile) error {
+			return fmt.Errorf("save failed")
+		},
+	}
+
+	uc := NewUpdateProfileUseCase(mockRepo)
+	_, err := uc.Execute(context.Background(), UpdateProfileInput{
+		UserId:      userId,
+		DisplayName: "NewName",
+		AvatarUrl:   "new.jpg",
+		IsPublic:    true,
+	})
+	if err == nil {
+		t.Fatal("expected an error when SaveProfile fails, got nil")
 	}
 }
 

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
@@ -88,6 +89,111 @@ func TestDiscoverUsersUseCase(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_TrackingClientError(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return nil, fmt.Errorf("tracking service error")
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	_, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err == nil {
+		t.Fatal("expected error when tracking client fails, got nil")
+	}
+}
+
+func TestDiscoverUsersUseCase_EmptyPublicProfiles(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if result.Items == nil {
+		t.Error("expected non-nil Items")
+	}
+	if len(result.Items) != 0 {
+		t.Errorf("expected 0 items, got %d", len(result.Items))
+	}
+}
+
+func TestDiscoverUsersUseCase_CandidateTrackingError(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			if userId.String() == "requestor" {
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}, nil
+			}
+			return nil, fmt.Errorf("tracking error for candidate")
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 0 {
+		t.Errorf("expected 0 items (candidate skipped due to tracking error), got %d", len(result.Items))
+	}
+}
+
 func TestDiscoverUsersUseCase_ExcludesSelfAndFollowed(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 	aliceId := valueobject.NewUserId("alice")
@@ -128,5 +234,145 @@ func TestDiscoverUsersUseCase_ExcludesSelfAndFollowed(t *testing.T) {
 
 	if len(result.Items) != 0 {
 		t.Errorf("expected 0 items (self excluded, followed excluded), got %d", len(result.Items))
+	}
+}
+
+func TestDiscoverUsersUseCase_ListPublicProfilesError(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return nil, fmt.Errorf("db error")
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	_, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err == nil {
+		t.Fatal("expected error when ListPublicProfiles fails, got nil")
+	}
+}
+
+func TestDiscoverUsersUseCase_DefaultLimit(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 0})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Items == nil {
+		t.Error("expected non-nil Items")
+	}
+}
+
+func TestDiscoverUsersUseCase_ListFollowingError(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return nil, fmt.Errorf("db error")
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	_, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err == nil {
+		t.Fatal("expected error when ListFollowing fails, got nil")
+	}
+}
+
+func TestDiscoverUsersUseCase_MoreCandidatesThanLimit(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+	carolId := valueobject.NewUserId("carol")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar", true)
+	carolProfile := aggregate.NewUserProfile(carolId, "Carol", "avatar", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile, bobProfile, carolProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 2 {
+		t.Errorf("expected 2 items (limited from 3), got %d", len(result.Items))
 	}
 }

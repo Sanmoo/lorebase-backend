@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
@@ -120,6 +121,75 @@ func TestFollowUserUseCase_UnfollowNotFollowing(t *testing.T) {
 	}
 }
 
+func TestFollowUserUseCase_GetProfileError(t *testing.T) {
+	followerId := valueobject.NewUserId("follower-1")
+	followedId := valueobject.NewUserId("followed-1")
+
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return nil, fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewFollowUserUseCase(mockRepo)
+	err := uc.Execute(context.Background(), FollowUserInput{
+		FollowerId: followerId,
+		FollowedId: followedId,
+		Unfollow:   false,
+	})
+	if err == nil {
+		t.Fatal("expected error when GetProfile fails, got nil")
+	}
+}
+
+func TestFollowUserUseCase_IsFollowingError(t *testing.T) {
+	followerId := valueobject.NewUserId("follower-1")
+	followedId := valueobject.NewUserId("followed-1")
+
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return aggregate.NewUserProfile(uid, "Target", "", true), nil
+		},
+		isFollowingFn: func(_ context.Context, _, _ valueobject.UserId) (bool, error) {
+			return false, fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewFollowUserUseCase(mockRepo)
+	err := uc.Execute(context.Background(), FollowUserInput{
+		FollowerId: followerId,
+		FollowedId: followedId,
+		Unfollow:   false,
+	})
+	if err == nil {
+		t.Fatal("expected error when IsFollowing fails, got nil")
+	}
+}
+
+func TestFollowUserUseCase_UnfollowError(t *testing.T) {
+	followerId := valueobject.NewUserId("follower-1")
+	followedId := valueobject.NewUserId("followed-1")
+
+	mockRepo := &mockSocialRepository{
+		isFollowingFn: func(_ context.Context, _, _ valueobject.UserId) (bool, error) {
+			return true, nil
+		},
+		unfollowFn: func(_ context.Context, _, _ valueobject.UserId) error {
+			return fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewFollowUserUseCase(mockRepo)
+	err := uc.Execute(context.Background(), FollowUserInput{
+		FollowerId: followerId,
+		FollowedId: followedId,
+		Unfollow:   true,
+	})
+	if err == nil {
+		t.Fatal("expected error when Unfollow fails, got nil")
+	}
+}
+
 func TestFollowUserUseCase_FollowPrivateProfile(t *testing.T) {
 	followerId := valueobject.NewUserId("follower-1")
 	followedId := valueobject.NewUserId("followed-1")
@@ -138,5 +208,28 @@ func TestFollowUserUseCase_FollowPrivateProfile(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error for following private profile, got nil")
+	}
+}
+
+func TestFollowUserUseCase_FollowSelf(t *testing.T) {
+	userId := valueobject.NewUserId("same-user")
+
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return aggregate.NewUserProfile(uid, "Self", "", true), nil
+		},
+		isFollowingFn: func(_ context.Context, _, _ valueobject.UserId) (bool, error) {
+			return false, nil
+		},
+	}
+
+	uc := NewFollowUserUseCase(mockRepo)
+	err := uc.Execute(context.Background(), FollowUserInput{
+		FollowerId: userId,
+		FollowedId: userId,
+		Unfollow:   false,
+	})
+	if err == nil {
+		t.Fatal("expected error for following self, got nil")
 	}
 }

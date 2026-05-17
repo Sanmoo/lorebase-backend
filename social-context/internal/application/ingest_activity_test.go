@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
@@ -44,6 +45,55 @@ func TestIngestActivityUseCase_Valid(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestIngestActivityUseCase_SaveError(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mediaId := valueobject.NewMediaId("tt0903747")
+
+	mockRepo := &mockSocialRepository{
+		saveActivityEventFn: func(_ context.Context, event *entity.ActivityEvent) error {
+			return fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewIngestActivityUseCase(mockRepo)
+	err := uc.Execute(context.Background(), IngestActivityInput{
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeRated,
+		MediaId:      mediaId,
+		MediaType:    valueobject.MediaTypeSeries,
+		MediaTitle:   "Breaking Bad",
+		Metadata:     map[string]interface{}{"rating": 9},
+	})
+	if err == nil {
+		t.Fatal("expected error when SaveActivityEvent fails, got nil")
+	}
+}
+
+func TestIngestActivityUseCase_InvalidMediaType(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mediaId := valueobject.NewMediaId("tt0903747")
+
+	mockRepo := &mockSocialRepository{
+		saveActivityEventFn: func(_ context.Context, event *entity.ActivityEvent) error {
+			t.Error("save should not be called for invalid media type")
+			return nil
+		},
+	}
+
+	uc := NewIngestActivityUseCase(mockRepo)
+	err := uc.Execute(context.Background(), IngestActivityInput{
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeRated,
+		MediaId:      mediaId,
+		MediaType:    valueobject.MediaType("INVALID"),
+		MediaTitle:   "Test",
+		Metadata:     nil,
+	})
+	if err == nil {
+		t.Fatal("expected error for invalid media type, got nil")
 	}
 }
 

@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
@@ -61,6 +62,70 @@ func TestGetFeedUseCase_NoFollows(t *testing.T) {
 	}
 	if result.HasMore {
 		t.Error("expected HasMore to be false for empty feed")
+	}
+}
+
+func TestGetFeedUseCase_ListFollowingError(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return nil, fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewGetFeedUseCase(mockRepo)
+	_, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 20})
+	if err == nil {
+		t.Fatal("expected error when ListFollowing fails, got nil")
+	}
+}
+
+func TestGetFeedUseCase_GetFeedError(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{
+				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
+			}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return nil, fmt.Errorf("db error")
+		},
+	}
+
+	uc := NewGetFeedUseCase(mockRepo)
+	_, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 20})
+	if err == nil {
+		t.Fatal("expected error when GetFeed fails, got nil")
+	}
+}
+
+func TestGetFeedUseCase_NilEvents(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{
+				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
+			}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return nil, nil
+		},
+	}
+
+	uc := NewGetFeedUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 20})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Items == nil {
+		t.Error("expected non-nil Items when GetFeed returns nil")
+	}
+	if len(result.Items) != 0 {
+		t.Errorf("expected 0 items, got %d", len(result.Items))
 	}
 }
 
