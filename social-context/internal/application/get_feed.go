@@ -48,6 +48,8 @@ func (uc *GetFeedUseCase) Execute(ctx context.Context, input GetFeedInput) (*Get
 	hasMore := len(events) >= input.Limit
 	if events == nil {
 		events = []*entity.ActivityEvent{}
+	} else if len(events) > input.Limit {
+		events = events[:input.Limit]
 	}
 	return &GetFeedOutput{Items: events, HasMore: hasMore}, nil
 }
