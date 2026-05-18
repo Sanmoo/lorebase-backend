@@ -104,7 +104,7 @@ func TestIngestActivityUseCase_InvalidActivityType(t *testing.T) {
 	mockRepo := &mockSocialRepository{
 		saveActivityEventFn: func(_ context.Context, event *entity.ActivityEvent) error {
 			t.Error("save should not be called for invalid activity type")
-			return nil
+			return fmt.Errorf("unexpected save call")
 		},
 	}
 
