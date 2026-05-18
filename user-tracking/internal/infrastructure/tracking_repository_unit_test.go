@@ -548,3 +548,60 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_UnmarshalErrorInLoop(t *
 	assert.Equal(t, "m1", r[0].MediaId.String())
 	mc.AssertExpectations(t)
 }
+
+func TestTrackingRepo_Save_EmptyTracking(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	// No tracking added — aggregate is empty
+
+	err := repo.Save(context.Background(), agg)
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "no tracked media to save")
+}
+
+func TestTrackingRepo_Save_WithDomainEvents(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	// Use StartTracking which produces a domain event via aggregate
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("s1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	require.NoError(t, err)
+	// Verify domain events were produced
+	require.Len(t, agg.DomainEvents(), 1)
+
+	// Expect TransactWriteItems with 2 items: 1 tracking + 1 outbox record
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 2
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	err = repo.Save(context.Background(), agg)
+	assert.NoError(t, err)
+	mc.AssertExpectations(t)
+}
+
+// mockDomainEvent implements event.DomainEvent but is not *event.TrackingActionCompleted
+type mockDomainEvent struct{}
+
+func (m mockDomainEvent) EventId() string       { return "mock-event-id" }
+func (m mockDomainEvent) OccurredOn() time.Time { return time.Now().UTC() }
+
+func TestTrackingRepo_toOutboxRecord_NonTrackingActionCompleted(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	userId := valueobject.NewUserId("u1")
+
+	result := repo.toOutboxRecord(userId, mockDomainEvent{})
+
+	assert.Equal(t, "USER#u1", result.PK)
+	assert.Contains(t, result.SK, "OUTBOX#")
+	assert.Equal(t, "mock-event-id", result.EventId)
+	assert.Equal(t, "UNKNOWN", result.EventType)
+	assert.Equal(t, "u1", result.UserId)
+}
