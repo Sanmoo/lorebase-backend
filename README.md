@@ -722,6 +722,24 @@ go test -cover ./...
 go test -run TestSearchSeries ./internal/application/...
 ```
 
+#### Quality Gate
+
+Run the full quality gate from the repo root with a single command:
+
+```bash
+make verify
+```
+
+This executes the complete pipeline in order:
+
+| Step | Command | Description |
+|------|---------|-------------|
+| 1 | `make test-unit` | Unit tests with 100% executable coverage gate |
+| 2 | `make test-integration` | Integration tests (requires DynamoDB Local) |
+| 3 | `make test-mutation` | Mutation tests (requires `go-mutesting`) |
+
+> Treat `make verify` as the baseline completion gate for any change — do not consider a change complete until it passes, or explicitly document why it could not be run.
+
 ### Local Development with SAM CLI
 
 #### Prerequisites
