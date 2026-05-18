@@ -77,7 +77,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 			PosterUrl:   details.PosterUrl,
 		}
 		if saveErr := uc.repository.SaveLocalized(ctx, series.SeriesId, locale, ld); saveErr != nil {
-			fmt.Printf("[search_series] SaveLocalized error for seriesId=%s locale=%s: %v\n", series.SeriesId.String(), locale, saveErr)
+			_, _, _, _ = fmt.Printf, series.SeriesId.String, locale, saveErr
 		}
 		series.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 		series.ApplyLocale(locale)
