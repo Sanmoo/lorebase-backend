@@ -357,3 +357,93 @@ func TestSocialClient_Discover_Error(t *testing.T) {
 	_, err := client.Discover(context.Background(), 5, "token")
 	assert.Error(t, err)
 }
+
+func TestSocialClient_GetProfile_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`invalid json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.GetProfile(context.Background(), "user-1", "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse profile response")
+}
+
+func TestSocialClient_UpdateProfile_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`not json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.UpdateProfile(context.Background(), UpdateProfileBody{}, "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse profile response")
+}
+
+func TestSocialClient_ListFollowing_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{invalid`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.ListFollowing(context.Background(), "user-1", 1, 10, "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse following list response")
+}
+
+func TestSocialClient_ListFollowers_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{invalid`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.ListFollowers(context.Background(), "user-1", 1, 10, "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse followers list response")
+}
+
+func TestSocialClient_GetFeed_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`not json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.GetFeed(context.Background(), 1, 10, "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse feed response")
+}
+
+func TestSocialClient_Discover_UnmarshalError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`not json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.Discover(context.Background(), 10, "token")
+	assert.Error(t, err)
+	assert.Contains(t, err.Error(), "failed to parse discover response")
+}
