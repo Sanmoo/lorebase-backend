@@ -490,6 +490,105 @@ func TestSocialHandler_HandleDiscover_CustomLimit(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
+// ── HandleGetProfile: Authorizer present but JWT is nil ──
+
+func TestSocialHandler_HandleGetProfile_AuthorizerNoJWT(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: nil, // Authorizer exists but JWT is nil
+			},
+		},
+		RawPath: "/users/target-1",
+	}
+	mockClient.On("GetProfile", mock.Anything, "target-1", "").Return(
+		&clients.ProfileResponse{UserId: "target-1"}, nil)
+	resp, _ := h.HandleGetProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// ── HandleFollow missing targetUserId ─────────────────
+
+func TestSocialHandler_HandleFollow_MissingTargetUserID(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/", // No user ID before /follow
+	}
+	resp, _ := h.HandleFollow(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+// ── HandleUnfollow missing targetUserId ───────────────
+
+func TestSocialHandler_HandleUnfollow_MissingTargetUserID(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/",
+	}
+	resp, _ := h.HandleUnfollow(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+// ── HandleListFollowing client error ──────────────────
+
+func TestSocialHandler_HandleListFollowing_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 1, 10, "").
+		Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/users/user-1/following",
+	}
+	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── HandleListFollowers client error ──────────────────
+
+func TestSocialHandler_HandleListFollowers_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowers", mock.Anything, "user-1", 1, 10, "").
+		Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/users/user-1/followers",
+	}
+	resp, _ := h.HandleListFollowers(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── extractUserIDFromPath fallthrough ─────────────────
+
+func TestExtractUserIDFromPath_Fallthrough(t *testing.T) {
+	// Path without the suffix: trimmed doesn't contain "/follow" and doesn't start with it
+	result := extractUserIDFromPath("/users/someUser", "/users/", "/follow")
+	assert.Equal(t, "someUser", result)
+}
+
+// ── internalError ─────────────────────────────────────
+
+func TestSocialHandler_InternalError(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp := h.internalError("test error", assert.AnError)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
 // ── Constructor test ────────────────────────────────
 
 func TestNewSocialHandler(t *testing.T) {
