@@ -15,8 +15,10 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -199,14 +201,26 @@ func deleteTrackingTable(t *testing.T, client *dynamodb.Client, tableName string
 	}
 }
 
-// Create test tracked series
-func createTestTrackedSeries(trackingId, userId, seriesId string, status domain.TrackingStatus) *entity.TrackedSeries {
+// Create test tracked media
+func createTestTrackedMedia(t *testing.T, trackingId, userId, mediaId string, status domain.TrackingStatus) *entity.TrackedMedia {
+	t.Helper()
 	tid := valueobject.NewTrackingId(trackingId)
 	uid := valueobject.NewUserId(userId)
-	sid := valueobject.NewSeriesId(seriesId)
-
-	tracked, _ := entity.NewTrackedSeries(tid, uid, sid, status)
+	mid := valueobject.NewMediaId(mediaId)
+	tracked := entity.NewTrackedMedia(tid, uid, mid, valueobject.MediaTypeSeries, status)
 	return tracked
+}
+
+// saveTrackedMedia is a helper to create an aggregate, add the tracked media,
+// and save it through the repository.
+func saveTrackedMedia(t *testing.T, repo ports.TrackingRepository, ctx context.Context, tracked *entity.TrackedMedia) {
+	t.Helper()
+	agg := aggregate.NewUserMediaTracking(tracked.UserId)
+	agg.AddTracking(*tracked)
+	err := repo.Save(ctx, agg)
+	require.NoError(t, err)
+	// Copy back the tracking ID in case the aggregate modified it (it doesn't, but be safe)
+	tracked.TrackingId = agg.Tracking[0].TrackingId
 }
 
 func TestTrackingRepositoryIntegration(t *testing.T) {
@@ -226,46 +240,46 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("Save and GetById", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-001",
 			"user-001",
-			"series-001",
+			"media-001",
 			domain.TrackingStatusWatching,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		found, err := repo.GetById(ctx, tracked.TrackingId)
 		require.NoError(t, err)
 		assert.Equal(t, tracked.TrackingId.String(), found.TrackingId.String())
 		assert.Equal(t, tracked.UserId.String(), found.UserId.String())
-		assert.Equal(t, tracked.SeriesId.String(), found.SeriesId.String())
+		assert.Equal(t, tracked.MediaId.String(), found.MediaId.String())
 		assert.Equal(t, tracked.Status, found.Status)
 	})
 
-	t.Run("Save and GetByUserAndSeries", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+	t.Run("Save and GetByUserAndMedia", func(t *testing.T) {
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-002",
 			"user-002",
-			"series-002",
+			"media-002",
 			domain.TrackingStatusWantToWatch,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
-		found, err := repo.GetByUserAndSeries(ctx, tracked.UserId, tracked.SeriesId)
+		found, err := repo.GetByUserAndMedia(ctx, tracked.UserId, tracked.MediaId)
 		require.NoError(t, err)
 		assert.Equal(t, tracked.TrackingId.String(), found.TrackingId.String())
 		assert.Equal(t, tracked.Status, found.Status)
 	})
 
-	t.Run("GetByUserAndSeries_NotFound", func(t *testing.T) {
+	t.Run("GetByUserAndMedia_NotFound", func(t *testing.T) {
 		userId := valueobject.NewUserId("non-existent-user")
-		seriesId := valueobject.NewSeriesId("non-existent-series")
+		mediaId := valueobject.NewMediaId("non-existent-media")
 
-		found, err := repo.GetByUserAndSeries(ctx, userId, seriesId)
+		found, err := repo.GetByUserAndMedia(ctx, userId, mediaId)
 		assert.Error(t, err)
 		assert.Nil(t, found)
 		assert.Contains(t, err.Error(), "not found")
@@ -284,26 +298,26 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		userId := valueobject.NewUserId("user-003")
 
 		// Create multiple tracking entries for the same user
-		tracked1, _ := entity.NewTrackedSeries(
+		tracked1 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-003a"),
 			userId,
-			valueobject.NewSeriesId("series-003a"),
+			valueobject.NewMediaId("media-003a"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusWatching,
 		)
-		tracked2, _ := entity.NewTrackedSeries(
+		tracked2 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-003b"),
 			userId,
-			valueobject.NewSeriesId("series-003b"),
+			valueobject.NewMediaId("media-003b"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusCompleted,
 		)
 
-		err := repo.Save(ctx, tracked1)
-		require.NoError(t, err)
-		err = repo.Save(ctx, tracked2)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked1)
+		saveTrackedMedia(t, repo, ctx, tracked2)
 
 		// List all for user (no status filter)
-		results, err := repo.ListByUser(ctx, userId, "", 10)
+		results, err := repo.ListByUser(ctx, userId, "", nil, 10)
 		require.NoError(t, err)
 		assert.GreaterOrEqual(t, len(results), 2)
 
@@ -325,26 +339,26 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		userId := valueobject.NewUserId("user-004")
 
 		// Create entries with different statuses
-		tracked1, _ := entity.NewTrackedSeries(
+		tracked1 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-004a"),
 			userId,
-			valueobject.NewSeriesId("series-004a"),
+			valueobject.NewMediaId("media-004a"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusWatching,
 		)
-		tracked2, _ := entity.NewTrackedSeries(
+		tracked2 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-004b"),
 			userId,
-			valueobject.NewSeriesId("series-004b"),
+			valueobject.NewMediaId("media-004b"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusWantToWatch,
 		)
 
-		err := repo.Save(ctx, tracked1)
-		require.NoError(t, err)
-		err = repo.Save(ctx, tracked2)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked1)
+		saveTrackedMedia(t, repo, ctx, tracked2)
 
 		// List with status filter
-		results, err := repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, 10)
+		results, err := repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, nil, 10)
 		require.NoError(t, err)
 
 		// Verify only Watching entries are found
@@ -365,31 +379,31 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 
 	t.Run("ListByStatus", func(t *testing.T) {
 		// Create entries with different statuses for different users
-		tracked1, _ := entity.NewTrackedSeries(
+		tracked1 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-005a"),
 			valueobject.NewUserId("user-005a"),
-			valueobject.NewSeriesId("series-005a"),
+			valueobject.NewMediaId("media-005a"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusCompleted,
 		)
-		tracked2, _ := entity.NewTrackedSeries(
+		tracked2 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-005b"),
 			valueobject.NewUserId("user-005b"),
-			valueobject.NewSeriesId("series-005b"),
+			valueobject.NewMediaId("media-005b"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusCompleted,
 		)
-		tracked3, _ := entity.NewTrackedSeries(
+		tracked3 := entity.NewTrackedMedia(
 			valueobject.NewTrackingId("tracking-005c"),
 			valueobject.NewUserId("user-005c"),
-			valueobject.NewSeriesId("series-005c"),
+			valueobject.NewMediaId("media-005c"),
+			valueobject.MediaTypeSeries,
 			domain.TrackingStatusWatching,
 		)
 
-		err := repo.Save(ctx, tracked1)
-		require.NoError(t, err)
-		err = repo.Save(ctx, tracked2)
-		require.NoError(t, err)
-		err = repo.Save(ctx, tracked3)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked1)
+		saveTrackedMedia(t, repo, ctx, tracked2)
+		saveTrackedMedia(t, repo, ctx, tracked3)
 
 		// List all Completed entries
 		results, err := repo.ListByStatus(ctx, domain.TrackingStatusCompleted, 10)
@@ -415,22 +429,21 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 	})
 
 	t.Run("UpdateStatus", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-006",
 			"user-006",
-			"series-006",
+			"media-006",
 			domain.TrackingStatusWantToWatch,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Update status
-		err = tracked.UpdateStatus(domain.TrackingStatusWatching)
+		err := tracked.UpdateStatus(domain.TrackingStatusWatching)
 		require.NoError(t, err)
 
-		err = repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Verify update
 		found, err := repo.GetById(ctx, tracked.TrackingId)
@@ -439,71 +452,68 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 	})
 
 	t.Run("UpdateRating", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-007",
 			"user-007",
-			"series-007",
+			"media-007",
 			domain.TrackingStatusCompleted,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Update rating
-		err = tracked.UpdateRating(9)
+		err := tracked.UpdateRating(9)
 		require.NoError(t, err)
 
-		err = repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Verify update
 		found, err := repo.GetById(ctx, tracked.TrackingId)
 		require.NoError(t, err)
-		assert.NotNil(t, found.SeriesRating)
-		assert.Equal(t, 9, *found.SeriesRating)
+		assert.NotNil(t, found.Rating)
+		assert.Equal(t, 9, *found.Rating)
 	})
 
 	t.Run("UpdateReview", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-008",
 			"user-008",
-			"series-008",
+			"media-008",
 			domain.TrackingStatusCompleted,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Update review
 		tracked.UpdateReview("Amazing series! Highly recommended.")
 
-		err = repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Verify update
 		found, err := repo.GetById(ctx, tracked.TrackingId)
 		require.NoError(t, err)
-		assert.Equal(t, "Amazing series! Highly recommended.", found.SeriesReview)
+		assert.Equal(t, "Amazing series! Highly recommended.", found.Review)
 	})
 
 	t.Run("AddSeasonRating", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-009",
 			"user-009",
-			"series-009",
+			"media-009",
 			domain.TrackingStatusWatching,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Add season rating
 		seasonRating, err := valueobject.NewSeasonRating(1, 8)
 		require.NoError(t, err)
 		tracked.AddSeasonRating(*seasonRating)
 
-		err = repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Verify update
 		found, err := repo.GetById(ctx, tracked.TrackingId)
@@ -514,15 +524,15 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 	})
 
 	t.Run("Delete", func(t *testing.T) {
-		tracked := createTestTrackedSeries(
+		tracked := createTestTrackedMedia(
+			t,
 			"tracking-010",
 			"user-010",
-			"series-010",
+			"media-010",
 			domain.TrackingStatusWantToWatch,
 		)
 
-		err := repo.Save(ctx, tracked)
-		require.NoError(t, err)
+		saveTrackedMedia(t, repo, ctx, tracked)
 
 		// Verify it exists
 		found, err := repo.GetById(ctx, tracked.TrackingId)
@@ -543,18 +553,18 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 
 		// Create 5 entries
 		for i := 1; i <= 5; i++ {
-			tracked, _ := entity.NewTrackedSeries(
+			tracked := entity.NewTrackedMedia(
 				valueobject.NewTrackingId(fmt.Sprintf("tracking-limit-%d", i)),
 				userId,
-				valueobject.NewSeriesId(fmt.Sprintf("series-limit-%d", i)),
+				valueobject.NewMediaId(fmt.Sprintf("media-limit-%d", i)),
+				valueobject.MediaTypeSeries,
 				domain.TrackingStatusWatching,
 			)
-			err := repo.Save(ctx, tracked)
-			require.NoError(t, err)
+			saveTrackedMedia(t, repo, ctx, tracked)
 		}
 
 		// Query with limit of 3
-		results, err := repo.ListByUser(ctx, userId, "", 3)
+		results, err := repo.ListByUser(ctx, userId, "", nil, 3)
 		require.NoError(t, err)
 		assert.LessOrEqual(t, len(results), 3)
 	})

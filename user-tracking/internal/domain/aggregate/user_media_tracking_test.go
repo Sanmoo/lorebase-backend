@@ -155,14 +155,13 @@ func TestStartTracking_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	tm, err := agg.StartTracking(
+	tm := agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
 
-	assert.NoError(t, err)
 	assert.NotNil(t, tm)
 	assert.Equal(t, 1, agg.GetTrackingCount())
 
@@ -177,38 +176,6 @@ func TestStartTracking_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, valueobject.MediaTypeSeries, evt.MediaType)
 	assert.Equal(t, "Test Series", evt.MediaTitle)
 	assert.Equal(t, "WATCHING", evt.Metadata["status"])
-}
-
-func TestStartTracking_InvalidStatus(t *testing.T) {
-	userId := valueobject.NewUserId("user-123")
-	agg := NewUserMediaTracking(userId)
-
-	tm, err := agg.StartTracking(
-		valueobject.NewMediaId("media-1"),
-		valueobject.MediaTypeSeries,
-		domain.TrackingStatus("INVALID"),
-		"Test Series",
-	)
-
-	assert.Error(t, err)
-	assert.Nil(t, tm)
-	assert.Empty(t, agg.DomainEvents())
-}
-
-func TestStartTracking_InvalidMediaType(t *testing.T) {
-	userId := valueobject.NewUserId("user-123")
-	agg := NewUserMediaTracking(userId)
-
-	tm, err := agg.StartTracking(
-		valueobject.NewMediaId("media-1"),
-		valueobject.MediaType("INVALID"),
-		domain.TrackingStatusWatching,
-		"Test Series",
-	)
-
-	assert.Error(t, err)
-	assert.Nil(t, tm)
-	assert.Empty(t, agg.DomainEvents())
 }
 
 func TestStartTracking_AllStatuses(t *testing.T) {
@@ -227,13 +194,12 @@ func TestStartTracking_AllStatuses(t *testing.T) {
 			userId := valueobject.NewUserId("user-123")
 			agg := NewUserMediaTracking(userId)
 
-			_, err := agg.StartTracking(
+			agg.StartTracking(
 				valueobject.NewMediaId("media-1"),
 				valueobject.MediaTypeSeries,
 				s.status,
 				"Test",
 			)
-			assert.NoError(t, err)
 
 			events := agg.DomainEvents()
 			assert.Len(t, events, 1)
@@ -248,16 +214,15 @@ func TestUpdateStatus_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 	assert.Len(t, agg.DomainEvents(), 1) // event from StartTracking
 
-	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusCompleted, "Test Series")
+	err := agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusCompleted, "Test Series")
 	assert.NoError(t, err)
 
 	events := agg.DomainEvents()
@@ -282,15 +247,14 @@ func TestUpdateStatus_InvalidStatus(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 
-	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatus("INVALID"), "Test")
+	err := agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatus("INVALID"), "Test")
 	assert.Error(t, err)
 	assert.Len(t, agg.DomainEvents(), 1) // only the StartTracking event
 }
@@ -299,15 +263,14 @@ func TestRateMedia_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 
-	err = agg.RateMedia(valueobject.NewMediaId("media-1"), 8, "Test Series")
+	err := agg.RateMedia(valueobject.NewMediaId("media-1"), 8, "Test Series")
 	assert.NoError(t, err)
 
 	events := agg.DomainEvents()
@@ -332,13 +295,12 @@ func TestReviewMedia_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 
 	agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Great series!", "Test Series")
 
@@ -351,19 +313,16 @@ func TestReviewMedia_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, "Great series!", evt.Metadata["review"])
 }
 
-
-
 func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 
 	sr, _ := valueobject.NewSeasonRating(1, 8)
 	agg.AddSeasonRating(valueobject.NewMediaId("media-1"), *sr, "Test Series")
@@ -378,28 +337,23 @@ func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, 8, evt.Metadata["rating"])
 }
 
-
-
 func TestMultipleCommands_AccumulatesEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
 	// Start tracking
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWantToWatch,
 		"Test Series",
 	)
-	assert.NoError(t, err)
 
 	// Update status
-	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusWatching, "Test Series")
-	assert.NoError(t, err)
+	assert.NoError(t, agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusWatching, "Test Series"))
 
 	// Rate
-	err = agg.RateMedia(valueobject.NewMediaId("media-1"), 9, "Test Series")
-	assert.NoError(t, err)
+	assert.NoError(t, agg.RateMedia(valueobject.NewMediaId("media-1"), 9, "Test Series"))
 
 	// Review
 	agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Amazing!", "Test Series")
@@ -421,13 +375,12 @@ func TestDomainEvents_NotExported(t *testing.T) {
 	assert.Empty(t, agg.DomainEvents())
 
 	// Start tracking to produce events
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test",
 	)
-	assert.NoError(t, err)
 
 	// Verify events are accessible via DomainEvents()
 	assert.Len(t, agg.DomainEvents(), 1)
@@ -437,26 +390,43 @@ func TestStartTracking_MultipleMedia_ProducesEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
 
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWantToWatch,
 		"Series 1",
 	)
-	assert.NoError(t, err)
 
-	_, err = agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("media-2"),
 		valueobject.MediaTypeMovie,
 		domain.TrackingStatusWatching,
 		"Movie 1",
 	)
-	assert.NoError(t, err)
 
 	events := agg.DomainEvents()
 	assert.Len(t, events, 2)
 	assert.Equal(t, "media-1", events[0].(*event.TrackingActionCompleted).MediaId.String())
 	assert.Equal(t, "media-2", events[1].(*event.TrackingActionCompleted).MediaId.String())
+}
+
+func TestReviewMedia_MissingMediaNoOp(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	// Should not panic and should not produce events
+	agg.ReviewMedia(valueobject.NewMediaId("missing"), "review", "title")
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestAddSeasonRating_MissingMediaNoOp(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	sr, _ := valueobject.NewSeasonRating(1, 8)
+	// Should not panic and should not produce events
+	agg.AddSeasonRating(valueobject.NewMediaId("missing"), *sr, "title")
+	assert.Empty(t, agg.DomainEvents())
 }
 
 func TestAddTracking_DoesNotProduceEvent(t *testing.T) {

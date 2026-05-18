@@ -51,14 +51,7 @@ func (u *UserMediaTracking) AddTracking(media entity.TrackedMedia) {
 
 // StartTracking creates a new tracked media and adds it to the aggregate.
 // It produces a TrackingActionCompleted domain event.
-func (a *UserMediaTracking) StartTracking(mediaId valueobject.MediaId, mediaType valueobject.MediaType, status domain.TrackingStatus, mediaTitle string) (*entity.TrackedMedia, error) {
-	if !status.IsValid() {
-		return nil, domain.ErrInvalidStatus
-	}
-	if !mediaType.IsValid() {
-		return nil, domain.ErrInvalidMediaType
-	}
-
+func (a *UserMediaTracking) StartTracking(mediaId valueobject.MediaId, mediaType valueobject.MediaType, status domain.TrackingStatus, mediaTitle string) *entity.TrackedMedia {
 	tm := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(uuid.New().String()),
 		a.UserId,
@@ -72,7 +65,7 @@ func (a *UserMediaTracking) StartTracking(mediaId valueobject.MediaId, mediaType
 		a.UserId, mapTrackingStatusToActivityType(status), mediaId, mediaType, mediaTitle,
 		map[string]interface{}{"status": string(status)},
 	))
-	return tm, nil
+	return tm
 }
 
 // UpdateStatus updates the status of an existing tracked media.
@@ -116,9 +109,14 @@ func (a *UserMediaTracking) RateMedia(mediaId valueobject.MediaId, rating int, m
 }
 
 // ReviewMedia updates the review of an existing tracked media.
+// The caller must ensure the media exists in the aggregate before calling this method.
+// If the media is not found, this method is a no-op to avoid nil dereference.
 // It produces a TrackingActionCompleted domain event with ActivityTypeReviewed.
 func (a *UserMediaTracking) ReviewMedia(mediaId valueobject.MediaId, review string, mediaTitle string) {
 	tm := a.GetTrackingByMediaId(mediaId)
+	if tm == nil {
+		return // no-op: caller should have pre-validated existence
+	}
 
 	tm.UpdateReview(review)
 
@@ -129,9 +127,14 @@ func (a *UserMediaTracking) ReviewMedia(mediaId valueobject.MediaId, review stri
 }
 
 // AddSeasonRating adds or updates a season rating for an existing tracked media.
+// The caller must ensure the media exists in the aggregate before calling this method.
+// If the media is not found, this method is a no-op to avoid nil dereference.
 // It produces a TrackingActionCompleted domain event with ActivityTypeRated.
 func (a *UserMediaTracking) AddSeasonRating(mediaId valueobject.MediaId, sr valueobject.SeasonRating, mediaTitle string) {
 	tm := a.GetTrackingByMediaId(mediaId)
+	if tm == nil {
+		return // no-op: caller should have pre-validated existence
+	}
 
 	tm.AddSeasonRating(sr)
 

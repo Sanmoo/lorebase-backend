@@ -180,6 +180,38 @@ func TestGetSummaryUseCase_Execute_SeriesCatalogError(t *testing.T) {
 	mockSeriesClient.AssertExpectations(t)
 }
 
+func TestGetSummaryUseCase_Execute_MovieCatalogError(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	movie := makeTrackedMediaPtr("track-1", "user-123", "movie-1", domain.TrackingStatusCompleted)
+	movie.MediaType = valueobject.MediaTypeMovie
+	trackings := []*entity.TrackedMedia{movie}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockMovieClient.On("GetMediaByIDs", ctx,
+		[]valueobject.MediaId{valueobject.NewMediaId("movie-1")},
+		valueobject.MediaTypeMovie, "pt-BR").Return(nil, assert.AnError)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 1, output.TotalTracked)
+	assert.Empty(t, output.Genres)
+	assert.Len(t, output.RecentMedia, 1)
+	assert.Equal(t, "movie-1", output.RecentMedia[0].MediaId)
+	assert.Empty(t, output.RecentMedia[0].Title) // No enrichment due to error
+
+	mockRepo.AssertExpectations(t)
+	mockMovieClient.AssertExpectations(t)
+}
+
 func TestGetSummaryUseCase_Execute_RepositoryError(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
@@ -251,7 +283,8 @@ func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
 
-	// Create 3 trackings: one rated, two with nil ratings
+	// Create 3 trackings: one rated (placed last to exercise all sort branches),
+	// two with nil ratings
 	series1 := makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusCompleted)
 	series1.Rating = intPtr(8)
 	series1.MediaType = valueobject.MediaTypeSeries
@@ -264,13 +297,12 @@ func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
 	series3.Rating = nil // nil rating
 	series3.MediaType = valueobject.MediaTypeSeries
 
-	trackings := []*entity.TrackedMedia{series1, series2, series3}
+	// Order: two nils first, rated last — exercises the "j nil, i not nil" sort branch
+	trackings := []*entity.TrackedMedia{series2, series3, series1}
 
 	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
 	// Return nil data so genres are empty (we only care about sort order)
-	mockSeriesClient.On("GetMediaByIDs", ctx,
-		[]valueobject.MediaId{valueobject.NewMediaId("series-1"), valueobject.NewMediaId("series-2"), valueobject.NewMediaId("series-3")},
-		valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
+	mockSeriesClient.On("GetMediaByIDs", ctx, mock.Anything, valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
 
 	output, err := useCase.Execute(ctx, userId)
 

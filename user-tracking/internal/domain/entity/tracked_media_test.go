@@ -54,8 +54,6 @@ func TestNewTrackedMedia_AllValidStatuses(t *testing.T) {
 	}
 }
 
-
-
 func TestNewTrackedMedia_ValidMediaTypes(t *testing.T) {
 	mediaTypes := []valueobject.MediaType{
 		valueobject.MediaTypeSeries,
@@ -75,8 +73,6 @@ func TestNewTrackedMedia_ValidMediaTypes(t *testing.T) {
 		})
 	}
 }
-
-
 
 func TestTrackedMedia_UpdateStatus_ValidStatus(t *testing.T) {
 	trackingId := valueobject.NewTrackingId("tracking-123")

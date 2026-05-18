@@ -155,6 +155,61 @@ func TestGetSeriesUseCase_PartialRecord(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestGetSeriesUseCase_Enrichment_SetsLanguageAndEnrichment(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	partialSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Partial Series",
+		Description:   "Partial description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  placeholderTotalSeasons,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC().AddDate(0, 0, -31),
+		SchemaVersion: 0,
+	}
+
+	enrichedSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Enriched Series",
+		Description:   "Enriched description",
+		Genre:         domain.GenreAction,
+		TotalSeasons:  5,
+		PosterUrl:     "http://new-poster.jpg",
+		BackdropUrl:   "http://new-backdrop.jpg",
+		FirstAirDate:  "2023-01-15",
+		Networks:      []string{"Netflix"},
+		TmdbId:        id,
+		SchemaVersion: domain.CurrentSchemaVersion,
+		TmdbEnrichment: &domain.TmdbEnrichment{
+			VoteAverage: 8.5,
+			VoteCount:   100,
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(partialSeries, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).Return(enrichedSeries, nil)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "Enriched Series", result.Title)
+	assert.Equal(t, "pt-BR", result.Language)
+	assert.NotNil(t, result.TmdbEnrichment)
+	assert.Equal(t, 8.5, result.TmdbEnrichment.VoteAverage)
+	assert.Equal(t, 100, result.TmdbEnrichment.VoteCount)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestGetSeriesUseCase_OldSchemaVersion(t *testing.T) {
 	mockTmdb := new(MockTmdbClient)
 	mockRepo := new(MockSeriesRepository)
@@ -234,6 +289,7 @@ func TestGetSeriesUseCase_NotInCache(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
 	assert.Equal(t, "New Series", result.Title)
+	assert.Equal(t, "pt-BR", result.Language)
 	localized, ok := result.Localized["pt-BR"]
 	assert.True(t, ok)
 	assert.Equal(t, "New Series", localized.Title)

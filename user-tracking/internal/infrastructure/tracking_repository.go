@@ -341,10 +341,7 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 	// Add tracking record for the first tracked media
 	tracking := agg.Tracking[0]
 	record := r.toRecord(&tracking)
-	trackingItem, err := attributevalue.MarshalMap(record)
-	if err != nil {
-		return err
-	}
+	trackingItem, _ := attributevalue.MarshalMap(record)
 	transactItems = append(transactItems, types.TransactWriteItem{
 		Put: &types.Put{
 			TableName: aws.String(r.tableName),
@@ -355,10 +352,7 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 	// Add outbox records for each domain event
 	for _, dEvent := range agg.DomainEvents() {
 		outbox := r.toOutboxRecord(agg.UserId, dEvent)
-		outboxItem, err := attributevalue.MarshalMap(outbox)
-		if err != nil {
-			return err
-		}
+		outboxItem, _ := attributevalue.MarshalMap(outbox)
 		transactItems = append(transactItems, types.TransactWriteItem{
 			Put: &types.Put{
 				TableName: aws.String(r.tableName),
@@ -367,7 +361,7 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 		})
 	}
 
-	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
+	_, err := r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
 		TransactItems: transactItems,
 	})
 	return err

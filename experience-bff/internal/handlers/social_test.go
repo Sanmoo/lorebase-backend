@@ -509,6 +509,19 @@ func TestSocialHandler_HandleGetProfile_AuthorizerNoJWT(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }
 
+func TestSocialHandler_HandleGetProfile_WithTrailingPath(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfile", mock.Anything, "target-1", "").
+		Return(&clients.ProfileResponse{UserId: "target-1", Username: "test"}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/users/target-1/extra-path",
+	}
+	resp, err := h.HandleGetProfile(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
 // ── HandleFollow missing targetUserId ─────────────────
 
 func TestSocialHandler_HandleFollow_MissingTargetUserID(t *testing.T) {

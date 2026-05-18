@@ -567,13 +567,12 @@ func TestTrackingRepo_Save_WithDomainEvents(t *testing.T) {
 
 	// Use StartTracking which produces a domain event via aggregate
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
-	_, err := agg.StartTracking(
+	agg.StartTracking(
 		valueobject.NewMediaId("s1"),
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWatching,
 		"Test Series",
 	)
-	require.NoError(t, err)
 	// Verify domain events were produced
 	require.Len(t, agg.DomainEvents(), 1)
 
@@ -582,7 +581,7 @@ func TestTrackingRepo_Save_WithDomainEvents(t *testing.T) {
 		return len(in.TransactItems) == 2
 	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
-	err = repo.Save(context.Background(), agg)
+	err := repo.Save(context.Background(), agg)
 	assert.NoError(t, err)
 	mc.AssertExpectations(t)
 }

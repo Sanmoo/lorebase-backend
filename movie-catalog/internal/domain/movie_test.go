@@ -54,6 +54,24 @@ func TestNewMovie_EmptyTitle(t *testing.T) {
 	assert.Contains(t, de.Message, "cannot be empty")
 }
 
+func TestNewMovie_NonZeroRuntime(t *testing.T) {
+	// runtime=1 should be accepted (boundary: original checks runtime <= 0)
+	m, err := NewMovie(
+		NewMovieId("mv_1"),
+		"Test",
+		"A test movie with runtime=1",
+		GenreAction,
+		1,
+		"2024-01-01",
+		"/poster.jpg",
+		"/backdrop.jpg",
+		"tmdb_1",
+	)
+	assert.NoError(t, err)
+	assert.NotNil(t, m)
+	assert.Equal(t, 1, m.Runtime)
+}
+
 func TestNewMovie_ZeroRuntime(t *testing.T) {
 	_, err := NewMovie(
 		NewMovieId("mv_123"),

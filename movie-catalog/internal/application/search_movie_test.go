@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
+	"os"
 	"testing"
 	"time"
 
@@ -77,7 +79,7 @@ func TestSearchMoviesUseCase_TMDBFallback_ZeroRuntime(t *testing.T) {
 	}, nil)
 
 	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(m *domain.Movie) bool {
-		return m.Runtime == placeholderRuntime
+		return m.Runtime == 60
 	})).Return(nil)
 
 	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
@@ -85,7 +87,70 @@ func TestSearchMoviesUseCase_TMDBFallback_ZeroRuntime(t *testing.T) {
 	results, err := uc.Execute(context.Background(), query, 10, "en-US")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
-	assert.Equal(t, placeholderRuntime, results[0].Movie.Runtime)
+	assert.Equal(t, 60, results[0].Movie.Runtime)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchMoviesUseCase_TMDBFallback_NonZeroRuntime(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "test"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Movie{}, nil)
+	// Runtime=1 from TMDB: original keeps it (1 > 0), mutant would replace it (1 <= 1)
+	mockTmdb.On("SearchMovies", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 1, Title: "Low Runtime", Overview: "1 minute runtime", Genre: "Action", Runtime: 1},
+	}, nil)
+
+	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(m *domain.Movie) bool {
+		return m.Runtime == 1
+	})).Return(nil)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, 1, results[0].Movie.Runtime)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchMoviesUseCase_KeyFromTmdbId(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "test"
+	// Cached movie with MovieId != TmdbId
+	// Original: key = movie.TmdbId = "100"
+	// Mutant: key stays as movie.MovieId.String() = "cached_100"
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return([]*domain.Movie{
+		{
+			MovieId:     domain.NewMovieId("cached_100"),
+			Title:       "Cached Movie",
+			TmdbId:      "100",
+			LastUpdated: time.Now().UTC(),
+		},
+	}, nil)
+	// TMDB returns result with Id=100 (matches cached movie's TmdbId)
+	// Original: key "100" exists in results → skip → 1 result
+	// Mutant: key "100" does NOT exist → add TMDB result → 2 results
+	mockTmdb.On("SearchMovies", mock.Anything, query, mock.Anything).Return([]ports.TmdbSearchResult{
+		{Id: 100, Title: "TMDB Movie", Runtime: 120},
+	}, nil)
+	// Allow Save if mutant introduces it (not called in original)
+	mockRepo.On("Save", mock.Anything, mock.Anything).Return(nil).Maybe()
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+	assert.NoError(t, err)
+	// Original:	results = {cached movie} (TMDB result skipped)
+	// Mutant:		results = {cached movie, TMDB movie} (key assignment removed)
+	assert.Len(t, results, 1)
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
@@ -163,10 +228,21 @@ func TestSearchMoviesUseCase_TMDBFallback_SaveError(t *testing.T) {
 
 	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
 
+	// Capture stdout to verify the log message
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+
 	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+
+	w.Close()
+	os.Stdout = old
+	out, _ := io.ReadAll(r)
+
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Movie With Save Error", results[0].Title)
+	assert.Contains(t, string(out), "[search_movie] Save error for new movie")
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
@@ -213,10 +289,21 @@ func TestSearchMoviesUseCase_SearchByTitleError(t *testing.T) {
 
 	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
 
+	// Capture stdout to verify the log message
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+
 	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+
+	w.Close()
+	os.Stdout = old
+	out, _ := io.ReadAll(r)
+
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Fallback Movie", results[0].Title)
+	assert.Contains(t, string(out), "[search_movie] SearchByTitle error")
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
@@ -232,9 +319,20 @@ func TestSearchMoviesUseCase_Error(t *testing.T) {
 
 	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
 
+	// Capture stdout to verify the log message
+	old := os.Stdout
+	r, w, _ := os.Pipe()
+	os.Stdout = w
+
 	results, err := uc.Execute(context.Background(), query, 10, "en-US")
+
+	w.Close()
+	os.Stdout = old
+	out, _ := io.ReadAll(r)
+
 	assert.NoError(t, err)
 	assert.Empty(t, results)
+	assert.Contains(t, string(out), "[search_movie] TMDB search error")
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)

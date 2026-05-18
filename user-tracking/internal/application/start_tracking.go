@@ -66,15 +66,12 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 
 	// Create aggregate and start tracking
 	agg := aggregate.NewUserMediaTracking(input.UserId)
-	trackedMedia, err := agg.StartTracking(
+	trackedMedia := agg.StartTracking(
 		input.MediaId,
 		input.MediaType,
 		input.Status,
 		input.MediaTitle,
 	)
-	if err != nil {
-		return nil, err
-	}
 
 	// Save aggregate (tracking + domain events)
 	if err := uc.repository.Save(ctx, agg); err != nil {

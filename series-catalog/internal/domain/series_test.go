@@ -36,6 +36,49 @@ func TestSeries_ApplyLocale_Exact(t *testing.T) {
 	assert.Equal(t, "/pt.jpg", s.PosterUrl)
 }
 
+func TestSeries_NeedsMetadataEnrichment_TotalSeasonsZero(t *testing.T) {
+	s := &Series{
+		SeriesId:      NewSeriesId("123"),
+		SchemaVersion: CurrentSchemaVersion,
+		TotalSeasons:  0,
+		Language:      "en",
+	}
+	// Only TotalSeasons == 0 makes this return true
+	assert.True(t, s.NeedsMetadataEnrichment("en"))
+}
+
+func TestSeries_NeedsMetadataEnrichment_TotalSeasonsOneDoesNotTrigger(t *testing.T) {
+	s := &Series{
+		SeriesId:      NewSeriesId("123"),
+		SchemaVersion: CurrentSchemaVersion,
+		TotalSeasons:  1,
+		Language:      "",
+	}
+	// None of the conditions trigger: SchemaVersion is current, total > 0, locale is empty
+	assert.False(t, s.NeedsMetadataEnrichment(""))
+}
+
+func TestSeries_NeedsMetadataEnrichment_LocaleMismatch(t *testing.T) {
+	s := &Series{
+		SeriesId:      NewSeriesId("123"),
+		SchemaVersion: CurrentSchemaVersion,
+		TotalSeasons:  5,
+		Language:      "pt-BR",
+	}
+	// Locale mismatch should trigger enrichment even with valid schema and seasons
+	assert.True(t, s.NeedsMetadataEnrichment("en-US"))
+}
+
+func TestSeries_NeedsMetadataEnrichment_SchemaOutdated(t *testing.T) {
+	s := &Series{
+		SeriesId:      NewSeriesId("123"),
+		SchemaVersion: CurrentSchemaVersion - 1,
+		TotalSeasons:  5,
+		Language:      "",
+	}
+	assert.True(t, s.NeedsMetadataEnrichment(""))
+}
+
 func TestSeries_ApplyLocale_Fallback(t *testing.T) {
 	s := &Series{
 		SeriesId:    NewSeriesId("123"),
