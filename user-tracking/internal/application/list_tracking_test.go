@@ -13,7 +13,7 @@ import (
 )
 
 func makeTrackedMediaPtr(trackingId, userId, mediaId string, status domain.TrackingStatus) *entity.TrackedMedia {
-	ts, _ := entity.NewTrackedMedia(
+	ts := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(trackingId),
 		valueobject.NewUserId(userId),
 		valueobject.NewMediaId(mediaId),

@@ -20,14 +20,13 @@ func setupUpdateProgressTest(t *testing.T) (*MockTrackingRepository, *UpdateProg
 	mediaId := valueobject.NewMediaId("series-456")
 	userId := valueobject.NewUserId("user-123")
 
-	existing, err := entity.NewTrackedMedia(
+	existing := entity.NewTrackedMedia(
 		valueobject.NewTrackingId("tracking-123"),
 		userId,
 		mediaId,
 		valueobject.MediaTypeSeries,
 		domain.TrackingStatusWantToWatch,
 	)
-	assert.NoError(t, err)
 
 	return mockRepo, useCase, ctx, mediaId, userId, existing
 }

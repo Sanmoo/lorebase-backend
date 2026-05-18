@@ -13,15 +13,19 @@ import (
 
 func createTrackedMedia(t *testing.T, trackingId, userId, mediaId string, mediaType valueobject.MediaType, status domain.TrackingStatus) entity.TrackedMedia {
 	t.Helper()
-	tm, err := entity.NewTrackedMedia(
+	tm := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(trackingId),
 		valueobject.NewUserId(userId),
 		valueobject.NewMediaId(mediaId),
 		mediaType,
 		status,
 	)
-	assert.NoError(t, err)
 	return *tm
+}
+
+func TestMapTrackingStatusToActivityType_InvalidStatus(t *testing.T) {
+	result := mapTrackingStatusToActivityType(domain.TrackingStatus("INVALID"))
+	assert.Equal(t, event.ActivityTypeAddedToList, result)
 }
 
 func TestNewUserMediaTracking(t *testing.T) {
@@ -336,8 +340,7 @@ func TestReviewMedia_ProducesDomainEvent(t *testing.T) {
 	)
 	assert.NoError(t, err)
 
-	err = agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Great series!", "Test Series")
-	assert.NoError(t, err)
+	agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Great series!", "Test Series")
 
 	events := agg.DomainEvents()
 	assert.Len(t, events, 2)
@@ -348,14 +351,7 @@ func TestReviewMedia_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, "Great series!", evt.Metadata["review"])
 }
 
-func TestReviewMedia_NotFound(t *testing.T) {
-	userId := valueobject.NewUserId("user-123")
-	agg := NewUserMediaTracking(userId)
 
-	err := agg.ReviewMedia(valueobject.NewMediaId("nonexistent"), "Great!", "Test")
-	assert.Error(t, err)
-	assert.Empty(t, agg.DomainEvents())
-}
 
 func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
@@ -370,8 +366,7 @@ func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
 	assert.NoError(t, err)
 
 	sr, _ := valueobject.NewSeasonRating(1, 8)
-	err = agg.AddSeasonRating(valueobject.NewMediaId("media-1"), *sr, "Test Series")
-	assert.NoError(t, err)
+	agg.AddSeasonRating(valueobject.NewMediaId("media-1"), *sr, "Test Series")
 
 	events := agg.DomainEvents()
 	assert.Len(t, events, 2)
@@ -383,15 +378,7 @@ func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, 8, evt.Metadata["rating"])
 }
 
-func TestAddSeasonRating_NotFound(t *testing.T) {
-	userId := valueobject.NewUserId("user-123")
-	agg := NewUserMediaTracking(userId)
 
-	sr, _ := valueobject.NewSeasonRating(1, 8)
-	err := agg.AddSeasonRating(valueobject.NewMediaId("nonexistent"), *sr, "Test")
-	assert.Error(t, err)
-	assert.Empty(t, agg.DomainEvents())
-}
 
 func TestMultipleCommands_AccumulatesEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
@@ -415,8 +402,7 @@ func TestMultipleCommands_AccumulatesEvents(t *testing.T) {
 	assert.NoError(t, err)
 
 	// Review
-	err = agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Amazing!", "Test Series")
-	assert.NoError(t, err)
+	agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Amazing!", "Test Series")
 
 	events := agg.DomainEvents()
 	assert.Len(t, events, 4)

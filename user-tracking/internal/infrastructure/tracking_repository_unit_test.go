@@ -252,7 +252,7 @@ func TestTrackingRepo_Save_Success(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
+	tr := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
 	agg.AddTracking(*tr)
 
@@ -268,7 +268,7 @@ func TestTrackingRepo_Save_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	tr, _ := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
+	tr := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
 	agg.AddTracking(*tr)
 

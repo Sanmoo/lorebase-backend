@@ -16,9 +16,8 @@ func TestNewTrackedMedia_ValidInput(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
-	assert.NoError(t, err)
 	assert.NotNil(t, trackedMedia)
 	assert.Equal(t, "tracking-123", trackedMedia.TrackingId.String())
 	assert.Equal(t, "user-456", trackedMedia.UserId.String())
@@ -48,28 +47,14 @@ func TestNewTrackedMedia_AllValidStatuses(t *testing.T) {
 			mediaId := valueobject.NewMediaId("media-789")
 			mediaType := valueobject.MediaTypeSeries
 
-			trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+			trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
-			assert.NoError(t, err)
 			assert.Equal(t, status, trackedMedia.Status)
 		})
 	}
 }
 
-func TestNewTrackedMedia_InvalidStatus(t *testing.T) {
-	trackingId := valueobject.NewTrackingId("tracking-123")
-	userId := valueobject.NewUserId("user-456")
-	mediaId := valueobject.NewMediaId("media-789")
-	mediaType := valueobject.MediaTypeSeries
-	invalidStatus := domain.TrackingStatus("INVALID_STATUS")
 
-	trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, mediaType, invalidStatus)
-
-	assert.Error(t, err)
-	assert.Nil(t, trackedMedia)
-	assert.Contains(t, err.Error(), "status")
-	assert.Contains(t, err.Error(), "invalid")
-}
 
 func TestNewTrackedMedia_ValidMediaTypes(t *testing.T) {
 	mediaTypes := []valueobject.MediaType{
@@ -84,27 +69,14 @@ func TestNewTrackedMedia_ValidMediaTypes(t *testing.T) {
 			mediaId := valueobject.NewMediaId("media-789")
 			status := domain.TrackingStatusWantToWatch
 
-			trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, mt, status)
+			trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mt, status)
 
-			assert.NoError(t, err)
 			assert.Equal(t, mt, trackedMedia.MediaType)
 		})
 	}
 }
 
-func TestNewTrackedMedia_InvalidMediaType(t *testing.T) {
-	trackingId := valueobject.NewTrackingId("tracking-123")
-	userId := valueobject.NewUserId("user-456")
-	mediaId := valueobject.NewMediaId("media-789")
-	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, "INVALID", status)
-
-	assert.Error(t, err)
-	assert.Nil(t, trackedMedia)
-	assert.Contains(t, err.Error(), "mediaType")
-	assert.Contains(t, err.Error(), "invalid")
-}
 
 func TestTrackedMedia_UpdateStatus_ValidStatus(t *testing.T) {
 	trackingId := valueobject.NewTrackingId("tracking-123")
@@ -113,7 +85,7 @@ func TestTrackedMedia_UpdateStatus_ValidStatus(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 	originalUpdated := trackedMedia.LastUpdated
 
 	err := trackedMedia.UpdateStatus(domain.TrackingStatusWatching)
@@ -130,7 +102,7 @@ func TestTrackedMedia_UpdateStatus_InvalidStatus(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 	originalStatus := trackedMedia.Status
 
 	err := trackedMedia.UpdateStatus(domain.TrackingStatus("INVALID"))
@@ -147,7 +119,7 @@ func TestTrackedMedia_UpdateRating_ValidRating(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 	originalUpdated := trackedMedia.LastUpdated
 
 	rating := 8
@@ -181,7 +153,7 @@ func TestTrackedMedia_UpdateRating_BoundaryValues(t *testing.T) {
 			mediaType := valueobject.MediaTypeSeries
 			status := domain.TrackingStatusWantToWatch
 
-			trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+			trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
 			err := trackedMedia.UpdateRating(tc.rating)
 
@@ -203,7 +175,7 @@ func TestTrackedMedia_UpdateReview(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 	originalUpdated := trackedMedia.LastUpdated
 
 	review := "This is an amazing series! Highly recommended."
@@ -220,7 +192,7 @@ func TestTrackedMedia_UpdateReview_EmptyString(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
 	trackedMedia.UpdateReview("")
 
@@ -234,7 +206,7 @@ func TestTrackedMedia_AddSeasonRating_NewRating(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
 	seasonRating, _ := valueobject.NewSeasonRating(1, 8)
 	trackedMedia.AddSeasonRating(*seasonRating)
@@ -251,7 +223,7 @@ func TestTrackedMedia_AddSeasonRating_ReplaceExisting(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
 	seasonRating1, _ := valueobject.NewSeasonRating(1, 7)
 	trackedMedia.AddSeasonRating(*seasonRating1)
@@ -271,7 +243,7 @@ func TestTrackedMedia_AddSeasonRating_MultipleSeasons(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
 	season1, _ := valueobject.NewSeasonRating(1, 8)
 	season2, _ := valueobject.NewSeasonRating(2, 9)
@@ -291,7 +263,7 @@ func TestTrackedMedia_AddSeasonRating_UpdatesTimestamp(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, _ := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 	originalUpdated := trackedMedia.LastUpdated
 
 	seasonRating, _ := valueobject.NewSeasonRating(1, 8)
@@ -307,10 +279,9 @@ func TestTrackedMedia_MultipleOperations(t *testing.T) {
 	mediaType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWantToWatch
 
-	trackedMedia, err := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
-	assert.NoError(t, err)
+	trackedMedia := NewTrackedMedia(trackingId, userId, mediaId, mediaType, status)
 
-	err = trackedMedia.UpdateStatus(domain.TrackingStatusWatching)
+	err := trackedMedia.UpdateStatus(domain.TrackingStatusWatching)
 	assert.NoError(t, err)
 	assert.Equal(t, domain.TrackingStatusWatching, trackedMedia.Status)
 

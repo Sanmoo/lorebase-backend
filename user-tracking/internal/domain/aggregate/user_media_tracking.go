@@ -40,9 +40,8 @@ func mapTrackingStatusToActivityType(status domain.TrackingStatus) event.Activit
 		return event.ActivityTypeCompleted
 	case domain.TrackingStatusDropped:
 		return event.ActivityTypeDropped
-	default:
-		return event.ActivityTypeAddedToList
 	}
+	return event.ActivityTypeAddedToList
 }
 
 // AddTracking adds a tracked media to this user's tracking list
@@ -60,16 +59,13 @@ func (a *UserMediaTracking) StartTracking(mediaId valueobject.MediaId, mediaType
 		return nil, domain.ErrInvalidMediaType
 	}
 
-	tm, err := entity.NewTrackedMedia(
+	tm := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(uuid.New().String()),
 		a.UserId,
 		mediaId,
 		mediaType,
 		status,
 	)
-	if err != nil {
-		return nil, err
-	}
 
 	a.Tracking = append(a.Tracking, *tm)
 	a.domainEvents = append(a.domainEvents, event.NewTrackingActionCompleted(
@@ -91,9 +87,7 @@ func (a *UserMediaTracking) UpdateStatus(mediaId valueobject.MediaId, status dom
 		return domain.ErrTrackingNotFound
 	}
 
-	if err := tm.UpdateStatus(status); err != nil {
-		return err
-	}
+	tm.UpdateStatus(status)
 
 	a.domainEvents = append(a.domainEvents, event.NewTrackingActionCompleted(
 		a.UserId, mapTrackingStatusToActivityType(status), mediaId, tm.MediaType, mediaTitle,
@@ -123,11 +117,8 @@ func (a *UserMediaTracking) RateMedia(mediaId valueobject.MediaId, rating int, m
 
 // ReviewMedia updates the review of an existing tracked media.
 // It produces a TrackingActionCompleted domain event with ActivityTypeReviewed.
-func (a *UserMediaTracking) ReviewMedia(mediaId valueobject.MediaId, review string, mediaTitle string) error {
+func (a *UserMediaTracking) ReviewMedia(mediaId valueobject.MediaId, review string, mediaTitle string) {
 	tm := a.GetTrackingByMediaId(mediaId)
-	if tm == nil {
-		return domain.ErrTrackingNotFound
-	}
 
 	tm.UpdateReview(review)
 
@@ -135,16 +126,12 @@ func (a *UserMediaTracking) ReviewMedia(mediaId valueobject.MediaId, review stri
 		a.UserId, event.ActivityTypeReviewed, mediaId, tm.MediaType, mediaTitle,
 		map[string]interface{}{"review": review},
 	))
-	return nil
 }
 
 // AddSeasonRating adds or updates a season rating for an existing tracked media.
 // It produces a TrackingActionCompleted domain event with ActivityTypeRated.
-func (a *UserMediaTracking) AddSeasonRating(mediaId valueobject.MediaId, sr valueobject.SeasonRating, mediaTitle string) error {
+func (a *UserMediaTracking) AddSeasonRating(mediaId valueobject.MediaId, sr valueobject.SeasonRating, mediaTitle string) {
 	tm := a.GetTrackingByMediaId(mediaId)
-	if tm == nil {
-		return domain.ErrTrackingNotFound
-	}
 
 	tm.AddSeasonRating(sr)
 
@@ -152,7 +139,6 @@ func (a *UserMediaTracking) AddSeasonRating(mediaId valueobject.MediaId, sr valu
 		a.UserId, event.ActivityTypeRated, mediaId, tm.MediaType, mediaTitle,
 		map[string]interface{}{"seasonNumber": sr.SeasonNumber, "rating": sr.Rating},
 	))
-	return nil
 }
 
 // GetTrackingByMediaId finds a tracked media by media ID

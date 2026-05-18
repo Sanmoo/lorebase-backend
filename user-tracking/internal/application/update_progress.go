@@ -63,15 +63,11 @@ func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgre
 	}
 
 	if input.SeriesReview != nil {
-		if err := agg.ReviewMedia(input.MediaId, *input.SeriesReview, input.MediaTitle); err != nil {
-			return nil, err
-		}
+		agg.ReviewMedia(input.MediaId, *input.SeriesReview, input.MediaTitle)
 	}
 
 	for _, rating := range input.SeasonRatings {
-		if err := agg.AddSeasonRating(input.MediaId, rating, input.MediaTitle); err != nil {
-			return nil, err
-		}
+		agg.AddSeasonRating(input.MediaId, rating, input.MediaTitle)
 	}
 
 	// Save changes (tracking + domain events)

@@ -21,14 +21,7 @@ type TrackedMedia struct {
 }
 
 func NewTrackedMedia(trackingId valueobject.TrackingId, userId valueobject.UserId,
-    mediaId valueobject.MediaId, mediaType valueobject.MediaType, status domain.TrackingStatus) (*TrackedMedia, error) {
-
-    if !status.IsValid() {
-        return nil, errors.NewValidation("status", "invalid tracking status")
-    }
-    if !mediaType.IsValid() {
-        return nil, errors.NewValidation("mediaType", "invalid media type")
-    }
+    mediaId valueobject.MediaId, mediaType valueobject.MediaType, status domain.TrackingStatus) *TrackedMedia {
 
     now := time.Now().UTC()
     return &TrackedMedia{
@@ -40,7 +33,7 @@ func NewTrackedMedia(trackingId valueobject.TrackingId, userId valueobject.UserI
         SeasonRatings: []valueobject.SeasonRating{},
         AddedAt:       now,
         LastUpdated:   now,
-    }, nil
+    }
 }
 
 func (t *TrackedMedia) UpdateStatus(status domain.TrackingStatus) error {

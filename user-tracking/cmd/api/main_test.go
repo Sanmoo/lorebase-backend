@@ -65,14 +65,13 @@ func (m *mockTrackingRepository) CountByUserAndStatus(ctx context.Context, userI
 func makeTrackedMedia(t *testing.T, trackingID, userID, mediaID string, status domain.TrackingStatus) *entity.TrackedMedia {
 	t.Helper()
 
-	tracked, err := entity.NewTrackedMedia(
+	tracked := entity.NewTrackedMedia(
 		valueobject.NewTrackingId(trackingID),
 		valueobject.NewUserId(userID),
 		valueobject.NewMediaId(mediaID),
 		valueobject.MediaTypeSeries,
 		status,
 	)
-	assert.NoError(t, err)
 	return tracked
 }
 
