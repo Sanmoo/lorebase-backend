@@ -61,6 +61,16 @@ data "terraform_remote_state" "movie_catalog" {
   }
 }
 
+data "terraform_remote_state" "social_context" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "social-context/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "experience-bff-lambda-execution-role-${terraform.workspace}"
@@ -105,6 +115,31 @@ resource "aws_iam_role_policy_attachment" "lambda_invoke_url" {
   policy_arn = aws_iam_policy.lambda_invoke_url.arn
 }
 
+# IAM Policy for invoking SocialContext Lambda
+resource "aws_iam_policy" "social_context_invoke" {
+  name        = "experience-bff-social-context-invoke-${terraform.workspace}"
+  description = "Policy for experience-bff Lambda to invoke SocialContext"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "lambda:InvokeFunctionUrl",
+          "lambda:InvokeFunction"
+        ]
+        Resource = "*"
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "social_context_invoke" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.social_context_invoke.arn
+}
+
 # Attach basic Lambda execution policy (CloudWatch logs)
 resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   role       = aws_iam_role.lambda_execution.name
@@ -136,6 +171,7 @@ resource "aws_lambda_function" "experience_bff_api" {
       USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
       RECOMMENDATION_URL   = data.terraform_remote_state.recommendation.outputs.lambda_function_url
       MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
+      SOCIAL_CONTEXT_URL   = data.terraform_remote_state.social_context.outputs.lambda_function_url
     }
   }
 

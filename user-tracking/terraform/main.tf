@@ -45,12 +45,19 @@ data "terraform_remote_state" "movie_catalog" {
 
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
-  name           = "user-tracking-${terraform.workspace}"
-  billing_mode   = "PROVISIONED"
-  read_capacity  = 1
-  write_capacity = 1
-  hash_key       = "PK"
-  range_key      = "SK"
+  name             = "user-tracking-${terraform.workspace}"
+  billing_mode     = "PROVISIONED"
+  read_capacity    = 1
+  write_capacity   = 1
+  hash_key         = "PK"
+  range_key        = "SK"
+  stream_enabled   = true
+  stream_view_type = "NEW_IMAGE"
+
+  ttl {
+    attribute_name = "expiresAt"
+    enabled        = true
+  }
 
   attribute {
     name = "PK"
@@ -445,6 +452,17 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.user_tracking_api.function_name
   principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
+}
+
+# EventBridge Bus for user-tracking events
+resource "aws_cloudwatch_event_bus" "user_tracking" {
+  name = "user-tracking-events-${terraform.workspace}"
+
+  tags = {
+    Name        = "user-tracking-events-${terraform.workspace}"
+    Environment = terraform.workspace
+    Project     = "lorebase"
+  }
 }
 
 # Allow recommendation Lambda to invoke this Function URL via IAM auth

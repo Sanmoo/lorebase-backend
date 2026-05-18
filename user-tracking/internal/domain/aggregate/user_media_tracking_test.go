@@ -7,6 +7,7 @@ import (
 
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
@@ -137,4 +138,347 @@ func TestGetTrackingCount_AfterAdding(t *testing.T) {
 
 	agg.AddTracking(createTrackedMedia(t, "track-2", "user-123", "media-2", valueobject.MediaTypeMovie, domain.TrackingStatusWatching))
 	assert.Equal(t, 2, agg.GetTrackingCount())
+}
+
+func TestDomainEvents_EmptyInitially(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestStartTracking_ProducesDomainEvent(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	tm, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, tm)
+	assert.Equal(t, 1, agg.GetTrackingCount())
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 1)
+
+	evt, ok := events[0].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, userId, evt.UserId)
+	assert.Equal(t, event.ActivityTypeStartedWatching, evt.ActivityType)
+	assert.Equal(t, valueobject.NewMediaId("media-1"), evt.MediaId)
+	assert.Equal(t, valueobject.MediaTypeSeries, evt.MediaType)
+	assert.Equal(t, "Test Series", evt.MediaTitle)
+	assert.Equal(t, "WATCHING", evt.Metadata["status"])
+}
+
+func TestStartTracking_InvalidStatus(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	tm, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatus("INVALID"),
+		"Test Series",
+	)
+
+	assert.Error(t, err)
+	assert.Nil(t, tm)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestStartTracking_InvalidMediaType(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	tm, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaType("INVALID"),
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+
+	assert.Error(t, err)
+	assert.Nil(t, tm)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestStartTracking_AllStatuses(t *testing.T) {
+	statuses := []struct {
+		status       domain.TrackingStatus
+		expectedType event.ActivityType
+	}{
+		{domain.TrackingStatusWantToWatch, event.ActivityTypeAddedToList},
+		{domain.TrackingStatusWatching, event.ActivityTypeStartedWatching},
+		{domain.TrackingStatusCompleted, event.ActivityTypeCompleted},
+		{domain.TrackingStatusDropped, event.ActivityTypeDropped},
+	}
+
+	for _, s := range statuses {
+		t.Run(string(s.status), func(t *testing.T) {
+			userId := valueobject.NewUserId("user-123")
+			agg := NewUserMediaTracking(userId)
+
+			_, err := agg.StartTracking(
+				valueobject.NewMediaId("media-1"),
+				valueobject.MediaTypeSeries,
+				s.status,
+				"Test",
+			)
+			assert.NoError(t, err)
+
+			events := agg.DomainEvents()
+			assert.Len(t, events, 1)
+			evt, ok := events[0].(*event.TrackingActionCompleted)
+			assert.True(t, ok)
+			assert.Equal(t, s.expectedType, evt.ActivityType)
+		})
+	}
+}
+
+func TestUpdateStatus_ProducesDomainEvent(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+	assert.Len(t, agg.DomainEvents(), 1) // event from StartTracking
+
+	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusCompleted, "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeCompleted, evt.ActivityType)
+	assert.Equal(t, "COMPLETED", evt.Metadata["status"])
+}
+
+func TestUpdateStatus_NotFound(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	err := agg.UpdateStatus(valueobject.NewMediaId("nonexistent"), domain.TrackingStatusCompleted, "Test")
+	assert.Error(t, err)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestUpdateStatus_InvalidStatus(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+
+	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatus("INVALID"), "Test")
+	assert.Error(t, err)
+	assert.Len(t, agg.DomainEvents(), 1) // only the StartTracking event
+}
+
+func TestRateMedia_ProducesDomainEvent(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+
+	err = agg.RateMedia(valueobject.NewMediaId("media-1"), 8, "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeRated, evt.ActivityType)
+	assert.Equal(t, 8, evt.Metadata["rating"])
+}
+
+func TestRateMedia_NotFound(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	err := agg.RateMedia(valueobject.NewMediaId("nonexistent"), 8, "Test")
+	assert.Error(t, err)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestReviewMedia_ProducesDomainEvent(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+
+	err = agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Great series!", "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeReviewed, evt.ActivityType)
+	assert.Equal(t, "Great series!", evt.Metadata["review"])
+}
+
+func TestReviewMedia_NotFound(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	err := agg.ReviewMedia(valueobject.NewMediaId("nonexistent"), "Great!", "Test")
+	assert.Error(t, err)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestAddSeasonRating_ProducesDomainEvent(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+
+	sr, _ := valueobject.NewSeasonRating(1, 8)
+	err = agg.AddSeasonRating(valueobject.NewMediaId("media-1"), *sr, "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeRated, evt.ActivityType)
+	assert.Equal(t, 1, evt.Metadata["seasonNumber"])
+	assert.Equal(t, 8, evt.Metadata["rating"])
+}
+
+func TestAddSeasonRating_NotFound(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	sr, _ := valueobject.NewSeasonRating(1, 8)
+	err := agg.AddSeasonRating(valueobject.NewMediaId("nonexistent"), *sr, "Test")
+	assert.Error(t, err)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestMultipleCommands_AccumulatesEvents(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	// Start tracking
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWantToWatch,
+		"Test Series",
+	)
+	assert.NoError(t, err)
+
+	// Update status
+	err = agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusWatching, "Test Series")
+	assert.NoError(t, err)
+
+	// Rate
+	err = agg.RateMedia(valueobject.NewMediaId("media-1"), 9, "Test Series")
+	assert.NoError(t, err)
+
+	// Review
+	err = agg.ReviewMedia(valueobject.NewMediaId("media-1"), "Amazing!", "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 4)
+	assert.Equal(t, event.ActivityTypeAddedToList, events[0].(*event.TrackingActionCompleted).ActivityType)
+	assert.Equal(t, event.ActivityTypeStartedWatching, events[1].(*event.TrackingActionCompleted).ActivityType)
+	assert.Equal(t, event.ActivityTypeRated, events[2].(*event.TrackingActionCompleted).ActivityType)
+	assert.Equal(t, event.ActivityTypeReviewed, events[3].(*event.TrackingActionCompleted).ActivityType)
+}
+
+func TestDomainEvents_NotExported(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	// Verify the domainEvents field is not accessible from outside the package
+	// by checking that DomainEvents() returns a copy/slice (empty)
+	assert.Empty(t, agg.DomainEvents())
+
+	// Start tracking to produce events
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test",
+	)
+	assert.NoError(t, err)
+
+	// Verify events are accessible via DomainEvents()
+	assert.Len(t, agg.DomainEvents(), 1)
+}
+
+func TestStartTracking_MultipleMedia_ProducesEvents(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	_, err := agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWantToWatch,
+		"Series 1",
+	)
+	assert.NoError(t, err)
+
+	_, err = agg.StartTracking(
+		valueobject.NewMediaId("media-2"),
+		valueobject.MediaTypeMovie,
+		domain.TrackingStatusWatching,
+		"Movie 1",
+	)
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+	assert.Equal(t, "media-1", events[0].(*event.TrackingActionCompleted).MediaId.String())
+	assert.Equal(t, "media-2", events[1].(*event.TrackingActionCompleted).MediaId.String())
+}
+
+func TestAddTracking_DoesNotProduceEvent(t *testing.T) {
+	// AddTracking is a low-level method that should NOT produce domain events
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.AddTracking(createTrackedMedia(t, "track-1", "user-123", "media-1", valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch))
+
+	assert.Empty(t, agg.DomainEvents())
 }

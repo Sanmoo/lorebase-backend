@@ -18,6 +18,8 @@ type AuthManager struct {
 	client  *cip.Client
 	token   string
 	userID  string
+	token2 string
+	userID2 string
 	mu      sync.RWMutex
 }
 
@@ -101,6 +103,65 @@ func (a *AuthManager) UserID() string {
 	a.mu.RLock()
 	defer a.mu.RUnlock()
 	return a.userID
+}
+
+func (a *AuthManager) AuthenticateSecondUser() error {
+	if a.cfg.CognitoUsername2 == "" || a.cfg.CognitoPassword2 == "" {
+		return fmt.Errorf("E2E_COGNITO_USERNAME_2 and E2E_COGNITO_PASSWORD_2 must be set")
+	}
+
+	if a.client == nil {
+		awsCfg, err := config.LoadDefaultConfig(context.Background(),
+			config.WithRegion(a.cfg.AWSRegion),
+		)
+		if err != nil {
+			return fmt.Errorf("failed to load AWS config: %w", err)
+		}
+		a.client = cip.NewFromConfig(awsCfg)
+	}
+
+	input := &cip.InitiateAuthInput{
+		AuthFlow: "USER_PASSWORD_AUTH",
+		ClientId: aws.String(a.cfg.CognitoClientID),
+		AuthParameters: map[string]string{
+			"USERNAME": a.cfg.CognitoUsername2,
+			"PASSWORD": a.cfg.CognitoPassword2,
+		},
+	}
+
+	output, err := a.client.InitiateAuth(context.Background(), input)
+	if err != nil {
+		return fmt.Errorf("cognito InitiateAuth for second user failed: %w", err)
+	}
+
+	if output.AuthenticationResult == nil || output.AuthenticationResult.AccessToken == nil {
+		return fmt.Errorf("cognito response missing AccessToken for second user")
+	}
+
+	token := *output.AuthenticationResult.AccessToken
+	userID, err := extractSubFromJWT(token)
+	if err != nil {
+		return fmt.Errorf("failed to extract sub from token for second user: %w", err)
+	}
+
+	a.mu.Lock()
+	a.token2 = token
+	a.userID2 = userID
+	a.mu.Unlock()
+
+	return nil
+}
+
+func (a *AuthManager) Token2() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.token2
+}
+
+func (a *AuthManager) UserID2() string {
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.userID2
 }
 
 func (a *AuthManager) RefreshIfNeeded() error {

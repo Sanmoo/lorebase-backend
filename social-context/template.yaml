@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Social Context Service - SAM Template for Local Testing
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+    Runtime: provided.al2
+    Architectures:
+      - x86_64
+  HttpApi:
+    CorsConfiguration:
+      AllowOrigins:
+        - "*"
+      AllowMethods:
+        - GET
+        - POST
+        - PUT
+        - DELETE
+        - PATCH
+        - OPTIONS
+      AllowHeaders:
+        - authorization
+        - content-type
+        - x-request-id
+      ExposeHeaders:
+        - x-request-id
+      MaxAge: 300
+
+Resources:
+  SocialContextApi:
+    Type: AWS::Serverless::Function
+    Properties:
+      FunctionName: social-context-local
+      CodeUri: bin/
+      Handler: bootstrap
+      Environment:
+        Variables:
+          TABLE_NAME: social-context-local
+          AWS_REGION: us-east-1
+          USER_TRACKING_URL: http://172.17.0.1:3001
+      Events:
+        ApiEvent:
+          Type: HttpApi
+          Properties:
+            Path: /{proxy+}
+            Method: ANY
+
+Outputs:
+  SocialContextApiUrl:
+    Description: API Gateway endpoint URL for local testing
+    Value: !Sub "http://localhost:3005"
+  SocialContextFunction:
+    Description: Social Context Lambda Function ARN
+    Value: !GetAtt SocialContextApi.Arn

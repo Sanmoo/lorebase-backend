@@ -9,6 +9,7 @@ import (
 
 	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
@@ -45,8 +46,8 @@ func (m *MockTrackingRepository) ListByStatus(ctx context.Context, status domain
 	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
-	args := m.Called(ctx, tracking)
+func (m *MockTrackingRepository) Save(ctx context.Context, agg *aggregate.UserMediaTracking) error {
+	args := m.Called(ctx, agg)
 	return args.Error(0)
 }
 
@@ -98,7 +99,7 @@ func TestStartTrackingUseCase_Execute_Success(t *testing.T) {
 
 	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -240,7 +241,7 @@ func TestStartTrackingUseCase_Execute_NotFoundErrorAllowed(t *testing.T) {
 	// Simulate not found error (which means user is not tracking this media yet)
 	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -363,7 +364,7 @@ func TestStartTrackingUseCase_Execute_SaveError(t *testing.T) {
 
 	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(assert.AnError)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(assert.AnError)
 
 	// Act
 	output, err := useCase.Execute(ctx, input)
@@ -404,7 +405,7 @@ func TestStartTrackingUseCase_Execute_AllStatuses(t *testing.T) {
 
 			mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
 			mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
-			mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+			mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 			// Act
 			output, err := useCase.Execute(ctx, input)

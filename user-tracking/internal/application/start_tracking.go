@@ -2,9 +2,9 @@ package application
 
 import (
 	"context"
-	"github.com/google/uuid"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
@@ -26,10 +26,11 @@ func NewStartTrackingUseCase(
 }
 
 type StartTrackingInput struct {
-	UserId    valueobject.UserId
-	MediaId   valueobject.MediaId
-	MediaType valueobject.MediaType
-	Status    domain.TrackingStatus
+	UserId     valueobject.UserId
+	MediaId    valueobject.MediaId
+	MediaType  valueobject.MediaType
+	Status     domain.TrackingStatus
+	MediaTitle string
 }
 
 type StartTrackingOutput struct {
@@ -63,20 +64,20 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 		return nil, errors.NewConflict("user is already tracking this media")
 	}
 
-	// Create new tracking ID
-	trackingId := valueobject.NewTrackingId(uuid.New().String())
-
-	// Create new tracked media
-	trackedMedia, _ := entity.NewTrackedMedia(
-		trackingId,
-		input.UserId,
+	// Create aggregate and start tracking
+	agg := aggregate.NewUserMediaTracking(input.UserId)
+	trackedMedia, err := agg.StartTracking(
 		input.MediaId,
 		input.MediaType,
 		input.Status,
+		input.MediaTitle,
 	)
+	if err != nil {
+		return nil, err
+	}
 
-	// Save to repository
-	if err := uc.repository.Save(ctx, trackedMedia); err != nil {
+	// Save aggregate (tracking + domain events)
+	if err := uc.repository.Save(ctx, agg); err != nil {
 		return nil, err
 	}
 

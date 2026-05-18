@@ -3,6 +3,7 @@ package ports
 import (
 	"context"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
@@ -13,7 +14,7 @@ type TrackingRepository interface {
 	ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error)
 	ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error)
 	CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error)
-	Save(ctx context.Context, tracking *entity.TrackedMedia) error
+	Save(ctx context.Context, aggregate *aggregate.UserMediaTracking) error
 	Delete(ctx context.Context, id valueobject.TrackingId) error
 }
 

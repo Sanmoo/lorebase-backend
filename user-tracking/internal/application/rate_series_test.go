@@ -43,7 +43,7 @@ func TestRateSeriesUseCase_Execute_RateSeriesOnly(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -66,7 +66,7 @@ func TestRateSeriesUseCase_Execute_RateSeasonsOnly(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -92,7 +92,7 @@ func TestRateSeriesUseCase_Execute_RateBoth(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -174,7 +174,7 @@ func TestRateSeriesUseCase_Execute_SaveError(t *testing.T) {
 	}
 
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(assert.AnError)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -197,7 +197,7 @@ func TestRateSeriesUseCase_Execute_InvalidSeasonRating(t *testing.T) {
 	// The use case saves season ratings without additional validation;
 	// validation is expected at construction via NewSeasonRating.
 	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
-	mockRepo.On("Save", ctx, mock.AnythingOfType("*entity.TrackedMedia")).Return(nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
 
 	output, err := useCase.Execute(ctx, input)
 

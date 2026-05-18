@@ -1,0 +1,53 @@
+package application
+
+import (
+	"context"
+
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
+)
+
+type GetFeedInput struct {
+	UserId valueobject.UserId
+	Limit  int
+}
+
+type GetFeedOutput struct {
+	Items   []*entity.ActivityEvent
+	HasMore bool
+}
+
+type GetFeedUseCase struct {
+	repo ports.SocialRepository
+}
+
+func NewGetFeedUseCase(repo ports.SocialRepository) *GetFeedUseCase {
+	return &GetFeedUseCase{repo: repo}
+}
+
+func (uc *GetFeedUseCase) Execute(ctx context.Context, input GetFeedInput) (*GetFeedOutput, error) {
+	if input.Limit == 0 {
+		input.Limit = 20
+	}
+	following, err := uc.repo.ListFollowing(ctx, input.UserId, 1000)
+	if err != nil {
+		return nil, err
+	}
+	if len(following) == 0 {
+		return &GetFeedOutput{Items: []*entity.ActivityEvent{}, HasMore: false}, nil
+	}
+	followedIds := make([]valueobject.UserId, len(following))
+	for i, f := range following {
+		followedIds[i] = f.FollowedId
+	}
+	events, err := uc.repo.GetFeed(ctx, followedIds, input.Limit)
+	if err != nil {
+		return nil, err
+	}
+	hasMore := len(events) >= input.Limit
+	if events == nil {
+		events = []*entity.ActivityEvent{}
+	}
+	return &GetFeedOutput{Items: events, HasMore: hasMore}, nil
+}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
@@ -27,6 +28,7 @@ type UpdateProgressInput struct {
 	SeriesRating  *int                       // Optional: update media rating (1-10)
 	SeriesReview  *string                    // Optional: update media review
 	SeasonRatings []valueobject.SeasonRating // Optional: add/update season ratings
+	MediaTitle    string                     // Optional: media title for domain events
 }
 
 type UpdateProgressOutput struct {
@@ -43,36 +45,44 @@ func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgre
 		return nil, errors.NewNotFound("tracking")
 	}
 
-	// Update status if provided
+	// Create aggregate and add existing tracking
+	agg := aggregate.NewUserMediaTracking(input.UserId)
+	agg.AddTracking(*trackedMedia)
+
+	// Apply updates via aggregate commands (which produce domain events)
 	if input.Status != nil {
-		if err := trackedMedia.UpdateStatus(*input.Status); err != nil {
+		if err := agg.UpdateStatus(input.MediaId, *input.Status, input.MediaTitle); err != nil {
 			return nil, err
 		}
 	}
 
-	// Update media rating if provided
 	if input.SeriesRating != nil {
-		if err := trackedMedia.UpdateRating(*input.SeriesRating); err != nil {
+		if err := agg.RateMedia(input.MediaId, *input.SeriesRating, input.MediaTitle); err != nil {
 			return nil, err
 		}
 	}
 
-	// Update media review if provided
 	if input.SeriesReview != nil {
-		trackedMedia.UpdateReview(*input.SeriesReview)
+		if err := agg.ReviewMedia(input.MediaId, *input.SeriesReview, input.MediaTitle); err != nil {
+			return nil, err
+		}
 	}
 
-	// Add/update season ratings
 	for _, rating := range input.SeasonRatings {
-		trackedMedia.AddSeasonRating(rating)
+		if err := agg.AddSeasonRating(input.MediaId, rating, input.MediaTitle); err != nil {
+			return nil, err
+		}
 	}
 
-	// Save changes
-	if err := uc.repository.Save(ctx, trackedMedia); err != nil {
+	// Save changes (tracking + domain events)
+	if err := uc.repository.Save(ctx, agg); err != nil {
 		return nil, err
 	}
 
+	// Get the updated tracking from the aggregate
+	updated := agg.GetTrackingByMediaId(input.MediaId)
+
 	return &UpdateProgressOutput{
-		Tracking: trackedMedia,
+		Tracking: updated,
 	}, nil
 }

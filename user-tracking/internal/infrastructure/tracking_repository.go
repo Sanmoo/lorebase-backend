@@ -12,7 +12,9 @@ import (
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
@@ -27,6 +29,19 @@ func NewTrackingDynamoRepository(client sharedaws.DynamoDBClient, tableName stri
 		client:    client,
 		tableName: tableName,
 	}
+}
+
+type outboxRecord struct {
+	PK        string `dynamodbav:"PK"`
+	SK        string `dynamodbav:"SK"`
+	EventId   string `dynamodbav:"eventId"`
+	EventType string `dynamodbav:"eventType"`
+	UserId    string `dynamodbav:"userId"`
+	MediaId   string `dynamodbav:"mediaId"`
+	MediaType string `dynamodbav:"mediaType"`
+	Metadata  string `dynamodbav:"metadata"`
+	CreatedAt string `dynamodbav:"createdAt"`
+	ExpiresAt int64  `dynamodbav:"expiresAt"`
 }
 
 type trackingRecord struct {
@@ -315,13 +330,45 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 	return int(result.Count), nil
 }
 
-func (r *TrackingDynamoRepository) Save(ctx context.Context, tracking *entity.TrackedMedia) error {
-	record := r.toRecord(tracking)
-	item, _ := attributevalue.MarshalMap(record)
+func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.UserMediaTracking) error {
+	if len(agg.Tracking) == 0 {
+		return errors.NewValidation("tracking", "no tracked media to save")
+	}
 
-	_, err := r.client.PutItem(ctx, &dynamodb.PutItemInput{
-		TableName: aws.String(r.tableName),
-		Item:      item,
+	// Build transact write items
+	var transactItems []types.TransactWriteItem
+
+	// Add tracking record for the first tracked media
+	tracking := agg.Tracking[0]
+	record := r.toRecord(&tracking)
+	trackingItem, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return err
+	}
+	transactItems = append(transactItems, types.TransactWriteItem{
+		Put: &types.Put{
+			TableName: aws.String(r.tableName),
+			Item:      trackingItem,
+		},
+	})
+
+	// Add outbox records for each domain event
+	for _, dEvent := range agg.DomainEvents() {
+		outbox := r.toOutboxRecord(agg.UserId, dEvent)
+		outboxItem, err := attributevalue.MarshalMap(outbox)
+		if err != nil {
+			return err
+		}
+		transactItems = append(transactItems, types.TransactWriteItem{
+			Put: &types.Put{
+				TableName: aws.String(r.tableName),
+				Item:      outboxItem,
+			},
+		})
+	}
+
+	_, err = r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
+		TransactItems: transactItems,
 	})
 	return err
 }
@@ -340,6 +387,35 @@ func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.Tr
 		},
 	})
 	return err
+}
+
+func (r *TrackingDynamoRepository) toOutboxRecord(userId valueobject.UserId, dEvent event.DomainEvent) outboxRecord {
+	tac, ok := dEvent.(*event.TrackingActionCompleted)
+	if !ok {
+		return outboxRecord{
+			PK:        fmt.Sprintf("USER#%s", userId.String()),
+			SK:        fmt.Sprintf("OUTBOX#%d#%s", dEvent.OccurredOn().UnixNano(), dEvent.EventId()),
+			EventId:   dEvent.EventId(),
+			EventType: "UNKNOWN",
+			UserId:    userId.String(),
+			ExpiresAt: dEvent.OccurredOn().Unix() + 300,
+		}
+	}
+
+	metaStr := fmt.Sprintf("%v", tac.Metadata)
+
+	return outboxRecord{
+		PK:        fmt.Sprintf("USER#%s", userId.String()),
+		SK:        fmt.Sprintf("OUTBOX#%d#%s", dEvent.OccurredOn().UnixNano(), dEvent.EventId()),
+		EventId:   dEvent.EventId(),
+		EventType: string(tac.ActivityType),
+		UserId:    userId.String(),
+		MediaId:   tac.MediaId.String(),
+		MediaType: string(tac.MediaType),
+		Metadata:  metaStr,
+		CreatedAt: dEvent.OccurredOn().Format(time.RFC3339),
+		ExpiresAt: dEvent.OccurredOn().Unix() + 300,
+	}
 }
 
 func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingRecord {

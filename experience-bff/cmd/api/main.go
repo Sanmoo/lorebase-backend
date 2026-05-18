@@ -9,12 +9,12 @@ import (
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
 	"github.com/aws/aws-sdk-go-v2/config"
-	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
-	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/aggregator"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/handlers"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/middleware"
+	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 	"github.com/lorebase/lorebase-backend/shared/pkg/i18n"
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 )
@@ -24,6 +24,7 @@ var (
 	seriesCatalogClient  *clients.SeriesCatalogClient
 	userTrackingClient   *clients.UserTrackingClient
 	recommendationClient *clients.RecommendationClient
+	socialClient         *clients.SocialClient
 
 	// Handlers
 	dashboardHandler      *handlers.DashboardHandler
@@ -31,6 +32,7 @@ var (
 	movieHandler          *handlers.MovieHandler
 	trackingHandler       *handlers.TrackingHandler
 	recommendationHandler *handlers.RecommendationHandler
+	socialHandler         *handlers.SocialHandler
 )
 
 func init() {
@@ -59,6 +61,7 @@ func init() {
 	movieCatalogURL := os.Getenv("MOVIE_CATALOG_URL")
 	userTrackingURL := os.Getenv("USER_TRACKING_URL")
 	recommendationURL := os.Getenv("RECOMMENDATION_URL")
+	socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL")
 
 	// Initialize clients
 	if seriesCatalogURL != "" {
@@ -84,10 +87,16 @@ func init() {
 	trackingHandler = handlers.NewTrackingHandler(userTrackingClient, log)
 	recommendationHandler = handlers.NewRecommendationHandler(recommendationClient, seriesCatalogClient, log)
 
+	if socialContextURL != "" {
+		socialClient = clients.NewSocialClient(lambdaClient, socialContextURL)
+		socialHandler = handlers.NewSocialHandler(socialClient, log)
+	}
+
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"seriesCatalogOK":  seriesCatalogClient != nil,
 		"userTrackingOK":   userTrackingClient != nil,
 		"recommendationOK": recommendationClient != nil,
+		"socialOK":         socialClient != nil,
 	})
 }
 
@@ -229,6 +238,48 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if path == "/recommendation/next" && method == "GET" {
 		resp, handlerErr := recommendationHandler.Handle(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+	}
+
+	// Social routes
+	if socialHandler != nil {
+		// /users/* → profile, follow, following, followers
+		if strings.HasPrefix(path, "/users") {
+			if strings.HasSuffix(path, "/following") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleListFollowing(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/followers") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleListFollowers(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/follow") && method == "POST" {
+				resp, handlerErr := socialHandler.HandleFollow(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/follow") && method == "DELETE" {
+				resp, handlerErr := socialHandler.HandleUnfollow(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			// Profile routes: GET /users/{id} and PUT /users
+			if path == "/users" && method == "PUT" {
+				resp, handlerErr := socialHandler.HandleUpdateProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if path != "/users" && path != "/users/" && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+		}
+		// /feed → getFeed
+		if path == "/feed" && method == "GET" {
+			resp, handlerErr := socialHandler.HandleGetFeed(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+		}
+		// /discover → discover
+		if path == "/discover" && method == "GET" {
+			resp, handlerErr := socialHandler.HandleDiscover(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+		}
 	}
 
 	return middleware.ApplyCORSHeaders(

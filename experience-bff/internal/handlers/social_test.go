@@ -1,0 +1,498 @@
+package handlers
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"testing"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
+)
+
+// MockSocialOperator is a mock implementation of clients.SocialOperator.
+type MockSocialOperator struct {
+	mock.Mock
+}
+
+func (m *MockSocialOperator) GetProfile(ctx context.Context, userId, authToken string) (*clients.ProfileResponse, error) {
+	args := m.Called(ctx, userId, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) UpdateProfile(ctx context.Context, body clients.UpdateProfileBody, authToken string) (*clients.ProfileResponse, error) {
+	args := m.Called(ctx, body, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) Follow(ctx context.Context, userId, authToken string) error {
+	args := m.Called(ctx, userId, authToken)
+	return args.Error(0)
+}
+
+func (m *MockSocialOperator) Unfollow(ctx context.Context, userId, authToken string) error {
+	args := m.Called(ctx, userId, authToken)
+	return args.Error(0)
+}
+
+func (m *MockSocialOperator) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
+	args := m.Called(ctx, userId, page, limit, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ListResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
+	args := m.Called(ctx, userId, page, limit, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ListResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetFeed(ctx context.Context, page, limit int, authToken string) (*clients.FeedResponse, error) {
+	args := m.Called(ctx, page, limit, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.FeedResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) Discover(ctx context.Context, limit int, authToken string) (*clients.DiscoveryResponse, error) {
+	args := m.Called(ctx, limit, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.DiscoveryResponse), args.Error(1)
+}
+
+// ── GetProfile tests ────────────────────────────────
+
+func TestSocialHandler_HandleGetProfile_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfile", mock.Anything, "target-1", "tok").
+		Return(&clients.ProfileResponse{
+			UserId: "target-1", Username: "janedoe", DisplayName: "Jane Doe",
+		}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/target-1",
+	}
+	resp, err := h.HandleGetProfile(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var profile clients.ProfileResponse
+	json.Unmarshal([]byte(resp.Body), &profile)
+	assert.Equal(t, "janedoe", profile.Username)
+}
+
+func TestSocialHandler_HandleGetProfile_MissingID(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/"}
+	resp, _ := h.HandleGetProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfile_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfile", mock.Anything, "target-1", "").Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/target-1"}
+	resp, _ := h.HandleGetProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── UpdateProfile tests ─────────────────────────────
+
+func TestSocialHandler_HandleUpdateProfile_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	body := clients.UpdateProfileBody{DisplayName: "New Name", Bio: "New bio"}
+	mockClient.On("UpdateProfile", mock.Anything, body, "tok").
+		Return(&clients.ProfileResponse{UserId: "u1", DisplayName: "New Name", Bio: "New bio"}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	reqBody, _ := json.Marshal(body)
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		Body: string(reqBody),
+	}
+	resp, err := h.HandleUpdateProfile(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var profile clients.ProfileResponse
+	json.Unmarshal([]byte(resp.Body), &profile)
+	assert.Equal(t, "New Name", profile.DisplayName)
+}
+
+func TestSocialHandler_HandleUpdateProfile_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleUpdateProfile(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUpdateProfile_InvalidBody(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		Body: "invalid json",
+	}
+	resp, _ := h.HandleUpdateProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUpdateProfile_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("UpdateProfile", mock.Anything, mock.Anything, "tok").Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		Body: `{"displayName":"test"}`,
+	}
+	resp, _ := h.HandleUpdateProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── Follow tests ────────────────────────────────────
+
+func TestSocialHandler_HandleFollow_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Follow", mock.Anything, "target-1", "tok").Return(nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/target-1/follow",
+	}
+	resp, err := h.HandleFollow(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, "followed")
+}
+
+func TestSocialHandler_HandleFollow_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleFollow(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleFollow_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Follow", mock.Anything, "target-1", "tok").Return(assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/target-1/follow",
+	}
+	resp, _ := h.HandleFollow(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── Unfollow tests ──────────────────────────────────
+
+func TestSocialHandler_HandleUnfollow_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Unfollow", mock.Anything, "target-1", "tok").Return(nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/target-1/follow",
+	}
+	resp, err := h.HandleUnfollow(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, "unfollowed")
+}
+
+func TestSocialHandler_HandleUnfollow_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleUnfollow(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUnfollow_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Unfollow", mock.Anything, "target-1", "tok").Return(assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/target-1/follow",
+	}
+	resp, _ := h.HandleUnfollow(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── ListFollowing tests ─────────────────────────────
+
+func TestSocialHandler_HandleListFollowing_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 1, 10, "tok").
+		Return(&clients.ListResponse{
+			Items:      []clients.FollowItem{{UserId: "u-2", Username: "user2"}},
+			TotalCount: 1, Page: 1, Limit: 10,
+		}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/user-1/following",
+	}
+	resp, err := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var list clients.ListResponse
+	json.Unmarshal([]byte(resp.Body), &list)
+	assert.Len(t, list.Items, 1)
+}
+
+func TestSocialHandler_HandleListFollowing_MissingID(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users//following"}
+	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleListFollowing_WithPagination(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 2, 20, "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 2, Limit: 20}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath:               "/users/user-1/following",
+		QueryStringParameters: map[string]string{"page": "2", "limit": "20"},
+	}
+	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// ── ListFollowers tests ─────────────────────────────
+
+func TestSocialHandler_HandleListFollowers_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowers", mock.Anything, "user-1", 1, 10, "tok").
+		Return(&clients.ListResponse{
+			Items:      []clients.FollowItem{{UserId: "u-3", Username: "user3"}},
+			TotalCount: 1, Page: 1, Limit: 10,
+		}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		RawPath: "/users/user-1/followers",
+	}
+	resp, err := h.HandleListFollowers(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleListFollowers_MissingID(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users//followers"}
+	resp, _ := h.HandleListFollowers(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+// ── GetFeed tests ───────────────────────────────────
+
+func TestSocialHandler_HandleGetFeed_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").
+		Return(&clients.FeedResponse{
+			Items: []clients.FeedItem{
+				{ID: "f-1", User: clients.FeedUser{UserId: "u-1"}, Action: "WATCHED"},
+			},
+			TotalCount: 1, Page: 1, Limit: 10,
+		}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+	}
+	resp, err := h.HandleGetFeed(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var feed clients.FeedResponse
+	json.Unmarshal([]byte(resp.Body), &feed)
+	assert.Len(t, feed.Items, 1)
+	assert.Equal(t, "f-1", feed.Items[0].ID)
+}
+
+func TestSocialHandler_HandleGetFeed_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleGetFeed(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetFeed_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+	}
+	resp, _ := h.HandleGetFeed(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── Discover tests ──────────────────────────────────
+
+func TestSocialHandler_HandleDiscover_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Discover", mock.Anything, 10, "tok").
+		Return(&clients.DiscoveryResponse{
+			Items: []clients.DiscoveryItem{
+				{UserId: "u-new", Username: "newuser", Bio: "Hello!"},
+			},
+			Total: 1,
+		}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+	}
+	resp, err := h.HandleDiscover(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var disco clients.DiscoveryResponse
+	json.Unmarshal([]byte(resp.Body), &disco)
+	assert.Len(t, disco.Items, 1)
+	assert.Equal(t, "newuser", disco.Items[0].Username)
+}
+
+func TestSocialHandler_HandleDiscover_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleDiscover(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleDiscover_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Discover", mock.Anything, 10, "tok").Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+	}
+	resp, _ := h.HandleDiscover(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleDiscover_CustomLimit(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("Discover", mock.Anything, 5, "tok").
+		Return(&clients.DiscoveryResponse{Items: []clients.DiscoveryItem{}, Total: 0}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		QueryStringParameters: map[string]string{"limit": "5"},
+	}
+	resp, _ := h.HandleDiscover(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+// ── Constructor test ────────────────────────────────
+
+func TestNewSocialHandler(t *testing.T) {
+	h := NewSocialHandler(nil, &mockLogger{})
+	assert.NotNil(t, h)
+}
