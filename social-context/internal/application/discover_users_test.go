@@ -378,3 +378,81 @@ func TestDiscoverUsersUseCase_MoreCandidatesThanLimit(t *testing.T) {
 		t.Errorf("expected 20 items (default limit), got %d", len(result.Items))
 	}
 }
+
+func TestDiscoverUsersUseCase_NegativeLimit(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			if limit != 1000 {
+				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
+			}
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{},
+				RecentMedia: nil,
+				Total:       0,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	// Negative limit should be treated same as zero (use default 20)
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: -1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Items == nil {
+		t.Error("expected non-nil Items")
+	}
+}
+
+func TestDiscoverUsersUseCase_ExactlyLimit(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	profiles := make([]*aggregate.UserProfile, 3)
+	for i := range profiles {
+		id := valueobject.NewUserId(fmt.Sprintf("user-%d", i))
+		profiles[i] = aggregate.NewUserProfile(id, fmt.Sprintf("User %d", i), fmt.Sprintf("avatar-%d", i), true)
+	}
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return profiles, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	// Exactly 3 candidates with Limit: 3 → should NOT truncate
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 3 {
+		t.Errorf("expected 3 items (exactly limit, no truncation), got %d", len(result.Items))
+	}
+}
