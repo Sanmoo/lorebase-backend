@@ -135,8 +135,18 @@ flowchart TB
    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    cd ..
 
+   # Build movie-catalog
+   cd movie-catalog
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+   cd ..
+
    # Build user-tracking
    cd user-tracking
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+   cd ..
+
+   # Build social-context
+   cd social-context
    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    cd ..
 
@@ -154,7 +164,9 @@ flowchart TB
 
    ```bash
    cd series-catalog && make build
+   cd ../movie-catalog && make build
    cd ../user-tracking && make build
+   cd ../social-context && make build
    cd ../recommendation && make build
    cd ../experience-bff && make build
    zip -j bin/bootstrap.zip bin/bootstrap
@@ -566,85 +578,228 @@ All errors follow a consistent format:
 
 ### Prerequisites
 
-1. AWS account with appropriate permissions
-2. Terraform backend configured (optional, for team collaboration)
-3. TMDB API key
+- AWS account with appropriate permissions
+- Terraform installed (1.5+)
+- TMDB API key
 
-### Deployment Checklist
+### Required Environment Variables
 
-- [ ] AWS CLI configured with credentials
-- [ ] Terraform installed (1.5+)
-- [ ] TMDB_API_KEY environment variable set
-- [ ] COGNITO_USER_POOL_ID environment variable set
-- [ ] COGNITO_CLIENT_ID environment variable set
-- [ ] All Lambda functions built
-- [ ] Terraform backend configured (optional)
+| Variable | Required For |
+|----------|-------------|
+| `TMDB_API_KEY` | series-catalog, movie-catalog |
+| `COGNITO_USER_POOL_ID` | user-tracking, social-context, recommendation, experience-bff |
+| `COGNITO_CLIENT_ID` | user-tracking, social-context, recommendation, experience-bff |
 
-### Step-by-Step Deployment
+### Service Dependency Graph
 
-#### 1. Deploy Domain Contexts First
+Cada serviço é um módulo Terraform independente. A ordem de deploy é determinada
+por dois tipos de dependência:
 
-**Series Catalog:**
+1. **Remote state** (`data.terraform_remote_state`) — o Terraform de um serviço lê
+o state de outro para obter a URL da Lambda upstream.
+2. **IAM permissions** (`aws_lambda_permission`) — um serviço cria permissão para
+que a IAM Role de outro serviço possa invocá-lo. A Role precisa existir primeiro.
+
+| Serviço | Remote State Deps | Permissão IAM para Role de |
+|---------|-------------------|---------------------------|
+| series-catalog | Nenhuma | experience-bff |
+| movie-catalog | Nenhuma | experience-bff, user-tracking |
+| user-tracking | series-catalog, movie-catalog | experience-bff, recommendation |
+| social-context | user-tracking | experience-bff |
+| recommendation | user-tracking | experience-bff |
+| experience-bff | series-catalog, user-tracking, recommendation, movie-catalog, social-context | — (é o BFF, não dá permissão para ninguém) |
+
+### Deployment Order (Camadas)
+
+```mermaid
+flowchart TD
+    subgraph L0["Camada 0 — Foundation"]
+        SC["series-catalog"]
+        MC["movie-catalog"]
+    end
+
+    subgraph L1["Camada 1 — Domain Contexts"]
+        UT["user-tracking<br/>lê: series-catalog, movie-catalog"]
+        SX["social-context<br/>lê: user-tracking"]
+    end
+
+    subgraph L2["Camada 2 — Domain Context"]
+        REC["recommendation<br/>lê: user-tracking"]
+    end
+
+    subgraph L3["Camada 3 — BFF (Aggregator)"]
+        BFF["experience-bff<br/>lê: todos os 5 serviços"]
+    end
+
+    SC --> UT
+    MC --> UT
+    UT --> SX
+    UT --> REC
+    SC --> BFF
+    MC --> BFF
+    UT --> BFF
+    SX --> BFF
+    REC --> BFF
+```
+
+### Why This Order Matters
+
+1. **Remote state**: `data.terraform_remote_state` no Terraform lê o state do
+   serviço upstream do S3. Se o state não existe (serviço nunca foi deployado),
+   o `terraform plan` falha.
+2. **IAM Roles**: `aws_lambda_permission` referencia a IAM Role de outro serviço
+   por ARN (ex.: `experience-bff-lambda-execution-role-dev`). Se a Role ainda
+   não existe na conta, a criação da permissão falha.
+3. **Sequencial seguro**: `make deploy` executa a ordem acima para garantir que
+   cada serviço encontra suas dependências.
+4. **Paralelo**: `make deploy-parallel` é mais rápido, mas assume que todas as
+   Roles já existem (indicado para updates após o primeiro deploy completo).
+5. **QA 2-pass**: `make deploy-qa` executa **duas passagens** — a primeira cria
+   os recursos (algumas permissões IAM podem falhar), a segunda aplica as
+   permissões restantes.
+
+### Deployment Methods
+
+#### A. Sequential Deploy (recomendado para primeira implantação)
+
+```bash
+make deploy
+```
+
+Isto executa internamente:
+
+```
+make build-all          # Build todos os 6 serviços em paralelo
+make deploy-series-catalog    # Camada 0 — Foundation
+deploy-user-tracking         # Camada 1 — Domain (lê series-catalog + movie-catalog)
+deploy-social-context        # Camada 1 — Domain (lê user-tracking)
+deploy-recommendation        # Camada 2 — Domain (lê user-tracking)
+deploy-experience-bff        # Camada 3 — BFF (lê todos)
+deploy-movie-catalog         # Camada 0 — Foundation (pode ser antes também)
+```
+
+#### B. Parallel Deploy (para updates após tudo já existir)
+
+```bash
+make deploy-parallel
+```
+
+Deploya todos os 6 serviços simultaneamente. Mais rápido, mas requer que as
+IAM Roles já existam na conta.
+
+#### C. Deploy Manual (serviço por serviço)
+
+Se preferir executar o Terraform manualmente, a ordem deve ser:
+
+**1. Foundation — series-catalog**
 
 ```bash
 cd series-catalog/terraform
+export TF_WORKSPACE=dev
+export TMDB_API_KEY=your_key
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan -var="tmdb_api_key=$TMDB_API_KEY"
-terraform apply tfplan
-rm tfplan
+terraform apply -auto-approve -var="tmdb_api_key=$TMDB_API_KEY"
 cd ../..
 ```
 
-**User Tracking:**
+**2. Foundation — movie-catalog**
+
+```bash
+cd movie-catalog/terraform
+export TF_WORKSPACE=dev
+export TMDB_API_KEY=your_key
+terraform init
+terraform workspace select dev || terraform workspace new dev
+terraform apply -auto-approve -var="tmdb_api_key=$TMDB_API_KEY"
+cd ../..
+```
+
+**3. Domain — user-tracking** (lê remote state de series-catalog e movie-catalog)
 
 ```bash
 cd user-tracking/terraform
+export TF_WORKSPACE=dev
+export COGNITO_USER_POOL_ID=your_pool_id
+export COGNITO_CLIENT_ID=your_client_id
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan \
+terraform apply -auto-approve \
   -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
   -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
-terraform apply tfplan
-rm tfplan
 cd ../..
 ```
 
-**Recommendation:**
+**4. Domain — social-context** (lê remote state de user-tracking)
+
+```bash
+cd social-context/terraform
+export TF_WORKSPACE=dev
+export COGNITO_USER_POOL_ID=your_pool_id
+export COGNITO_CLIENT_ID=your_client_id
+terraform init
+terraform workspace select dev || terraform workspace new dev
+terraform apply -auto-approve \
+  -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
+  -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
+cd ../..
+```
+
+**5. Domain — recommendation** (lê remote state de user-tracking)
 
 ```bash
 cd recommendation/terraform
+export TF_WORKSPACE=dev
+export COGNITO_USER_POOL_ID=your_pool_id
+export COGNITO_CLIENT_ID=your_client_id
 terraform init
 terraform workspace select dev || terraform workspace new dev
-terraform plan -out=tfplan \
+terraform apply -auto-approve \
   -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
   -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
-terraform apply tfplan
-rm tfplan
 cd ../..
 ```
 
-#### 2. Deploy Experience BFF
+**6. BFF — experience-bff** (lê remote state de TODOS os serviços acima)
 
 ```bash
 cd experience-bff/terraform
+export TF_WORKSPACE=dev
+export COGNITO_USER_POOL_ID=your_pool_id
+export COGNITO_CLIENT_ID=your_client_id
 terraform init
 terraform workspace select dev || terraform workspace new dev
-
-terraform plan -out=tfplan \
+terraform apply -auto-approve \
   -var="frontend_cognito_user_pool_id=$COGNITO_USER_POOL_ID" \
   -var="frontend_cognito_client_id=$COGNITO_CLIENT_ID"
-
-terraform apply tfplan
-rm tfplan
+cd ../..
 ```
 
-#### 3. Configure Cognito (First Time Only)
+### QA Deployment (2-pass)
+
+Para o ambiente QA, o comando `make deploy-qa` executa **duas passagens**
+para lidar com a criação inicial de IAM Roles:
+
+```bash
+make deploy-qa
+# Passo 1: deploy de todos os serviços (algumas permissões IAM podem
+#          falhar porque as Roles de destino ainda não existem)
+# Passo 2: redeploy de todos os serviços (agora com todas as Roles
+#          criadas, as permissões são aplicadas)
+```
+
+Equivalente paralelo:
+
+```bash
+make deploy-qa-parallel
+```
+
+### Post-Deploy: Configure Cognito (First Time Only)
 
 ```bash
 # Get Cognito outputs
-export POOL_ID=us-east-1_NSpmTBhly
-export CLIENT_ID=4d8iqdtjs0umff820uq635p991
+POOL_ID=us-east-1_NSpmTBhly
+CLIENT_ID=4d8iqdtjs0umff820uq635p991
 
 # Create a test user
 aws cognito-idp sign-up \
@@ -660,7 +815,7 @@ aws cognito-idp admin-confirm-sign-up \
   --region us-east-1
 ```
 
-#### 4. Authenticate and Get Token
+### Authenticate and Get Token
 
 ```bash
 export ID_TOKEN=$(aws cognito-idp initiate-auth \
@@ -672,11 +827,11 @@ export ID_TOKEN=$(aws cognito-idp initiate-auth \
   --output text)
 ```
 
-#### 5. Verify Deployment
+### Verify Deployment
 
 ```bash
-# Get API Gateway URL
-export API_URL=$(terraform output -raw api_gateway_endpoint)
+# Get API Gateway URL (from experience-bff output)
+export API_URL=$(cd experience-bff/terraform && terraform output -raw api_gateway_endpoint)
 echo "API URL: $API_URL"
 
 # Test search endpoint
@@ -686,14 +841,15 @@ curl -H "Authorization: Bearer $ID_TOKEN" \
 
 ### Environment Workspaces
 
-The project supports multiple environments using Terraform workspaces:
+The project supports multiple environments using Terraform workspaces (default: `dev`):
 
 ```bash
-# Create production workspace
+# Deploy to a specific workspace
+TF_WORKSPACE=prod make deploy
+
+# Or manually
 cd experience-bff/terraform
 terraform workspace new prod
-
-# Deploy to production
 terraform apply -var="environment=prod"
 ```
 
