@@ -417,6 +417,110 @@ func TestDiscoverUsersUseCase_NegativeLimit(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_SelfInMiddle(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+	selfProfile := aggregate.NewUserProfile(requestorId, "Self", "", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar-bob", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			// Self in the MIDDLE — continue→break would skip Bob
+			return []*aggregate.UserProfile{aliceProfile, selfProfile, bobProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Both Alice and Bob should appear (self excluded)
+	if len(result.Items) != 2 {
+		t.Errorf("expected 2 items (alice and bob), got %d", len(result.Items))
+	}
+}
+
+func TestDiscoverUsersUseCase_CandidateErrorInMiddle(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+	carolId := valueobject.NewUserId("carol")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar-bob", true)
+	carolProfile := aggregate.NewUserProfile(carolId, "Carol", "avatar-carol", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile, bobProfile, carolProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			switch userId.String() {
+			case "requestor":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}, nil
+			case "alice":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 3},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}, nil
+			case "bob":
+				// Bob's tracking fails — should be skipped, but continue→break would lose Carol
+				return nil, fmt.Errorf("tracking error")
+			case "carol":
+				return &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Drama": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt3", Title: "Movie 3"}},
+					Total:       1,
+				}, nil
+			default:
+				return nil, fmt.Errorf("unknown user")
+			}
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	// Alice and Carol should appear (Bob skipped due to tracking error)
+	if len(result.Items) != 2 {
+		t.Errorf("expected 2 items (alice and carol), got %d", len(result.Items))
+	}
+}
+
 func TestDiscoverUsersUseCase_ExactlyLimit(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 	profiles := make([]*aggregate.UserProfile, 3)
