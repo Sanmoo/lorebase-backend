@@ -338,19 +338,20 @@ func TestDiscoverUsersUseCase_ListFollowingError(t *testing.T) {
 
 func TestDiscoverUsersUseCase_MoreCandidatesThanLimit(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
-	aliceId := valueobject.NewUserId("alice")
-	bobId := valueobject.NewUserId("bob")
-	carolId := valueobject.NewUserId("carol")
-
-	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar", true)
-	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar", true)
-	carolProfile := aggregate.NewUserProfile(carolId, "Carol", "avatar", true)
+	profiles := make([]*aggregate.UserProfile, 22)
+	for i := range profiles {
+		id := valueobject.NewUserId(fmt.Sprintf("user-%d", i))
+		profiles[i] = aggregate.NewUserProfile(id, fmt.Sprintf("User %d", i), fmt.Sprintf("avatar-%d", i), true)
+	}
 
 	mockRepo := &mockSocialRepository{
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
-			return []*aggregate.UserProfile{aliceProfile, bobProfile, carolProfile}, nil
+			return profiles, nil
 		},
 		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			if limit != 1000 {
+				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
+			}
 			return []*entity.FollowRelationship{}, nil
 		},
 	}
@@ -368,11 +369,12 @@ func TestDiscoverUsersUseCase_MoreCandidatesThanLimit(t *testing.T) {
 	discoverySvc := service.NewDiscoveryService()
 	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
 
-	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 2})
+	// Use Limit: 0 to exercise the default limit path
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 0})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(result.Items) != 2 {
-		t.Errorf("expected 2 items (limited from 3), got %d", len(result.Items))
+	if len(result.Items) != 20 {
+		t.Errorf("expected 20 items (default limit), got %d", len(result.Items))
 	}
 }
