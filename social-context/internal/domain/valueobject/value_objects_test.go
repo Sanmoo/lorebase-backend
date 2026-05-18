@@ -153,3 +153,35 @@ func TestGenreVector_CosineSimilarity_ZeroMagnitude(t *testing.T) {
 		t.Errorf("zero magnitude vector similarity should be 0, got %f", result)
 	}
 }
+
+func TestGenreVector_CosineSimilarity_KnownValue(t *testing.T) {
+	a := GenreVector{"A": 2, "B": 1}
+	b := GenreVector{"A": 1, "B": 2}
+	result := a.CosineSimilarity(b)
+	// dot = 2*1 + 1*2 = 4
+	// magA = sqrt(4+1) = sqrt(5) ≈ 2.23607
+	// magB = sqrt(1+4) = sqrt(5) ≈ 2.23607
+	// cos = 4 / (2.23607 * 2.23607) = 4 / 5 = 0.8
+	expected := 0.8
+	if result < expected-0.001 || result > expected+0.001 {
+		t.Errorf("expected similarity ~0.8, got %f", result)
+	}
+}
+
+func TestGenreVector_CosineSimilarity_EmptyB(t *testing.T) {
+	a := GenreVector{"Sci-Fi": 5}
+	b := GenreVector{}
+	result := a.CosineSimilarity(b)
+	if result != 0 {
+		t.Errorf("expected 0 for empty B vector, got %f", result)
+	}
+}
+
+func TestGenreVector_CosineSimilarity_ZeroMagnitudeB(t *testing.T) {
+	a := GenreVector{"Sci-Fi": 5}
+	b := GenreVector{"Sci-Fi": 0} // magnitude zero
+	result := a.CosineSimilarity(b)
+	if result != 0 {
+		t.Errorf("expected 0 for zero-magnitude B vector, got %f", result)
+	}
+}
