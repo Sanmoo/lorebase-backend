@@ -8,7 +8,7 @@ operators:
   - expression/remove
   - statement/remove
 skip_without_test: false
-score_threshold: 70
+score_threshold: 90
 exec:
   command: "go"
   args: ["test", "-count=1", "./internal/domain/...", "./internal/application/..."]
