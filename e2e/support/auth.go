@@ -14,11 +14,11 @@ import (
 )
 
 type AuthManager struct {
-	cfg    *Config
-	client *cip.Client
-	token  string
-	userID string
-	mu     sync.RWMutex
+	cfg     *Config
+	client  *cip.Client
+	token   string
+	userID  string
+	mu      sync.RWMutex
 }
 
 func NewAuthManager(cfg *Config) *AuthManager {
