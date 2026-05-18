@@ -242,6 +242,50 @@ func TestGetSummaryUseCase_Execute_LimitRecentMedia(t *testing.T) {
 	mockSeriesClient.AssertExpectations(t)
 }
 
+func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	// Create 3 trackings: one rated, two with nil ratings
+	series1 := makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusCompleted)
+	series1.Rating = intPtr(8)
+	series1.MediaType = valueobject.MediaTypeSeries
+
+	series2 := makeTrackedMediaPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching)
+	series2.Rating = nil // nil rating
+	series2.MediaType = valueobject.MediaTypeSeries
+
+	series3 := makeTrackedMediaPtr("track-3", "user-123", "series-3", domain.TrackingStatusWatching)
+	series3.Rating = nil // nil rating
+	series3.MediaType = valueobject.MediaTypeSeries
+
+	trackings := []*entity.TrackedMedia{series1, series2, series3}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	// Return nil data so genres are empty (we only care about sort order)
+	mockSeriesClient.On("GetMediaByIDs", ctx,
+		[]valueobject.MediaId{valueobject.NewMediaId("series-1"), valueobject.NewMediaId("series-2"), valueobject.NewMediaId("series-3")},
+		valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
+
+	output, err := useCase.Execute(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, 3, output.TotalTracked)
+	// series-1 (rating 8) should be first, then the two nils
+	assert.Len(t, output.RecentMedia, 3)
+	assert.Equal(t, "series-1", output.RecentMedia[0].MediaId)
+	assert.Equal(t, 8, *output.RecentMedia[0].Rating)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+}
+
 func intPtr(n int) *int {
 	return &n
 }
