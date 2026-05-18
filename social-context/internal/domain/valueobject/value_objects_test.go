@@ -162,6 +162,9 @@ func TestGenreVector_CosineSimilarity_KnownValue(t *testing.T) {
 	// magA = sqrt(4+1) = sqrt(5) ≈ 2.23607
 	// magB = sqrt(1+4) = sqrt(5) ≈ 2.23607
 	// cos = 4 / (2.23607 * 2.23607) = 4 / 5 = 0.8
+	if result != result { // NaN check
+		t.Errorf("got NaN, expected ~0.8")
+	}
 	expected := 0.8
 	if result < expected-0.001 || result > expected+0.001 {
 		t.Errorf("expected similarity ~0.8, got %f", result)

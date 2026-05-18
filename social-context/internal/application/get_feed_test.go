@@ -29,6 +29,12 @@ func TestGetFeedUseCase_WithFollows(t *testing.T) {
 			if len(followedIds) != 2 {
 				t.Errorf("expected 2 followed ids, got %d", len(followedIds))
 			}
+			// Verify all followedIds are non-zero (catches break insertion mutation)
+			for _, id := range followedIds {
+				if id.String() == "" {
+					t.Error("expected non-empty UserId in followedIds")
+				}
+			}
 			return []*entity.ActivityEvent{
 				{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-1")},
 				{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-2")},
@@ -181,7 +187,7 @@ func TestGetFeedUseCase_DefaultLimitWithManyEvents(t *testing.T) {
 			for i := range events {
 				events[i] = &entity.ActivityEvent{
 					EventId: valueobject.NewEventId(),
-					UserId: valueobject.NewUserId(fmt.Sprintf("followed-%d", i)),
+					UserId:  valueobject.NewUserId(fmt.Sprintf("followed-%d", i)),
 				}
 			}
 			return events, nil
@@ -217,7 +223,7 @@ func TestGetFeedUseCase_HasMoreExactLimit(t *testing.T) {
 			for i := range events {
 				events[i] = &entity.ActivityEvent{
 					EventId: valueobject.NewEventId(),
-					UserId: valueobject.NewUserId("followed-1"),
+					UserId:  valueobject.NewUserId("followed-1"),
 				}
 			}
 			return events, nil
