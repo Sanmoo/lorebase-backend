@@ -560,3 +560,57 @@ func TestDiscoverUsersUseCase_ExactlyLimit(t *testing.T) {
 		t.Errorf("expected 3 items (exactly limit, no truncation), got %d", len(result.Items))
 	}
 }
+
+func TestDiscoverUsersUseCase_SameScoreSorting(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar-bob", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile, bobProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	// Both alice and bob have IDENTICAL genre vectors → same affinity score
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5, "Drama": 3},
+				RecentMedia: []ports.MediaSummary{
+					{MediaId: "tt1", Title: "Movie 1"},
+					{MediaId: "tt2", Title: "Movie 2"},
+				},
+				Total: 2,
+			}, nil
+		},
+	}
+
+	discoverySvc := service.NewDiscoveryService()
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 2 {
+		t.Errorf("expected 2 items, got %d", len(result.Items))
+	}
+	// Both should have the same score
+	if result.Items[0].AffinityScore != result.Items[1].AffinityScore {
+		t.Errorf("expected equal scores, got %f vs %f", result.Items[0].AffinityScore, result.Items[1].AffinityScore)
+	}
+	// Verify common genres and media are populated (kills expression/remove mutations)
+	if len(result.Items[0].CommonGenres) == 0 {
+		t.Error("expected CommonGenres to be populated")
+	}
+	if len(result.Items[0].CommonMedia) == 0 {
+		t.Error("expected CommonMedia to be populated")
+	}
+}
