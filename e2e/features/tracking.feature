@@ -98,6 +98,38 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
 
+  Cenário: Alterar nota de série já avaliada
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "COMPLETED"
+    Quando faço `PUT /tracking/46260`
+    """
+    {
+      "seriesRating": 7
+    }
+    """
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "46260",
+      "rating": 7
+    }
+    """
+    Quando faço `PUT /tracking/46260`
+    """
+    {
+      "seriesRating": 9
+    }
+    """
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "46260",
+      "rating": 9
+    }
+    """
+
   Cenário: Listar tracking por status
     Dado que a série "Naruto" existe no catálogo
     E que a série "Stranger Things" existe no catálogo

@@ -216,3 +216,53 @@ func TestUpdateProgressUseCase_Execute_InvalidStatus(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 	mockRepo.AssertNotCalled(t, "Save")
 }
+
+func TestUpdateProgressUseCase_Execute_UpdateExistingRating(t *testing.T) {
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
+
+	// Pre-populate with an existing rating
+	existing.UpdateRating(7)
+
+	newRating := 8
+	input := UpdateProgressInput{
+		MediaId:      mediaId,
+		UserId:       userId,
+		SeriesRating: &newRating,
+	}
+
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.NotNil(t, output.Tracking.Rating)
+	assert.Equal(t, 8, *output.Tracking.Rating)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateProgressUseCase_Execute_UpdateRatingUpdatesLastUpdated(t *testing.T) {
+	mockRepo, useCase, ctx, mediaId, userId, existing := setupUpdateProgressTest(t)
+
+	existing.UpdateRating(7)
+	originalLastUpdated := existing.LastUpdated
+
+	newRating := 8
+	input := UpdateProgressInput{
+		MediaId:      mediaId,
+		UserId:       userId,
+		SeriesRating: &newRating,
+	}
+
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.True(t, output.Tracking.LastUpdated.After(originalLastUpdated),
+		"lastUpdated should be updated after rating change")
+	mockRepo.AssertExpectations(t)
+}
