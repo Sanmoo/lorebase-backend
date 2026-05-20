@@ -512,3 +512,74 @@ func TestSocialClient_Discover_UnmarshalError(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse discover response")
 }
+
+func TestSocialClient_GetProfileActivity_ForwardsPathAndQuery(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/profiles/user-1/activity", r.URL.Path)
+		assert.Equal(t, "15", r.URL.Query().Get("limit"))
+		assert.Equal(t, "next", r.URL.Query().Get("cursor"))
+		json.NewEncoder(w).Encode(ProfileActivityResponse{Items: []ProfileActivityItem{{EventId: "e1", MediaTitle: "Title"}}, NextCursor: "next2", HasMore: true})
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	result, err := client.GetProfileActivity(context.Background(), "user-1", 15, "next", "token")
+	require.NoError(t, err)
+	assert.Equal(t, "e1", result.Items[0].EventId)
+	assert.True(t, result.HasMore)
+}
+
+func TestSocialClient_GetProfileAffinity_ForwardsPath(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/profiles/user-1/affinity", r.URL.Path)
+		json.NewEncoder(w).Encode(ProfileAffinityResponse{AffinityScore: 0.75, CommonMediaIds: []string{"m1"}, CommonMedia: []DiscoverMedia{{MediaId: "m1", Title: "Movie"}}})
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	result, err := client.GetProfileAffinity(context.Background(), "user-1", "token")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"m1"}, result.CommonMediaIds)
+	assert.Equal(t, "Movie", result.CommonMedia[0].Title)
+}
+
+func TestSocialClient_GetProfileLists_ForwardsPathAndQuery(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/profiles/user-1/lists", r.URL.Path)
+		assert.Equal(t, "COMPLETED", r.URL.Query().Get("status"))
+		assert.Equal(t, "MOVIE", r.URL.Query().Get("mediaType"))
+		assert.Equal(t, "25", r.URL.Query().Get("limit"))
+		assert.Equal(t, "cur", r.URL.Query().Get("cursor"))
+		json.NewEncoder(w).Encode(ProfileListsResponse{Items: []ProfileListItem{{MediaId: "m1", Title: "Movie"}}})
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	result, err := client.GetProfileLists(context.Background(), "user-1", "COMPLETED", "MOVIE", 25, "cur", "token")
+	require.NoError(t, err)
+	assert.Equal(t, "m1", result.Items[0].MediaId)
+}
+
+func TestSocialClient_GetFeed_ParsesNestedUserAndMedia(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/feed", r.URL.Path)
+		w.Write([]byte(`{"items":[{"eventId":"e1","user":{"userId":"u1","displayName":"Alice"},"media":{"mediaId":"m1","mediaType":"MOVIE","title":"Movie","posterUrl":"poster"},"createdAt":"now"}],"hasMore":false}`))
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	result, err := client.GetFeed(context.Background(), 0, 0, "token")
+	require.NoError(t, err)
+	assert.Equal(t, "Alice", result.Items[0].User.DisplayName)
+	require.NotNil(t, result.Items[0].Media)
+	assert.Equal(t, "Movie", result.Items[0].Media.Title)
+}
+
+func TestSocialClient_Discover_ParsesCommonMedia(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/discover", r.URL.Path)
+		w.Write([]byte(`{"items":[{"userId":"u1","displayName":"Alice","commonMediaIds":["m1"],"commonMedia":[{"mediaId":"m1","mediaType":"MOVIE","title":"Movie"}]}]}`))
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	result, err := client.Discover(context.Background(), 0, "token")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"m1"}, result.Items[0].CommonMediaIds)
+	assert.Equal(t, "Movie", result.Items[0].CommonMedia[0].Title)
+}

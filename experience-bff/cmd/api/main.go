@@ -244,6 +244,18 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if socialHandler != nil {
 		// /users/* → profile, follow, following, followers
 		if strings.HasPrefix(path, "/users") {
+			if strings.HasSuffix(path, "/activity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileActivity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/affinity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileAffinity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/lists") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileLists(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
 			if strings.HasSuffix(path, "/following") && method == "GET" {
 				resp, handlerErr := socialHandler.HandleListFollowing(ctx, request, locale)
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr

@@ -76,6 +76,30 @@ func (m *MockSocialOperator) Discover(ctx context.Context, limit int, authToken 
 	return args.Get(0).(*clients.DiscoveryResponse), args.Error(1)
 }
 
+func (m *MockSocialOperator) GetProfileActivity(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ProfileActivityResponse, error) {
+	args := m.Called(ctx, userId, limit, cursor, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileActivityResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetProfileAffinity(ctx context.Context, userId, authToken string) (*clients.ProfileAffinityResponse, error) {
+	args := m.Called(ctx, userId, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileAffinityResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetProfileLists(ctx context.Context, userId, status, mediaType string, limit int, cursor, authToken string) (*clients.ProfileListsResponse, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileListsResponse), args.Error(1)
+}
+
 // ── GetProfile tests ────────────────────────────────
 
 func TestSocialHandler_HandleGetProfile_Success(t *testing.T) {
@@ -607,4 +631,34 @@ func TestSocialHandler_InternalError(t *testing.T) {
 func TestNewSocialHandler(t *testing.T) {
 	h := NewSocialHandler(nil, &mockLogger{})
 	assert.NotNil(t, h)
+}
+
+func TestSocialHandler_HandleGetProfileActivity_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileActivity", mock.Anything, "user-1", 15, "cur", "tok").Return(&clients.ProfileActivityResponse{Items: []clients.ProfileActivityItem{{EventId: "e1"}}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/activity", QueryStringParameters: map[string]string{"limit": "15", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileActivity(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfileAffinity_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileAffinity", mock.Anything, "user-1", "tok").Return(&clients.ProfileAffinityResponse{CommonMediaIds: []string{"m1"}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfileLists_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileLists", mock.Anything, "user-1", "COMPLETED", "MOVIE", 20, "cur", "tok").Return(&clients.ProfileListsResponse{Items: []clients.ProfileListItem{{MediaId: "m1"}}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/lists", QueryStringParameters: map[string]string{"status": "COMPLETED", "mediaType": "MOVIE", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileLists(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
 }

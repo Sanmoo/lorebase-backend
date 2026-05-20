@@ -238,6 +238,73 @@ func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGa
 	}, nil
 }
 
+// HandleGetProfileActivity handles GET /users/{userId}/activity requests.
+func (h *SocialHandler) HandleGetProfileActivity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := authTokenFromRequest(request)
+	userId := extractUserIDFromPath(request.RawPath, "/users/", "/activity")
+	if userId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+	limit := parseLimit(request, 20)
+	result, err := h.client.GetProfileActivity(ctx, userId, limit, request.QueryStringParameters["cursor"], authToken)
+	if err != nil {
+		return h.serviceError("get profile activity failed", err), nil
+	}
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
+}
+
+// HandleGetProfileAffinity handles GET /users/{userId}/affinity requests.
+func (h *SocialHandler) HandleGetProfileAffinity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := authTokenFromRequest(request)
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+	userId := extractUserIDFromPath(request.RawPath, "/users/", "/affinity")
+	if userId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+	result, err := h.client.GetProfileAffinity(ctx, userId, authToken)
+	if err != nil {
+		return h.serviceError("get profile affinity failed", err), nil
+	}
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
+}
+
+// HandleGetProfileLists handles GET /users/{userId}/lists requests.
+func (h *SocialHandler) HandleGetProfileLists(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := authTokenFromRequest(request)
+	userId := extractUserIDFromPath(request.RawPath, "/users/", "/lists")
+	if userId == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+	limit := parseLimit(request, 20)
+	result, err := h.client.GetProfileLists(ctx, userId, request.QueryStringParameters["status"], request.QueryStringParameters["mediaType"], limit, request.QueryStringParameters["cursor"], authToken)
+	if err != nil {
+		return h.serviceError("get profile lists failed", err), nil
+	}
+	body, _ := json.Marshal(result)
+	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
+}
+
+func authTokenFromRequest(request events.APIGatewayV2HTTPRequest) string {
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		return request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	return ""
+}
+
+func parseLimit(request events.APIGatewayV2HTTPRequest, defaultLimit int) int {
+	limit := defaultLimit
+	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
+		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
+			limit = l
+		}
+	}
+	return limit
+}
+
 // extractUserIDFromPath extracts a user ID from a path between a prefix and a suffix.
 // e.g. extractUserIDFromPath("/users/abc123/follow", "/users/", "/follow") -> "abc123"
 func extractUserIDFromPath(rawPath, prefix, suffix string) string {

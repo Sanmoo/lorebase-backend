@@ -204,3 +204,82 @@ func (c *SocialClient) Discover(ctx context.Context, limit int, authToken string
 
 	return &discovery, nil
 }
+
+// GetProfileActivity retrieves public activity for a profile.
+func (c *SocialClient) GetProfileActivity(ctx context.Context, userId string, limit int, cursor, authToken string) (*ProfileActivityResponse, error) {
+	queryParams := map[string]string{}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+	if cursor != "" {
+		queryParams["cursor"] = cursor
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId+"/activity", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get profile activity: %w", err)
+	}
+
+	var response ProfileActivityResponse
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse profile activity response: %w", err)
+	}
+	return &response, nil
+}
+
+// GetProfileAffinity retrieves affinity between the authenticated user and a profile.
+func (c *SocialClient) GetProfileAffinity(ctx context.Context, userId, authToken string) (*ProfileAffinityResponse, error) {
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId+"/affinity", nil, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get profile affinity: %w", err)
+	}
+
+	var response ProfileAffinityResponse
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse profile affinity response: %w", err)
+	}
+	return &response, nil
+}
+
+// GetProfileLists retrieves public lists for a profile.
+func (c *SocialClient) GetProfileLists(ctx context.Context, userId, status, mediaType string, limit int, cursor, authToken string) (*ProfileListsResponse, error) {
+	queryParams := map[string]string{}
+	if status != "" {
+		queryParams["status"] = status
+	}
+	if mediaType != "" {
+		queryParams["mediaType"] = mediaType
+	}
+	if limit > 0 {
+		queryParams["limit"] = strconv.Itoa(limit)
+	}
+	if cursor != "" {
+		queryParams["cursor"] = cursor
+	}
+
+	hdrs := map[string]string{}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/profiles/"+userId+"/lists", queryParams, nil, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get profile lists: %w", err)
+	}
+
+	var response ProfileListsResponse
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse profile lists response: %w", err)
+	}
+	return &response, nil
+}
