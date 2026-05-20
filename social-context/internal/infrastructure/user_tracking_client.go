@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -16,7 +17,7 @@ type UserTrackingClient struct {
 	serviceURL   string
 }
 
-func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) ports.UserTrackingSummaryClient {
+func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) *UserTrackingClient {
 	return &UserTrackingClient{lambdaClient: lambdaClient, serviceURL: serviceURL}
 }
 
@@ -49,3 +50,39 @@ func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.
 		Total:       response.TotalTracked,
 	}, nil
 }
+
+func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports.PublicTrackingListInput) (*ports.PublicTrackingListOutput, error) {
+	query := map[string]string{}
+	if input.Status != "" {
+		query["status"] = input.Status
+	}
+	if input.MediaType != "" {
+		query["mediaType"] = input.MediaType
+	}
+	if input.Limit > 0 {
+		query["limit"] = strconv.Itoa(input.Limit)
+	}
+	if input.Cursor != "" {
+		query["cursor"] = input.Cursor
+	}
+	headers := map[string]string{}
+	if bearer, ok := ctx.Value(BearerTokenContextKey{}).(string); ok && bearer != "" {
+		headers["Authorization"] = bearer
+	}
+	path := fmt.Sprintf("/users/%s/tracking/public", input.UserId.String())
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, path, query, nil, headers)
+	if err != nil {
+		return nil, fmt.Errorf("failed to list public tracking: %w", err)
+	}
+	var response struct {
+		Items      []ports.PublicTrackingItem `json:"items"`
+		NextCursor string                     `json:"nextCursor"`
+		HasMore    bool                       `json:"hasMore"`
+	}
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse public tracking list: %w", err)
+	}
+	return &ports.PublicTrackingListOutput{Items: response.Items, NextCursor: response.NextCursor, HasMore: response.HasMore}, nil
+}
+
+type BearerTokenContextKey struct{}

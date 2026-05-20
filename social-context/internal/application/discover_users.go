@@ -42,12 +42,13 @@ type DiscoverUsersInput struct {
 }
 
 type DiscoverItem struct {
-	UserId        valueobject.UserId `json:"userId"`
-	DisplayName   string             `json:"displayName"`
-	AvatarUrl     string             `json:"avatarUrl"`
-	AffinityScore float64            `json:"affinityScore"`
-	CommonGenres  []string           `json:"commonGenres"`
-	CommonMedia   []string           `json:"commonMedia"`
+	UserId         valueobject.UserId     `json:"userId"`
+	DisplayName    string                 `json:"displayName"`
+	AvatarUrl      string                 `json:"avatarUrl"`
+	AffinityScore  float64                `json:"affinityScore"`
+	CommonGenres   []string               `json:"commonGenres"`
+	CommonMediaIds []string               `json:"commonMediaIds"`
+	CommonMedia    []ports.MediaReference `json:"-"`
 }
 
 type DiscoverUsersOutput struct {
@@ -107,15 +108,16 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		score := uc.discoverySvc.ComputeAffinity(userAdapter, candidateAdapter)
 
 		commonGenres := commonGenres(userSummary.Genres, candidateSummary.Genres)
-		commonMedia, _ := commonMediaDetails(userSummary.RecentMedia, candidateSummary.RecentMedia)
+		commonMedia, commonRefs := commonMediaDetails(userSummary.RecentMedia, candidateSummary.RecentMedia)
 
 		candidates = append(candidates, DiscoverItem{
-			UserId:        profile.UserId,
-			DisplayName:   profile.DisplayName,
-			AvatarUrl:     profile.AvatarUrl,
-			AffinityScore: score,
-			CommonGenres:  commonGenres,
-			CommonMedia:   commonMedia,
+			UserId:         profile.UserId,
+			DisplayName:    profile.DisplayName,
+			AvatarUrl:      profile.AvatarUrl,
+			AffinityScore:  score,
+			CommonGenres:   commonGenres,
+			CommonMediaIds: commonMedia,
+			CommonMedia:    commonRefs,
 		})
 	}
 
