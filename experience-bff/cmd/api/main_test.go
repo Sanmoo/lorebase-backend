@@ -38,7 +38,9 @@ func (f *fakeSocialOperator) UpdateProfile(ctx context.Context, body clients.Upd
 }
 
 func (f *fakeSocialOperator) Follow(ctx context.Context, userId, authToken string) error { return nil }
-func (f *fakeSocialOperator) Unfollow(ctx context.Context, userId, authToken string) error { return nil }
+func (f *fakeSocialOperator) Unfollow(ctx context.Context, userId, authToken string) error {
+	return nil
+}
 
 func (f *fakeSocialOperator) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
 	return &clients.ListResponse{Items: []clients.FollowItem{}}, nil
