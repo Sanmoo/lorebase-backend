@@ -144,7 +144,7 @@ func (r *SocialDynamoRepository) toActivityEventRecord(e *entity.ActivityEvent) 
 		PK:           fmt.Sprintf("USER#%s", e.UserId.String()),
 		SK:           fmt.Sprintf("EVENT#%s#%s", e.CreatedAt.Format(time.RFC3339Nano), e.EventId.String()),
 		GSI2PK:       fmt.Sprintf("ACTIVITY_USER#%s", e.UserId.String()),
-		GSI2SK:       fmt.Sprintf("CREATED_AT#%s#%s", e.CreatedAt.Format(time.RFC3339Nano), e.EventId.String()),
+		GSI2SK:       e.CreatedAt.Format(time.RFC3339Nano) + "#" + e.EventId.String(),
 		EventId:      e.EventId.String(),
 		UserId:       e.UserId.String(),
 		ActivityType: e.ActivityType.String(),

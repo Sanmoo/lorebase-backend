@@ -1370,7 +1370,7 @@ func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
 		"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
 		"SK":     &types.AttributeValueMemberS{Value: "EVENT#" + createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
 		"GSI2PK": &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
-		"GSI2SK": &types.AttributeValueMemberS{Value: "CREATED_AT#" + createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
+		"GSI2SK": &types.AttributeValueMemberS{Value: createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
 	}
 	mock := &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
 		if params.IndexName == nil || *params.IndexName != "activity-by-user-index" {
