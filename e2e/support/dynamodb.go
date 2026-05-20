@@ -372,6 +372,8 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 			tableName = d.cfg.TrackingTableName
 		} else if k.Table == "movie" {
 			tableName = d.cfg.MovieTableName
+		} else if k.Table == "social" {
+			tableName = d.cfg.SocialTableName
 		}
 
 		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
@@ -561,7 +563,7 @@ func (d *DynamoHelper) SeedActivityEvent(ctx context.Context, userId, mediaId, m
 
 	now := time.Now().UTC()
 	timestamp := now.Format(time.RFC3339Nano)
-	eventId := fmt.Sprintf("e2e-%s-%s", now.Format("20060102T150405Z"), userId)
+	eventId := fmt.Sprintf("e2e-%s-%s", now.Format("20060102T150405.000000000Z"), userId)
 	sk := fmt.Sprintf("EVENT#%s#%s", timestamp, eventId)
 	if metadata == nil {
 		metadata = map[string]interface{}{}

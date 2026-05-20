@@ -22,6 +22,7 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
 	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
 	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
+	sc.Step("^obtenho o campo `([^`]+)` como `([^`]+)`$", extractTopLevelField(state))
 	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
 	sc.Step("^o campo `([^`]+)` contém `([^`]+)`$", assertFieldContains(state))
 	sc.Step("^que uso o cabeçalho \"([^\"]+)\"$", useHeader(state))
@@ -137,6 +138,31 @@ func extractFromFirstItem(state *support.TestState) func(ctx context.Context, fi
 			return fmt.Errorf("first item has no field %q", field)
 		}
 		state.Set(varName, fmt.Sprintf("%v", unprefix(value)))
+		return nil
+	}
+}
+
+func extractTopLevelField(state *support.TestState) func(ctx context.Context, field, varName string) error {
+	return func(ctx context.Context, field, varName string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body map[string]interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		value, ok := body[field]
+		if !ok {
+			return fmt.Errorf("response has no field %q", field)
+		}
+		strValue, ok := value.(string)
+		if !ok {
+			return fmt.Errorf("field %q is not a string (got %T)", field, value)
+		}
+		if strValue == "" {
+			return fmt.Errorf("field %q is empty", field)
+		}
+		state.Set(varName, strValue)
 		return nil
 	}
 }

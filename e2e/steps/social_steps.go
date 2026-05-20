@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -76,6 +77,52 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 			return fmt.Errorf("second user request failed: %w", err)
 		}
 		state.LastResponse = resp
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário tem atividades suficientes para paginar$`, func(ctx context.Context) error {
+		activities := []struct {
+			title        string
+			activityType string
+			rating       int
+		}{
+			{title: "Game of Thrones", activityType: "COMPLETED", rating: 9},
+			{title: "Naruto", activityType: "RATED", rating: 8},
+		}
+		for _, activity := range activities {
+			s, ok := testdata.FindSeries(activity.title)
+			if !ok {
+				return fmt.Errorf("unknown test series: %s", activity.title)
+			}
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", activity.title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			metadata := map[string]interface{}{"rating": float64(activity.rating)}
+			if err := dynamo.SeedActivityEvent(ctx, auth.UserID2(), s.SeriesID, "SERIES", activity.title, activity.activityType, metadata); err != nil {
+				return fmt.Errorf("failed to seed activity event for %q: %w", activity.title, err)
+			}
+			time.Sleep(time.Millisecond)
+		}
+		return nil
+	})
+
+	sc.Step(`^que existem candidatos públicos suficientes para paginar no discovery$`, func(ctx context.Context) error {
+		s, ok := testdata.FindSeries("Naruto")
+		if !ok {
+			return fmt.Errorf("unknown test series: Naruto")
+		}
+		for i := 1; i <= 2; i++ {
+			candidateID := fmt.Sprintf("e2e-discover-candidate-%d-%s", i, auth.UserID2())
+			if err := dynamo.SeedSocialProfile(ctx, candidateID, fmt.Sprintf("Candidato %d", i), true); err != nil {
+				return fmt.Errorf("failed to seed candidate profile %d: %w", i, err)
+			}
+			state.TrackCleanup("social", "USER#"+candidateID, "PROFILE")
+			if err := dynamo.SeedTracking(ctx, candidateID, s.SeriesID, "SERIES", "COMPLETED"); err != nil {
+				return fmt.Errorf("failed to seed candidate tracking %d: %w", i, err)
+			}
+			state.TrackCleanup("tracking", "USER#"+candidateID, "TRACKING#"+s.SeriesID)
+		}
 		return nil
 	})
 

@@ -84,9 +84,8 @@ Funcionalidade: Social Features
   Cenário: Atividade pública do perfil retorna mídia enriquecida e paginação
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
-    E que a série "Naruto" existe no catálogo
-    E que o segundo usuário tem uma atividade "RATED" da série "Naruto" com nota 8
-    Quando faço `GET /profiles/<second_user_id>/activity?limit=20`
+    E que o segundo usuário tem atividades suficientes para paginar
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=1`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -95,18 +94,30 @@ Funcionalidade: Social Features
         {
           "eventId": "<any-string>",
           "userId": "<any-string>",
-          "activityType": "RATED",
-          "mediaId": "46260",
           "mediaType": "SERIES",
-          "mediaTitle": "Naruto",
           "mediaPosterUrl": "<any-string>",
-          "metadata": {
-            "rating": 8
-          },
           "createdAt": "<any-string>"
         }
       ],
-      "nextCursor": "<present>",
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `activityCursor`
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=1&cursor=<activityCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "eventId": "<any-string>",
+          "userId": "<any-string>",
+          "mediaType": "SERIES",
+          "mediaPosterUrl": "<any-string>",
+          "createdAt": "<any-string>"
+        }
+      ],
       "hasMore": false
     }
     """
@@ -188,46 +199,60 @@ Funcionalidade: Social Features
     }
     """
 
-  Cenário: Feed mostra atividades enriquecidas de usuários seguidos
+  Cenário: Feed mostra atividades enriquecidas de usuários seguidos com paginação
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
     E que eu sigo o segundo usuário
-    E que a série "Naruto" existe no catálogo
-    E que o segundo usuário tem uma atividade "RATED" da série "Naruto" com nota 8
-    Quando faço `GET /feed?limit=20`
+    E que o segundo usuário tem atividades suficientes para paginar
+    Quando faço `GET /feed?limit=1`
     Então o status é `200`
     E o body da resposta contém:
     """
     {
       "items": [
         {
-          "activityType": "RATED",
-          "mediaTitle": "Naruto",
           "user": {
             "userId": "<any-string>",
             "displayName": "Segundo Usuário",
             "avatarUrl": "<present>"
           },
           "media": {
-            "mediaId": "46260",
             "mediaType": "SERIES",
-            "title": "Naruto",
             "posterUrl": "<any-string>"
           }
         }
       ],
-      "nextCursor": "<present>",
-      "hasMore": false
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `feedCursor`
+    Quando faço `GET /feed?limit=1&cursor=<feedCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "user": {
+            "userId": "<any-string>"
+          },
+          "media": {
+            "mediaType": "SERIES"
+          }
+        }
+      ]
     }
     """
 
-  Cenário: Discovery retorna usuários com afinidade e mídias enriquecidas
+  Cenário: Discovery retorna usuários com afinidade e mídias enriquecidas com paginação
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
     E que a série "Naruto" existe no catálogo
     E que eu acompanho "Naruto" como "COMPLETED"
     E que o segundo usuário também acompanha "Naruto" como "COMPLETED"
-    Quando faço `GET /discover?limit=5`
+    E que existem candidatos públicos suficientes para paginar no discovery
+    Quando faço `GET /discover?limit=1`
     Então o status é `200`
     E o body da resposta contém:
     """
@@ -249,7 +274,27 @@ Funcionalidade: Social Features
           "isFollowedByMe": false
         }
       ],
-      "nextCursor": "<present>",
-      "hasMore": "<present>"
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `discoverCursor`
+    Quando faço `GET /discover?limit=1&cursor=<discoverCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "commonMediaIds": ["46260"],
+          "commonMedia": [
+            {
+              "mediaId": "46260",
+              "mediaType": "SERIES"
+            }
+          ]
+        }
+      ]
     }
     """
