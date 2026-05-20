@@ -24,15 +24,24 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 	})
 
 	sc.After(func(ctx context.Context, s *godog.Scenario, err error) (context.Context, error) {
+		secondUserTrackingCleanup := false
 		// Delete tracking entries via HTTP to try to invalidate user-tracking's in-memory cache
 		for _, k := range state.CleanupKeys {
 			if k.Table == "tracking" {
+				if k.PK == "USER#"+client.UserID2() {
+					secondUserTrackingCleanup = true
+				}
 				seriesID := strings.TrimPrefix(k.SK, "TRACKING#")
 				client.Request("DELETE", "/tracking/"+seriesID, nil)
 			}
 		}
 		// Clean up remaining DynamoDB items (series data)
 		dynamo.Cleanup(ctx, state.CleanupKeys)
+		if secondUserTrackingCleanup {
+			if err := invalidateSecondUserTrackingCache(client); err != nil {
+				return ctx, err
+			}
+		}
 		return ctx, nil
 	})
 

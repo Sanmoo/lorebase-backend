@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -21,6 +20,9 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 		if err := dynamo.ClearUserTracking(ctx, auth.UserID2()); err != nil {
 			return fmt.Errorf("failed to clear tracking for second user: %w", err)
+		}
+		if err := invalidateSecondUserTrackingCache(client); err != nil {
+			return err
 		}
 		return nil
 	})
@@ -102,9 +104,8 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 			if err := dynamo.SeedActivityEvent(ctx, auth.UserID2(), s.SeriesID, "SERIES", activity.title, activity.activityType, metadata); err != nil {
 				return fmt.Errorf("failed to seed activity event for %q: %w", activity.title, err)
 			}
-			time.Sleep(time.Millisecond)
 		}
-		return nil
+		return waitForProfileActivityCount(ctx, client, auth.UserID2(), len(activities))
 	})
 
 	sc.Step(`^que existem candidatos públicos suficientes para paginar no discovery$`, func(ctx context.Context) error {
@@ -177,6 +178,9 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 			return fmt.Errorf("failed to seed second user movie tracking: %w", err)
 		}
 		state.TrackCleanup("tracking", "USER#"+auth.UserID2(), "TRACKING#"+m.MovieID)
+		if err := invalidateSecondUserTrackingCache(client); err != nil {
+			return err
+		}
 		return nil
 	})
 

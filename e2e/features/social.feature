@@ -118,6 +118,7 @@ Funcionalidade: Social Features
           "createdAt": "<any-string>"
         }
       ],
+      "nextCursor": "",
       "hasMore": false
     }
     """
@@ -241,7 +242,9 @@ Funcionalidade: Social Features
             "mediaType": "SERIES"
           }
         }
-      ]
+      ],
+      "nextCursor": "",
+      "hasMore": false
     }
     """
 
@@ -295,6 +298,8 @@ Funcionalidade: Social Features
             }
           ]
         }
-      ]
+      ],
+      "nextCursor": "",
+      "hasMore": false
     }
     """
