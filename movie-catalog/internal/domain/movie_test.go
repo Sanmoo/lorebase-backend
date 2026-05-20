@@ -127,6 +127,30 @@ func TestMovie_UpdateMetadata(t *testing.T) {
 	assert.WithinDuration(t, time.Now().UTC(), m.LastUpdated, time.Second)
 }
 
+func TestMovie_NeedsMetadataEnrichment(t *testing.T) {
+	tests := []struct {
+		name          string
+		runtime       int
+		movieLanguage string
+		locale        string
+		want          bool
+	}{
+		{name: "missing runtime enriches", runtime: 0, locale: "en-US", movieLanguage: "en-US", want: true},
+		{name: "positive runtime one does not enrich without locale mismatch", runtime: 1, locale: "en-US", movieLanguage: "en-US", want: false},
+		{name: "positive runtime enriches on locale mismatch", runtime: 120, locale: "pt-BR", movieLanguage: "en-US", want: true},
+		{name: "empty requested locale never enriches by locale", runtime: 120, locale: "", movieLanguage: "en-US", want: false},
+		{name: "empty movie language never enriches by locale", runtime: 120, locale: "pt-BR", movieLanguage: "", want: false},
+		{name: "matching locale does not enrich", runtime: 120, locale: "pt-BR", movieLanguage: "pt-BR", want: false},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			m := &Movie{Runtime: tt.runtime, Language: tt.movieLanguage}
+			assert.Equal(t, tt.want, m.NeedsMetadataEnrichment(tt.locale))
+		})
+	}
+}
+
 func TestMovieId_String(t *testing.T) {
 	id := NewMovieId("mv_456")
 	assert.Equal(t, "mv_456", id.String())
