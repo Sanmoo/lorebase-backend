@@ -170,6 +170,9 @@ func TestUserTrackingClient_ListPublicTracking_ForwardsBearer(t *testing.T) {
 		if r.Header.Get("Authorization") != "Bearer token" {
 			t.Fatalf("missing forwarded bearer: %q", r.Header.Get("Authorization"))
 		}
+		if r.Header.Get("X-Forwarded-Authorization") != "Bearer token" {
+			t.Fatalf("missing forwarded bearer fallback: %q", r.Header.Get("X-Forwarded-Authorization"))
+		}
 		_, _ = w.Write([]byte(`{"items":[{"mediaId":"m1","mediaType":"MOVIE","status":"COMPLETED","title":"Movie"}],"nextCursor":"next","hasMore":true}`))
 	}))
 	defer ts.Close()

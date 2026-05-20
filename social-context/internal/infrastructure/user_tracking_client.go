@@ -68,6 +68,7 @@ func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports
 	headers := map[string]string{}
 	if bearer, ok := ctx.Value(BearerTokenContextKey{}).(string); ok && bearer != "" {
 		headers["Authorization"] = bearer
+		headers["X-Forwarded-Authorization"] = bearer
 	}
 	path := fmt.Sprintf("/users/%s/tracking/public", input.UserId.String())
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, path, query, nil, headers)
