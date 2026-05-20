@@ -9,8 +9,6 @@ import (
 	"github.com/lorebase/lorebase-backend/movie-catalog/internal/ports"
 )
 
-const placeholderRuntime = 60
-
 type SearchMovieResult struct {
 	Movie   *domain.Movie
 	TmdbId  int
@@ -61,33 +59,28 @@ func (uc *SearchMoviesUseCase) Execute(ctx context.Context, query string, limit 
 					continue
 				}
 
-				movieId := domain.NewMovieId(tmdbIdStr)
-				runtime := tr.Runtime
-				if runtime <= 0 {
-					runtime = placeholderRuntime
+				movie := &domain.Movie{
+					MovieId:     domain.NewMovieId(tmdbIdStr),
+					Title:       tr.Title,
+					Overview:    tr.Overview,
+					Genre:       domain.Genre(tr.Genre),
+					Runtime:     tr.Runtime,
+					ReleaseDate: tr.ReleaseDate,
+					PosterUrl:   tr.PosterUrl,
+					BackdropUrl: tr.BackdropUrl,
+					TmdbId:      tmdbIdStr,
+					Language:    locale,
 				}
-				movie, err := domain.NewMovie(
-					movieId,
-					tr.Title,
-					tr.Overview,
-					domain.Genre(tr.Genre),
-					runtime,
-					tr.ReleaseDate,
-					tr.PosterUrl,
-					tr.BackdropUrl,
-					tmdbIdStr,
-				)
-				if err == nil {
-					if saveErr := uc.repository.Save(ctx, movie); saveErr != nil {
-						fmt.Printf("[search_movie] Save error for new movie tmdbId=%s: %v\n", tmdbIdStr, saveErr)
-					}
 
-					results[tmdbIdStr] = SearchMovieResult{
-						Movie:   movie,
-						TmdbId:  tr.Id,
-						Title:   tr.Title,
-						InCache: false,
-					}
+				if movie.Title == "" {
+					continue
+				}
+
+				results[tmdbIdStr] = SearchMovieResult{
+					Movie:   movie,
+					TmdbId:  tr.Id,
+					Title:   tr.Title,
+					InCache: false,
 				}
 			}
 		}
