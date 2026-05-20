@@ -87,6 +87,15 @@ resource "aws_dynamodb_table" "movie_catalog" {
     Environment = terraform.workspace
     Project     = "lorebase"
   }
+
+  # Application Auto Scaling owns provisioned throughput after creation.
+  lifecycle {
+    ignore_changes = [
+      read_capacity,
+      write_capacity,
+      global_secondary_index,
+    ]
+  }
 }
 
 # ── Auto Scaling: movie-catalog table ──

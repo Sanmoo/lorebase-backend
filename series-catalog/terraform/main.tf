@@ -87,6 +87,15 @@ resource "aws_dynamodb_table" "series_catalog" {
     Environment = terraform.workspace
     Project     = "lorebase"
   }
+
+  # Application Auto Scaling owns provisioned throughput after creation.
+  lifecycle {
+    ignore_changes = [
+      read_capacity,
+      write_capacity,
+      global_secondary_index,
+    ]
+  }
 }
 
 # ── Auto Scaling: series-catalog table ──
