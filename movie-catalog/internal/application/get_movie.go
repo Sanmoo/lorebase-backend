@@ -31,7 +31,7 @@ func (uc *GetMovieUseCase) Execute(ctx context.Context, id string, locale string
 	movieID := domain.NewMovieId(id)
 
 	movie, cacheErr := uc.repository.GetById(ctx, movieID)
-	if cacheErr == nil && time.Since(movie.LastUpdated) <= uc.stalenessThreshold {
+	if cacheErr == nil && !movie.NeedsMetadataEnrichment(locale) && time.Since(movie.LastUpdated) <= uc.stalenessThreshold {
 		return movie, nil
 	}
 
@@ -45,6 +45,58 @@ func (uc *GetMovieUseCase) Execute(ctx context.Context, id string, locale string
 	}
 
 	return refreshed, nil
+}
+
+func (uc *GetMovieUseCase) GetMoviesByIDs(ctx context.Context, ids []string, locale string) (map[string]*domain.Movie, error) {
+	if len(ids) == 0 {
+		return map[string]*domain.Movie{}, nil
+	}
+
+	domainIDs := make([]domain.MovieId, len(ids))
+	for i, id := range ids {
+		domainIDs[i] = domain.NewMovieId(id)
+	}
+
+	dbResults, err := uc.repository.BatchGetByIDs(ctx, domainIDs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to batch get movies: %w", err)
+	}
+
+	result := make(map[string]*domain.Movie, len(ids))
+	for _, id := range ids {
+		movieID := domain.NewMovieId(id)
+		movie, found := dbResults[movieID]
+		if !found {
+			fetched, err := uc.refreshFromTmdb(ctx, id, locale)
+			if err != nil {
+				continue
+			}
+			result[id] = fetched
+			continue
+		}
+
+		if movie.NeedsMetadataEnrichment(locale) {
+			enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
+			if enrichErr == nil {
+				result[id] = enriched
+				continue
+			}
+			result[id] = movie
+			continue
+		}
+
+		if time.Since(movie.LastUpdated) > uc.stalenessThreshold {
+			go func(mid string) {
+				bgCtx, cancel := context.WithTimeout(context.Background(), uc.backgroundTimeout)
+				defer cancel()
+				uc.refreshFromTmdb(bgCtx, mid, locale)
+			}(id)
+		}
+
+		result[id] = movie
+	}
+
+	return result, nil
 }
 
 func (uc *GetMovieUseCase) refreshFromTmdb(ctx context.Context, movieIdStr string, locale string) (*domain.Movie, error) {

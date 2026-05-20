@@ -25,11 +25,11 @@ import (
 )
 
 var (
-	log               *logger.Logger
-	searchUseCase     *application.SearchMoviesUseCase
-	getMovieUseCase   *application.GetMovieUseCase
-	movieRepository   sharedaws.DynamoDBClient
-	movieTableName    string
+	log             *logger.Logger
+	searchUseCase   *application.SearchMoviesUseCase
+	getMovieUseCase *application.GetMovieUseCase
+	movieRepository sharedaws.DynamoDBClient
+	movieTableName  string
 )
 
 func init() {
@@ -191,16 +191,15 @@ func handleBatchGet(ctx context.Context, request events.APIGatewayV2HTTPRequest)
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "too many ids, max 200"), nil
 	}
 
-	ids := make([]domain.MovieId, 0, len(rawIDs))
+	ids := make([]string, 0, len(rawIDs))
 	for _, id := range rawIDs {
 		id = strings.TrimSpace(id)
 		if id != "" {
-			ids = append(ids, domain.NewMovieId(id))
+			ids = append(ids, id)
 		}
 	}
 
-	repository := infrastructure.NewMovieDynamoRepository(movieRepository, movieTableName)
-	movieMap, err := repository.BatchGetByIDs(ctx, ids)
+	movieMap, err := getMovieUseCase.GetMoviesByIDs(ctx, ids, resolveLocale(request))
 	if err != nil {
 		log.Error("batch get movies failed", err, nil)
 		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "Failed to get movies batch"), nil

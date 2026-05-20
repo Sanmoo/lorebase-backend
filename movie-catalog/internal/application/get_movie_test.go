@@ -291,6 +291,159 @@ func TestGetMovieUseCase_CacheBeyondStalenessThreshold(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestGetMovieUseCase_RuntimeZeroTriggersRefresh(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 30)
+
+	ctx := context.Background()
+	id := "27205"
+
+	cachedMovie := &domain.Movie{
+		MovieId:     domain.NewMovieId(id),
+		Title:       "Cached Inception",
+		Genre:       domain.GenreSciFi,
+		Runtime:     0,
+		TmdbId:      id,
+		LastUpdated: time.Now().UTC(),
+	}
+	tmdbMovie := &domain.Movie{
+		MovieId:     domain.NewMovieId(id),
+		Title:       "Fresh Inception",
+		Genre:       domain.GenreSciFi,
+		Runtime:     148,
+		TmdbId:      id,
+		LastUpdated: time.Now().UTC(),
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewMovieId(id)).Return(cachedMovie, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 27205, "en-US").Return(tmdbMovie, nil)
+	mockRepo.On("Save", mock.Anything, tmdbMovie).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, 148, result.Runtime)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_RuntimeZeroTriggersRefresh(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 30)
+
+	ctx := context.Background()
+	id := "27205"
+	cachedMovie := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Cached", Runtime: 0, TmdbId: id, LastUpdated: time.Now().UTC()}
+	tmdbMovie := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Fresh", Runtime: 148, TmdbId: id, LastUpdated: time.Now().UTC()}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{
+		domain.NewMovieId(id): cachedMovie,
+	}, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 27205, "en-US").Return(tmdbMovie, nil)
+	mockRepo.On("Save", mock.Anything, tmdbMovie).Return(nil)
+
+	result, err := uc.GetMoviesByIDs(ctx, []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, 148, result[id].Runtime)
+
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_Empty(t *testing.T) {
+	uc := NewGetMovieUseCase(new(MockMovieRepository), new(MockTmdbClient), 30)
+	result, err := uc.GetMoviesByIDs(context.Background(), nil, "en-US")
+	assert.NoError(t, err)
+	assert.Empty(t, result)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_BatchError(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	uc := NewGetMovieUseCase(mockRepo, new(MockTmdbClient), 30)
+	ids := []string{"1"}
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId("1")}).Return(nil, errors.New("db error"))
+	result, err := uc.GetMoviesByIDs(context.Background(), ids, "en-US")
+	assert.Error(t, err)
+	assert.Nil(t, result)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_MissingMovieFetches(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 30)
+	id := "1"
+	tmdbMovie := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Fresh", Runtime: 90, TmdbId: id, LastUpdated: time.Now().UTC()}
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{}, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 1, "en-US").Return(tmdbMovie, nil)
+	mockRepo.On("Save", mock.Anything, tmdbMovie).Return(nil)
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, tmdbMovie, result[id])
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_MissingMovieFetchFailsSkips(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 30)
+	id := "1"
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{}, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 1, "en-US").Return(nil, errors.New("tmdb error"))
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Empty(t, result)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_EnrichmentFailsReturnsCached(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 30)
+	id := "1"
+	cached := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Cached", Runtime: 0, TmdbId: id, LastUpdated: time.Now().UTC()}
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{domain.NewMovieId(id): cached}, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 1, "en-US").Return(nil, errors.New("tmdb error"))
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, cached, result[id])
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_FreshMovieReturnsCached(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	uc := NewGetMovieUseCase(mockRepo, new(MockTmdbClient), 30)
+	id := "1"
+	cached := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Cached", Runtime: 90, TmdbId: id, LastUpdated: time.Now().UTC()}
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{domain.NewMovieId(id): cached}, nil)
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, cached, result[id])
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetMovieUseCase_GetMoviesByIDs_StaleRefreshesInBackground(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+	uc := NewGetMovieUseCase(mockRepo, mockTmdb, 1)
+	id := "1"
+	cached := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Cached", Runtime: 90, TmdbId: id, LastUpdated: time.Now().Add(-25 * time.Hour).UTC()}
+	tmdbMovie := &domain.Movie{MovieId: domain.NewMovieId(id), Title: "Fresh", Runtime: 95, TmdbId: id, LastUpdated: time.Now().UTC()}
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId(id)}).Return(map[domain.MovieId]*domain.Movie{domain.NewMovieId(id): cached}, nil)
+	mockTmdb.On("GetMovieDetails", mock.Anything, 1, "en-US").Return(tmdbMovie, nil)
+	mockRepo.On("Save", mock.Anything, tmdbMovie).Return(nil)
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{id}, "en-US")
+	assert.NoError(t, err)
+	assert.Equal(t, cached, result[id])
+	assert.Eventually(t, func() bool { return mockTmdb.AssertNumberOfCalls(t, "GetMovieDetails", 1) }, time.Second, 10*time.Millisecond)
+	mockRepo.AssertExpectations(t)
+}
+
 func TestGetMovieUseCase_StaleFallback(t *testing.T) {
 	mockRepo := new(MockMovieRepository)
 	mockTmdb := new(MockTmdbClient)

@@ -52,3 +52,7 @@ func (m *Movie) UpdateMetadata(title, overview string, genre Genre, runtime int,
 	m.LastUpdated = time.Now().UTC()
 	return nil
 }
+
+func (m *Movie) NeedsMetadataEnrichment(locale string) bool {
+	return m.Runtime <= 0 || (locale != "" && m.Language != "" && m.Language != locale)
+}
