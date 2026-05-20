@@ -76,7 +76,11 @@ func TestMediaCatalogClient_BatchGetMediaBranches(t *testing.T) {
 			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(tc.body)) }))
 			defer ts.Close()
 			seriesURL, movieURL := "", ""
-			if tc.mediaType == "SERIES" { seriesURL = ts.URL } else { movieURL = ts.URL }
+			if tc.mediaType == "SERIES" {
+				seriesURL = ts.URL
+			} else {
+				movieURL = ts.URL
+			}
 			client := NewMediaCatalogClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), seriesURL, movieURL)
 			_, err := client.BatchGetMedia(context.Background(), []ports.MediaReference{{MediaId: "id1", MediaType: tc.mediaType}})
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
@@ -115,13 +119,17 @@ func TestSocialDynamoRepository_ListActivityByUserBranches(t *testing.T) {
 	})
 	t.Run("invalid item is skipped", func(t *testing.T) {
 		valid, err := attributevalue.MarshalMap(activityEventRecord{PK: "USER#user1", SK: "EVENT#1#e1", EventId: "e1", UserId: "user1", ActivityType: "RATED", MediaId: "m1", MediaType: "MOVIE", MediaTitle: "Movie"})
-		if err != nil { t.Fatalf("marshal valid item: %v", err) }
+		if err != nil {
+			t.Fatalf("marshal valid item: %v", err)
+		}
 		invalid := map[string]types.AttributeValue{"createdAt": &types.AttributeValueMemberBOOL{Value: true}}
 		repo := &SocialDynamoRepository{tableName: "test", client: &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
 			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{invalid, valid}}, nil
 		}}}
 		page, err := repo.ListActivityByUser(context.Background(), userId, 1, "")
-		if err != nil { t.Fatalf("ListActivityByUser returned error: %v", err) }
+		if err != nil {
+			t.Fatalf("ListActivityByUser returned error: %v", err)
+		}
 		if len(page.Items) != 1 || page.Items[0].EventId.String() != "e1" {
 			t.Fatalf("expected only valid item, got %#v", page.Items)
 		}
@@ -154,22 +162,30 @@ func TestUserTrackingClient_ListPublicTrackingBranches(t *testing.T) {
 		defer ts.Close()
 		client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
 		out, err := client.ListPublicTracking(context.Background(), ports.PublicTrackingListInput{UserId: valueobject.NewUserId("user1"), MediaType: "SERIES", Cursor: "abc"})
-		if err != nil { t.Fatalf("ListPublicTracking returned error: %v", err) }
-		if len(out.Items) != 0 || out.HasMore || out.NextCursor != "" { t.Fatalf("unexpected output: %#v", out) }
+		if err != nil {
+			t.Fatalf("ListPublicTracking returned error: %v", err)
+		}
+		if len(out.Items) != 0 || out.HasMore || out.NextCursor != "" {
+			t.Fatalf("unexpected output: %#v", out)
+		}
 	})
 	t.Run("invoke error", func(t *testing.T) {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { http.Error(w, "down", http.StatusInternalServerError) }))
 		defer ts.Close()
 		client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
 		_, err := client.ListPublicTracking(context.Background(), ports.PublicTrackingListInput{UserId: valueobject.NewUserId("user1")})
-		if err == nil || !strings.Contains(err.Error(), "failed to list public tracking") { t.Fatalf("expected invoke error, got %v", err) }
+		if err == nil || !strings.Contains(err.Error(), "failed to list public tracking") {
+			t.Fatalf("expected invoke error, got %v", err)
+		}
 	})
 	t.Run("malformed json", func(t *testing.T) {
 		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { _, _ = w.Write([]byte(`{`)) }))
 		defer ts.Close()
 		client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
 		_, err := client.ListPublicTracking(context.Background(), ports.PublicTrackingListInput{UserId: valueobject.NewUserId("user1")})
-		if err == nil || !strings.Contains(err.Error(), "failed to parse public tracking list") { t.Fatalf("expected parse error, got %v", err) }
+		if err == nil || !strings.Contains(err.Error(), "failed to parse public tracking list") {
+			t.Fatalf("expected parse error, got %v", err)
+		}
 	})
 }
 
