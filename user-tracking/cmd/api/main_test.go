@@ -146,8 +146,50 @@ func TestHandleListPublicTracking_AllStatuses(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
+func authenticatedRequest(path, method, query string) events.APIGatewayV2HTTPRequest {
+	return events.APIGatewayV2HTTPRequest{
+		RawPath:        path,
+		RawQueryString: query,
+		Headers:        map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: method,
+				Path:   path,
+			},
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"sub": "authenticated-user"},
+				},
+			},
+		},
+	}
+}
+
+func TestHandler_ListPublicTrackingDispatchesToPublicUseCase(t *testing.T) {
+	previousRepo, previousUC := trackingRepo, listPublicTrackingUseCase
+	defer func() { trackingRepo, listPublicTrackingUseCase = previousRepo, previousUC }()
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
+	item := makeTrackedMedia(t, "t1", "public-user", "m1", domain.TrackingStatusWatching)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/users/public-user/tracking", http.MethodGet, "visibility=public"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"m1"`)
+	repo.AssertExpectations(t)
+}
+
 func TestHandleListPublicTracking_RejectsNonPublicVisibility(t *testing.T) {
 	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=private"})
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestHandler_ListPublicTrackingRejectsNonPublicVisibility(t *testing.T) {
+	resp, err := Handler(context.Background(), authenticatedRequest("/users/public-user/tracking", http.MethodGet, "visibility=private"))
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
