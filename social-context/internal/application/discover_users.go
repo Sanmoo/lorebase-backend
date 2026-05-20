@@ -106,25 +106,8 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 
 		score := uc.discoverySvc.ComputeAffinity(userAdapter, candidateAdapter)
 
-		// Compute common genres
-		var commonGenres []string
-		for genre := range userSummary.Genres {
-			if _, ok := candidateSummary.Genres[genre]; ok {
-				commonGenres = append(commonGenres, genre)
-			}
-		}
-
-		// Compute common media
-		userMediaSet := make(map[string]bool)
-		for _, m := range userSummary.RecentMedia {
-			userMediaSet[m.MediaId] = true
-		}
-		var commonMedia []string
-		for _, m := range candidateSummary.RecentMedia {
-			if userMediaSet[m.MediaId] {
-				commonMedia = append(commonMedia, m.MediaId)
-			}
-		}
+		commonGenres := commonGenres(userSummary.Genres, candidateSummary.Genres)
+		commonMedia, _ := commonMediaDetails(userSummary.RecentMedia, candidateSummary.RecentMedia)
 
 		candidates = append(candidates, DiscoverItem{
 			UserId:        profile.UserId,

@@ -1,6 +1,11 @@
 package application
 
-import "github.com/lorebase/lorebase-backend/social-context/internal/ports"
+import (
+	"sort"
+
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
+)
 
 func mediaDetailsWithFallback(refs []ports.MediaReference, found map[string]ports.MediaDetails) map[string]ports.MediaDetails {
 	out := make(map[string]ports.MediaDetails, len(refs))
@@ -16,6 +21,17 @@ func mediaDetailsWithFallback(refs []ports.MediaReference, found map[string]port
 		out[key] = detail
 	}
 	return out
+}
+
+func commonGenres(viewerGenres, candidateGenres valueobject.GenreVector) []string {
+	genres := make([]string, 0)
+	for genre := range viewerGenres {
+		if _, ok := candidateGenres[genre]; ok {
+			genres = append(genres, genre)
+		}
+	}
+	sort.Strings(genres)
+	return genres
 }
 
 func commonMediaDetails(viewerMedia, candidateMedia []ports.MediaSummary) ([]string, []ports.MediaReference) {
