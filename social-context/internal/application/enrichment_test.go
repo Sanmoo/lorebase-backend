@@ -12,14 +12,14 @@ func TestMapMediaDetailsFallsBackToProvidedTitles(t *testing.T) {
 		{MediaId: "movie-1", MediaType: "movie", FallbackTitle: "Fallback Movie"},
 	}
 	found := map[string]ports.MediaDetails{
-		ports.MediaKey("series", "series-1"): {MediaId: "series-1", MediaType: "series", Title: "Catalog Series", PosterUrl: "https://example.test/poster.jpg"},
+		ports.MediaKey("series", "series-1"): {MediaId: "series-1", MediaType: "series", Title: "", PosterUrl: "https://example.test/poster.jpg"},
 	}
 
 	details := mediaDetailsWithFallback(refs, found)
 
 	series := details[ports.MediaKey("series", "series-1")]
-	if series.Title != "Catalog Series" {
-		t.Fatalf("expected catalog title, got %q", series.Title)
+	if series.Title != "Fallback Series" {
+		t.Fatalf("expected fallback title on empty catalog title, got %q", series.Title)
 	}
 	if series.PosterUrl != "https://example.test/poster.jpg" {
 		t.Fatalf("expected catalog poster URL, got %q", series.PosterUrl)

@@ -436,10 +436,7 @@ func encodeActivityCursor(key map[string]types.AttributeValue) (string, error) {
 		}
 		plain[component] = stringValue.Value
 	}
-	b, err := json.Marshal(plain)
-	if err != nil {
-		return "", err
-	}
+	b, _ := json.Marshal(plain)
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
