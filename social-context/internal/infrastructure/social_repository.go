@@ -385,7 +385,7 @@ func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId 
 	if limit <= 0 {
 		limit = 20
 	}
-	exclusiveStartKey, err := decodeActivityCursor(cursor)
+	exclusiveStartKey, err := decodeActivityCursor(cursor, userId)
 	if err != nil {
 		return nil, err
 	}
@@ -418,15 +418,23 @@ func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId 
 	return &ports.ActivityPage{Items: items, NextCursor: nextCursor, HasMore: nextCursor != ""}, nil
 }
 
+var activityCursorKeyComponents = []string{"PK", "SK", "GSI2PK", "GSI2SK"}
+
 func encodeActivityCursor(key map[string]types.AttributeValue) (string, error) {
 	if len(key) == 0 {
 		return "", nil
 	}
-	plain := map[string]string{}
-	for k, v := range key {
-		if s, ok := v.(*types.AttributeValueMemberS); ok {
-			plain[k] = s.Value
+	plain := make(map[string]string, len(activityCursorKeyComponents))
+	for _, component := range activityCursorKeyComponents {
+		value, ok := key[component]
+		if !ok {
+			return "", fmt.Errorf("invalid activity cursor key: missing %s", component)
 		}
+		stringValue, ok := value.(*types.AttributeValueMemberS)
+		if !ok {
+			return "", fmt.Errorf("invalid activity cursor key: %s must be a string", component)
+		}
+		plain[component] = stringValue.Value
 	}
 	b, err := json.Marshal(plain)
 	if err != nil {
@@ -435,21 +443,29 @@ func encodeActivityCursor(key map[string]types.AttributeValue) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func decodeActivityCursor(cursor string) (map[string]types.AttributeValue, error) {
+func decodeActivityCursor(cursor string, userId valueobject.UserId) (map[string]types.AttributeValue, error) {
 	if cursor == "" {
 		return nil, nil
 	}
 	b, err := base64.RawURLEncoding.DecodeString(cursor)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid activity cursor: malformed base64")
 	}
-	plain := map[string]string{}
+	var plain map[string]string
 	if err := json.Unmarshal(b, &plain); err != nil {
-		return nil, err
+		return nil, fmt.Errorf("invalid activity cursor: malformed JSON")
 	}
-	key := make(map[string]types.AttributeValue, len(plain))
-	for k, v := range plain {
-		key[k] = &types.AttributeValueMemberS{Value: v}
+	key := make(map[string]types.AttributeValue, len(activityCursorKeyComponents))
+	for _, component := range activityCursorKeyComponents {
+		value, ok := plain[component]
+		if !ok {
+			return nil, fmt.Errorf("invalid activity cursor: missing %s", component)
+		}
+		key[component] = &types.AttributeValueMemberS{Value: value}
+	}
+	expectedGSI2PK := fmt.Sprintf("ACTIVITY_USER#%s", userId.String())
+	if plain["GSI2PK"] != expectedGSI2PK {
+		return nil, fmt.Errorf("invalid activity cursor: cursor does not belong to requested user")
 	}
 	return key, nil
 }
