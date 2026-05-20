@@ -111,17 +111,38 @@ func TestGetProfileAffinityUseCase_PrivateOtherUserReturnsNotFound(t *testing.T)
 	}
 }
 
+func TestGetProfileAffinityUseCase_ViewerEmptyTrackingReturnsZeroScore(t *testing.T) {
+	assertEmptyTrackingReturnsZeroScore(t, valueobject.NewUserId("viewer"))
+}
+
+func TestGetProfileAffinityUseCase_TargetEmptyTrackingReturnsZeroScore(t *testing.T) {
+	assertEmptyTrackingReturnsZeroScore(t, valueobject.NewUserId("target"))
+}
+
 func TestGetProfileAffinityUseCase_EmptyTrackingReturnsZeroScore(t *testing.T) {
+	assertEmptyTrackingReturnsZeroScore(t, valueobject.NewUserId("viewer"))
+}
+
+func assertEmptyTrackingReturnsZeroScore(t *testing.T, emptyUser valueobject.UserId) {
+	t.Helper()
 	viewer := valueobject.NewUserId("viewer")
 	target := valueobject.NewUserId("target")
 	repo := &mockSocialRepository{getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
 		return aggregate.NewUserProfile(target, "Target", "", true), nil
 	}}
 	tracking := &mockUserTrackingClient{getSummaryFn: func(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
-		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Sci-Fi": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "m1", MediaType: "MOVIE", Title: "Movie"}}, Total: 0}, nil
+		summary := &ports.GenreSummary{Genres: valueobject.GenreVector{"Sci-Fi": 7}, RecentMedia: []ports.MediaSummary{{MediaId: "m1", MediaType: "MOVIE", Title: "Movie"}}, Total: 5}
+		if userId == emptyUser {
+			summary.Total = 0
+		}
+		return summary, nil
+	}}
+	media := &mockMediaCatalogClient{batchGetMediaFn: func(ctx context.Context, refs []ports.MediaReference) (map[string]ports.MediaDetails, error) {
+		t.Fatal("media enrichment should not run when either summary has Total == 0")
+		return nil, nil
 	}}
 
-	out, err := NewGetProfileAffinityUseCase(repo, tracking, service.NewDiscoveryService(), nil).Execute(context.Background(), GetProfileAffinityInput{ViewerId: viewer, UserId: target})
+	out, err := NewGetProfileAffinityUseCase(repo, tracking, service.NewDiscoveryService(), media).Execute(context.Background(), GetProfileAffinityInput{ViewerId: viewer, UserId: target})
 	if err != nil {
 		t.Fatalf("Execute returned error: %v", err)
 	}

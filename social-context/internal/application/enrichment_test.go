@@ -34,6 +34,22 @@ func TestMapMediaDetailsFallsBackToProvidedTitles(t *testing.T) {
 	}
 }
 
+func TestCommonGenresReturnsSortedDeterministicList(t *testing.T) {
+	viewer := map[string]int{"Sci-Fi": 1, "Anime": 1, "Drama": 1}
+	target := map[string]int{"Drama": 1, "Sci-Fi": 1, "Anime": 1}
+
+	got := commonGenres(viewer, target)
+	want := []string{"Anime", "Drama", "Sci-Fi"}
+	if len(got) != len(want) {
+		t.Fatalf("expected %d genres, got %d: %#v", len(want), len(got), got)
+	}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("genre[%d] = %q, want %q; full list: %#v", i, got[i], want[i], got)
+		}
+	}
+}
+
 func TestCommonMediaDetailsReturnsIdsAndTypedRefs(t *testing.T) {
 	viewerMedia := []ports.MediaSummary{
 		{MediaId: "shared-series", MediaType: "series", Title: "Shared Series"},

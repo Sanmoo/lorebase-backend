@@ -107,6 +107,58 @@ func TestListProfileActivity_PrivateOtherUserReturnsNotFound(t *testing.T) {
 	}
 }
 
+func TestListProfileActivity_LimitOneStaysOne(t *testing.T) {
+	assertProfileActivityLimit(t, 1, 1)
+}
+
+func TestListProfileActivity_LimitFiftyStaysFifty(t *testing.T) {
+	assertProfileActivityLimit(t, 50, 50)
+}
+
+func TestListProfileActivity_NilMediaClientUsesEventFallback(t *testing.T) {
+	target := valueobject.NewUserId("target")
+	event := testActivityEvent(target, "series-1", "SERIES", "Fallback Series", time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC))
+	repo := &mockSocialRepository{
+		getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+			return aggregate.NewUserProfile(userId, "Target", "", true), nil
+		},
+		listActivityByUserFn: func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+			return &ports.ActivityPage{Items: []*entity.ActivityEvent{event}}, nil
+		},
+	}
+
+	out, err := NewListProfileActivityUseCase(repo, nil).Execute(context.Background(), ListProfileActivityInput{ViewerId: valueobject.NewUserId("viewer"), UserId: target, Limit: 1})
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if len(out.Items) != 1 {
+		t.Fatalf("expected one activity item, got %#v", out.Items)
+	}
+	if out.Items[0].MediaTitle != "Fallback Series" || out.Items[0].MediaPosterUrl != "" {
+		t.Fatalf("expected fallback title with empty poster when media client is nil, got %#v", out.Items[0])
+	}
+}
+
+func assertProfileActivityLimit(t *testing.T, inputLimit, wantLimit int) {
+	t.Helper()
+	target := valueobject.NewUserId("target")
+	repo := &mockSocialRepository{
+		getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+			return aggregate.NewUserProfile(userId, "Target", "", true), nil
+		},
+		listActivityByUserFn: func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+			if limit != wantLimit {
+				t.Fatalf("expected repository limit %d, got %d", wantLimit, limit)
+			}
+			return &ports.ActivityPage{}, nil
+		},
+	}
+	_, err := NewListProfileActivityUseCase(repo, nil).Execute(context.Background(), ListProfileActivityInput{ViewerId: valueobject.NewUserId("viewer"), UserId: target, Limit: inputLimit})
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+}
+
 func TestListProfileActivity_PrivateSelfAllowed(t *testing.T) {
 	target := valueobject.NewUserId("target")
 	called := false
