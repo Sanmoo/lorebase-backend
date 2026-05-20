@@ -243,3 +243,130 @@ func TestGetFeedUseCase_HasMoreExactLimit(t *testing.T) {
 		t.Error("expected HasMore to be true (5 >= 5)")
 	}
 }
+
+func TestGetFeedUseCase_OffsetBeyondEvents(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return []*entity.ActivityEvent{{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-1")}}, nil
+		},
+	}
+	uc := NewGetFeedUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 1, Offset: 5})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 0 || result.HasMore {
+		t.Fatalf("expected empty final page, got %#v", result)
+	}
+}
+
+func TestGetFeedUseCase_OffsetSlicesEvents(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return []*entity.ActivityEvent{
+				{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-2")},
+			}, nil
+		},
+	}
+	uc := NewGetFeedUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 1, Offset: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected one item, got %#v", result.Items)
+	}
+}
+
+func TestGetFeedUseCase_UsesLimitPlusOffsetPlusOneFetchLimit(t *testing.T) {
+	userId := valueobject.NewUserId("user-fetch-limit")
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			if limit != 5 {
+				t.Fatalf("expected fetch limit 5 (limit 2 + offset 2 + lookahead 1), got %d", limit)
+			}
+			return []*entity.ActivityEvent{
+				{EventId: valueobject.NewEventIdFromString("event-0"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-1"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-2"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-3"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-4"), UserId: valueobject.NewUserId("followed-1")},
+			}, nil
+		},
+	}
+
+	result, err := NewGetFeedUseCase(mockRepo).Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 2, Offset: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 2 {
+		t.Fatalf("expected 2 items after slicing/trimming, got %d", len(result.Items))
+	}
+	if result.Items[0].EventId.String() != "event-2" || result.Items[1].EventId.String() != "event-3" {
+		t.Fatalf("expected offset page [event-2,event-3], got [%s,%s]", result.Items[0].EventId.String(), result.Items[1].EventId.String())
+	}
+	if !result.HasMore {
+		t.Fatal("expected hasMore when lookahead event remains after offset page")
+	}
+}
+
+func TestGetFeedUseCase_OffsetPageExactLimitIsFinalPage(t *testing.T) {
+	userId := valueobject.NewUserId("user-offset-final")
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return []*entity.ActivityEvent{
+				{EventId: valueobject.NewEventIdFromString("event-0"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-1"), UserId: valueobject.NewUserId("followed-1")},
+			}, nil
+		},
+	}
+
+	result, err := NewGetFeedUseCase(mockRepo).Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 1, Offset: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 || result.Items[0].EventId.String() != "event-1" {
+		t.Fatalf("expected final offset item event-1, got %#v", result.Items)
+	}
+	if result.HasMore {
+		t.Fatal("expected no hasMore when offset page has exactly limit items")
+	}
+}
+
+func TestGetFeedUseCase_OffsetEqualEventCountReturnsEmpty(t *testing.T) {
+	userId := valueobject.NewUserId("user-offset-equal")
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			return []*entity.ActivityEvent{
+				{EventId: valueobject.NewEventIdFromString("event-0"), UserId: valueobject.NewUserId("followed-1")},
+				{EventId: valueobject.NewEventIdFromString("event-1"), UserId: valueobject.NewUserId("followed-1")},
+			}, nil
+		},
+	}
+
+	result, err := NewGetFeedUseCase(mockRepo).Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 1, Offset: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 0 || result.HasMore {
+		t.Fatalf("expected empty page without hasMore when offset equals event count, got %#v", result)
+	}
+}

@@ -15,9 +15,11 @@ import (
 var varPattern = regexp.MustCompile(`<([^>]+)>`)
 
 func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient) {
+	sc.Step("^faço `(POST /tracking)`$", httpDoPostTrackingWithBody(state, client))
+	sc.Step("^faço `(PUT) ([^`]+)`$", httpDoWithBody(state, client))
+	sc.Step("^faço `(POST /users/<second_user_id>/follow)`$", httpDoBodylessPostPath(state, client))
 	sc.Step("^faço `(GET|DELETE) ([^`]+)`$", httpDo(state, client))
 	sc.Step("^faço `(GET|DELETE) ([^`]+)` com header \"([^:]+): ([^\"]+)\"$", httpDoWithHeader(state, client))
-	sc.Step("^faço `(POST|PUT) ([^`]+)`$", httpDoWithBody(state, client))
 	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
 	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
@@ -30,16 +32,27 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 
 func httpDo(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string) error {
 	return func(ctx context.Context, method, rawPath string) error {
-		resolvedPath := resolveVars(rawPath, state)
-		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
-		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
-		resp, err := client.Request(method, resolvedPath, nil, state.GetHeaders())
-		if err != nil {
-			return err
-		}
-		state.LastResponse = resp
-		return nil
+		return doRequest(state, client, method, rawPath, nil)
 	}
+}
+
+func httpDoBodylessPostPath(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, full string) error {
+	return func(ctx context.Context, full string) error {
+		rawPath := strings.TrimPrefix(full, "POST ")
+		return doRequest(state, client, "POST", rawPath, nil)
+	}
+}
+
+func doRequest(state *support.TestState, client *support.HTTPClient, method, rawPath string, body interface{}) error {
+	resolvedPath := resolveVars(rawPath, state)
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+	resp, err := client.Request(method, resolvedPath, body, state.GetHeaders())
+	if err != nil {
+		return err
+	}
+	state.LastResponse = resp
+	return nil
 }
 
 func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath, headerKey, headerValue string) error {
@@ -56,22 +69,32 @@ func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func
 	}
 }
 
+func httpDoPostTrackingWithBody(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, full string, body *godog.DocString) error {
+	return func(ctx context.Context, full string, body *godog.DocString) error {
+		return doRequestWithJSONBody(state, client, "POST", "/tracking", body)
+	}
+}
+
 func httpDoWithBody(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
 	return func(ctx context.Context, method, rawPath string, body *godog.DocString) error {
-		resolvedPath := resolveVars(rawPath, state)
-		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
-		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
-		var bodyObj interface{}
-		if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
-			return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
-		}
-		resp, err := client.Request(method, resolvedPath, bodyObj, state.GetHeaders())
-		if err != nil {
-			return err
-		}
-		state.LastResponse = resp
-		return nil
+		return doRequestWithJSONBody(state, client, method, rawPath, body)
 	}
+}
+
+func doRequestWithJSONBody(state *support.TestState, client *support.HTTPClient, method, rawPath string, body *godog.DocString) error {
+	resolvedPath := resolveVars(rawPath, state)
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+	var bodyObj interface{}
+	if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
+		return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
+	}
+	resp, err := client.Request(method, resolvedPath, bodyObj, state.GetHeaders())
+	if err != nil {
+		return err
+	}
+	state.LastResponse = resp
+	return nil
 }
 
 func useHeader(state *support.TestState) func(ctx context.Context, header string) error {

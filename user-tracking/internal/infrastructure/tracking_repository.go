@@ -178,10 +178,11 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 			for {
 				queryInput := &dynamodb.QueryInput{
 					TableName:              aws.String(r.tableName),
-					KeyConditionExpression: aws.String("PK = :pk"),
+					KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
 					ExpressionAttributeValues: map[string]types.AttributeValue{
-						":pk":        &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
-						":mediaType": &types.AttributeValueMemberS{Value: mediaType.String()},
+						":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+						":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
+						":mediaType":      &types.AttributeValueMemberS{Value: mediaType.String()},
 					},
 					FilterExpression:  aws.String("mediaType = :mediaType"),
 					Limit:             aws.Int32(int32(limit)),
@@ -222,9 +223,10 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 		// No FilterExpression: single query is sufficient
 		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
-			KeyConditionExpression: aws.String("PK = :pk"),
+			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
 			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+				":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+				":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
 			},
 			Limit: aws.Int32(int32(limit)),
 		}
@@ -442,9 +444,10 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			Select:                 types.SelectCount,
-			KeyConditionExpression: aws.String("PK = :pk"),
+			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
 			ExpressionAttributeValues: map[string]types.AttributeValue{
-				":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+				":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+				":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
 			},
 		}
 		if mediaType != nil {

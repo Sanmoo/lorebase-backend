@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
@@ -653,5 +654,208 @@ func TestDiscoverUsersUseCase_SameScoreSorting(t *testing.T) {
 	}
 	if len(result.Items[0].CommonMedia) == 0 {
 		t.Error("expected CommonMedia to be populated")
+	}
+}
+
+func TestDiscoverUsersUseCase_OffsetAndHasMore(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-offset")
+	profiles := []*aggregate.UserProfile{
+		aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true),
+		aggregate.NewUserProfile(valueobject.NewUserId("candidate-2"), "Candidate 2", "", true),
+		aggregate.NewUserProfile(valueobject.NewUserId("candidate-3"), "Candidate 3", "", true),
+	}
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) { return profiles, nil },
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "46260", MediaType: "SERIES", Title: "Naruto"}}, Total: 1}, nil
+	}}
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 1, Offset: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(result.Items))
+	}
+	if !result.HasMore {
+		t.Fatal("expected more results after the offset page")
+	}
+}
+
+func TestDiscoverUsersUseCase_SortingScoreAndUserIdTieBreaker(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-sort")
+	candidateA := aggregate.NewUserProfile(valueobject.NewUserId("candidate-a"), "A", "", true)
+	candidateZ := aggregate.NewUserProfile(valueobject.NewUserId("candidate-z"), "Z", "", true)
+	candidateLow := aggregate.NewUserProfile(valueobject.NewUserId("candidate-low"), "Low", "", true)
+	candidateZ.UpdatedAt = candidateA.UpdatedAt
+	candidateLow.UpdatedAt = candidateA.UpdatedAt
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{candidateA, candidateZ, candidateLow}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		if userId.String() == "candidate-low" {
+			return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "46260", MediaType: "SERIES", Title: "Naruto"}}, Total: 1}, nil
+		}
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1, "Action": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "46260", MediaType: "SERIES", Title: "Naruto"}}, Total: 1}, nil
+	}}
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := result.Items[0].UserId.String(); got != "candidate-z" {
+		t.Fatalf("expected userId tie-breaker to put candidate-z first, got %s", got)
+	}
+	if got := result.Items[2].UserId.String(); got != "candidate-low" {
+		t.Fatalf("expected lower score candidate last, got %s", got)
+	}
+}
+
+func TestDiscoverUsersUseCase_OffsetBeyondResults(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-offset-beyond")
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true)}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "46260", MediaType: "SERIES", Title: "Naruto"}}, Total: 1}, nil
+	}}
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 1, Offset: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 0 || result.HasMore {
+		t.Fatalf("expected empty final page without hasMore, got len=%d hasMore=%v", len(result.Items), result.HasMore)
+	}
+}
+
+func TestSummaryAdapterRecentMediaPreservesAllIdsInOrder(t *testing.T) {
+	adapter := &summaryAdapter{summary: &ports.GenreSummary{RecentMedia: []ports.MediaSummary{{MediaId: "m1"}, {MediaId: "m2"}}}}
+	ids := adapter.RecentMedia()
+	if len(ids) != 2 || ids[0] != "m1" || ids[1] != "m2" {
+		t.Fatalf("expected [m1 m2], got %#v", ids)
+	}
+}
+
+func TestDiscoverUsersUseCase_PrefersCommonMediaOverHigherScore(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-common-first")
+	withCommon := aggregate.NewUserProfile(valueobject.NewUserId("candidate-common"), "Common", "", true)
+	highScoreNoCommon := aggregate.NewUserProfile(valueobject.NewUserId("candidate-high"), "High", "", true)
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{highScoreNoCommon, withCommon}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		switch userId.String() {
+		case "candidate-common":
+			return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "shared", MediaType: "SERIES", Title: "Shared"}}, Total: 1}, nil
+		case "candidate-high":
+			return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 10, "Drama": 10}, RecentMedia: []ports.MediaSummary{{MediaId: "different", MediaType: "SERIES", Title: "Different"}}, Total: 1}, nil
+		default:
+			return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 10, "Drama": 10}, RecentMedia: []ports.MediaSummary{{MediaId: "shared", MediaType: "SERIES", Title: "Shared"}}, Total: 1}, nil
+		}
+	}}
+
+	result, err := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService()).Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := result.Items[0].UserId.String(); got != "candidate-common" {
+		t.Fatalf("expected candidate with common media first, got %s", got)
+	}
+}
+
+func TestDiscoverUsersUseCase_NewerProfileWinsTieBeforeUserId(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-newer")
+	older := aggregate.NewUserProfile(valueobject.NewUserId("candidate-z"), "Older", "", true)
+	newer := aggregate.NewUserProfile(valueobject.NewUserId("candidate-a"), "Newer", "", true)
+	older.UpdatedAt = older.UpdatedAt.Add(-time.Hour)
+	newer.UpdatedAt = older.UpdatedAt.Add(time.Hour)
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{older, newer}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "shared", MediaType: "SERIES", Title: "Shared"}}, Total: 1}, nil
+	}}
+
+	result, err := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService()).Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 2})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got := result.Items[0].UserId.String(); got != "candidate-a" {
+		t.Fatalf("expected newer candidate-a first, got %s", got)
+	}
+}
+
+func TestDiscoverUsersUseCase_FirstPageExactLimitHasNoMore(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-exact")
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true)}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "shared", MediaType: "SERIES", Title: "Shared"}}, Total: 1}, nil
+	}}
+
+	result, err := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService()).Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 || result.HasMore {
+		t.Fatalf("expected exact first page without hasMore, got %#v", result)
+	}
+}
+
+func TestDiscoverUsersUseCase_OffsetPageReturnsExpectedCandidateAndNoMore(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor-offset-exact")
+	candidate2 := aggregate.NewUserProfile(valueobject.NewUserId("candidate-2"), "Candidate 2", "", true)
+	candidate1 := aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true)
+	candidate1.UpdatedAt = candidate2.UpdatedAt
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{candidate2, candidate1}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		return &ports.GenreSummary{Genres: valueobject.GenreVector{"Other": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "shared", MediaType: "SERIES", Title: "Shared"}}, Total: 1}, nil
+	}}
+
+	result, err := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService()).Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 1, Offset: 1})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 || result.Items[0].UserId.String() != "candidate-1" || result.HasMore {
+		t.Fatalf("expected second candidate final page, got %#v", result)
 	}
 }

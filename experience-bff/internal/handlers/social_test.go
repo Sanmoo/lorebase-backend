@@ -60,16 +60,16 @@ func (m *MockSocialOperator) ListFollowers(ctx context.Context, userId string, p
 	return args.Get(0).(*clients.ListResponse), args.Error(1)
 }
 
-func (m *MockSocialOperator) GetFeed(ctx context.Context, page, limit int, authToken string) (*clients.FeedResponse, error) {
-	args := m.Called(ctx, page, limit, authToken)
+func (m *MockSocialOperator) GetFeed(ctx context.Context, limit int, cursor, authToken string) (*clients.FeedResponse, error) {
+	args := m.Called(ctx, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.FeedResponse), args.Error(1)
 }
 
-func (m *MockSocialOperator) Discover(ctx context.Context, limit int, authToken string) (*clients.DiscoveryResponse, error) {
-	args := m.Called(ctx, limit, authToken)
+func (m *MockSocialOperator) Discover(ctx context.Context, limit int, cursor, authToken string) (*clients.DiscoveryResponse, error) {
+	args := m.Called(ctx, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -228,7 +228,7 @@ func TestSocialHandler_HandleFollow_Success(t *testing.T) {
 	}
 	resp, err := h.HandleFollow(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
 	assert.Contains(t, resp.Body, "followed")
 }
 
@@ -274,8 +274,7 @@ func TestSocialHandler_HandleUnfollow_Success(t *testing.T) {
 	}
 	resp, err := h.HandleUnfollow(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Contains(t, resp.Body, "unfollowed")
+	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
 }
 
 func TestSocialHandler_HandleUnfollow_NoAuth(t *testing.T) {
@@ -389,11 +388,51 @@ func TestSocialHandler_HandleListFollowers_MissingID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
+func TestSocialHandler_HandleListFollowing_MeUsesAuthenticatedUser(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowing", mock.Anything, "auth-user", 1, 10, "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok", "sub": "auth-user"},
+				},
+			},
+		},
+		RawPath: "/users/me/following",
+	}
+	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
+func TestSocialHandler_HandleListFollowers_MeUsesAuthenticatedUser(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowers", mock.Anything, "auth-user", 1, 10, "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok", "sub": "auth-user"},
+				},
+			},
+		},
+		RawPath: "/users/me/followers",
+	}
+	resp, _ := h.HandleListFollowers(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
 // ── GetFeed tests ───────────────────────────────────
 
 func TestSocialHandler_HandleGetFeed_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").
+	mockClient.On("GetFeed", mock.Anything, 20, "", "tok").
 		Return(&clients.FeedResponse{
 			Items: []clients.FeedItem{
 				{ID: "f-1", User: clients.FeedUser{UserId: "u-1"}, Action: "WATCHED"},
@@ -427,7 +466,7 @@ func TestSocialHandler_HandleGetFeed_NoAuth(t *testing.T) {
 
 func TestSocialHandler_HandleGetFeed_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").Return(nil, assert.AnError)
+	mockClient.On("GetFeed", mock.Anything, 20, "", "tok").Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -446,7 +485,7 @@ func TestSocialHandler_HandleGetFeed_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 10, "tok").
+	mockClient.On("Discover", mock.Anything, 10, "", "tok").
 		Return(&clients.DiscoveryResponse{
 			Items: []clients.DiscoveryItem{
 				{UserId: "u-new", Username: "newuser", Bio: "Hello!"},
@@ -480,7 +519,7 @@ func TestSocialHandler_HandleDiscover_NoAuth(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 10, "tok").Return(nil, assert.AnError)
+	mockClient.On("Discover", mock.Anything, 10, "", "tok").Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -497,7 +536,7 @@ func TestSocialHandler_HandleDiscover_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_CustomLimit(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 5, "tok").
+	mockClient.On("Discover", mock.Anything, 5, "", "tok").
 		Return(&clients.DiscoveryResponse{Items: []clients.DiscoveryItem{}, Total: 0}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{

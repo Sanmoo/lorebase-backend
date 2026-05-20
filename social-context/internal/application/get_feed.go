@@ -11,6 +11,7 @@ import (
 type GetFeedInput struct {
 	UserId valueobject.UserId
 	Limit  int
+	Offset int
 }
 
 type GetFeedOutput struct {
@@ -41,14 +42,26 @@ func (uc *GetFeedUseCase) Execute(ctx context.Context, input GetFeedInput) (*Get
 	for i, f := range following {
 		followedIds[i] = f.FollowedId
 	}
-	events, err := uc.repo.GetFeed(ctx, followedIds, input.Limit)
+	fetchLimit := input.Limit + input.Offset + 1
+	events, err := uc.repo.GetFeed(ctx, followedIds, fetchLimit)
 	if err != nil {
 		return nil, err
 	}
-	hasMore := len(events) >= input.Limit
 	if events == nil {
 		events = []*entity.ActivityEvent{}
-	} else if len(events) > input.Limit {
+	}
+	if input.Offset > 0 {
+		if input.Offset >= len(events) {
+			events = []*entity.ActivityEvent{}
+		} else {
+			events = events[input.Offset:]
+		}
+	}
+	hasMore := len(events) >= input.Limit
+	if input.Offset > 0 {
+		hasMore = len(events) > input.Limit
+	}
+	if len(events) > input.Limit {
 		events = events[:input.Limit]
 	}
 	return &GetFeedOutput{Items: events, HasMore: hasMore}, nil

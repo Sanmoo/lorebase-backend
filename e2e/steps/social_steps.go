@@ -61,7 +61,7 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
-	sc.Step(`^quando o segundo usuário tenta ver meu perfil$`, func(ctx context.Context) error {
+	sc.Step(`^o segundo usuário tenta ver meu perfil$`, func(ctx context.Context) error {
 		resp, err := client.RequestAsUser2("GET", "/users/"+client.UserID()+"/profile", nil)
 		if err != nil {
 			return fmt.Errorf("request failed: %w", err)
@@ -70,7 +70,7 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
-	sc.Step(`^quando o segundo usuário faz `+"`"+`(GET|DELETE) ([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, method, rawPath string) error {
+	sc.Step(`^o segundo usuário faz `+"`"+`(GET|DELETE) ([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, method, rawPath string) error {
 		resolvedPath := rawPath
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", auth.UserID2())
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())

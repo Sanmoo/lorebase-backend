@@ -32,8 +32,8 @@ type SocialOperator interface {
 	Unfollow(ctx context.Context, userId, authToken string) error
 	ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error)
 	ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error)
-	GetFeed(ctx context.Context, page, limit int, authToken string) (*FeedResponse, error)
-	Discover(ctx context.Context, limit int, authToken string) (*DiscoveryResponse, error)
+	GetFeed(ctx context.Context, limit int, cursor, authToken string) (*FeedResponse, error)
+	Discover(ctx context.Context, limit int, cursor, authToken string) (*DiscoveryResponse, error)
 	GetProfileActivity(ctx context.Context, userId string, limit int, cursor, authToken string) (*ProfileActivityResponse, error)
 	GetProfileAffinity(ctx context.Context, userId, authToken string) (*ProfileAffinityResponse, error)
 	GetProfileLists(ctx context.Context, userId, status, mediaType string, limit int, cursor, authToken string) (*ProfileListsResponse, error)
@@ -44,19 +44,21 @@ type ProfileResponse struct {
 	UserId         string `json:"userId"`
 	Username       string `json:"username"`
 	DisplayName    string `json:"displayName"`
-	AvatarURL      string `json:"avatarUrl,omitempty"`
+	AvatarURL      string `json:"avatarUrl"`
 	Bio            string `json:"bio,omitempty"`
 	FollowingCount int    `json:"followingCount"`
-	FollowersCount int    `json:"followersCount"`
+	FollowerCount  int    `json:"followerCount"`
 	IsFollowing    bool   `json:"isFollowing"`
+	IsPublic       bool   `json:"isPublic"`
 }
 
 // UpdateProfileBody is the request body for updating a profile.
 type UpdateProfileBody struct {
 	Username    string `json:"username,omitempty"`
 	DisplayName string `json:"displayName,omitempty"`
-	AvatarURL   string `json:"avatarUrl,omitempty"`
+	AvatarURL   string `json:"avatarUrl"`
 	Bio         string `json:"bio,omitempty"`
+	IsPublic    bool   `json:"isPublic"`
 }
 
 // FollowItem represents a user entry in follow lists.
@@ -64,7 +66,7 @@ type FollowItem struct {
 	UserId      string `json:"userId"`
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
-	AvatarURL   string `json:"avatarUrl,omitempty"`
+	AvatarURL   string `json:"avatarUrl"`
 	IsFollowing bool   `json:"isFollowing"`
 }
 
@@ -81,7 +83,7 @@ type FeedUser struct {
 	UserId      string `json:"userId"`
 	Username    string `json:"username"`
 	DisplayName string `json:"displayName"`
-	AvatarURL   string `json:"avatarUrl,omitempty"`
+	AvatarURL   string `json:"avatarUrl"`
 }
 
 // FeedMedia represents enriched media in a feed item.
@@ -89,7 +91,7 @@ type FeedMedia struct {
 	MediaId   string `json:"mediaId"`
 	MediaType string `json:"mediaType"`
 	Title     string `json:"title"`
-	PosterURL string `json:"posterUrl,omitempty"`
+	PosterURL string `json:"posterUrl"`
 }
 
 // FeedItem represents a single feed entry.
@@ -123,7 +125,7 @@ type DiscoverMedia struct {
 	MediaId   string `json:"mediaId"`
 	MediaType string `json:"mediaType"`
 	Title     string `json:"title"`
-	PosterURL string `json:"posterUrl,omitempty"`
+	PosterURL string `json:"posterUrl"`
 }
 
 // DiscoveryItem represents a user in discovery results.
@@ -131,14 +133,14 @@ type DiscoveryItem struct {
 	UserId         string          `json:"userId"`
 	Username       string          `json:"username,omitempty"`
 	DisplayName    string          `json:"displayName"`
-	AvatarURL      string          `json:"avatarUrl,omitempty"`
+	AvatarURL      string          `json:"avatarUrl"`
 	Bio            string          `json:"bio,omitempty"`
 	AffinityScore  float64         `json:"affinityScore,omitempty"`
 	CommonGenres   []string        `json:"commonGenres,omitempty"`
 	CommonMediaIds []string        `json:"commonMediaIds,omitempty"`
 	CommonMedia    []DiscoverMedia `json:"commonMedia,omitempty"`
 	IsFollowing    bool            `json:"isFollowing"`
-	IsFollowedByMe bool            `json:"isFollowedByMe,omitempty"`
+	IsFollowedByMe bool            `json:"isFollowedByMe"`
 }
 
 // DiscoveryResponse is the response from the discover endpoint.
@@ -187,7 +189,7 @@ type ProfileListItem struct {
 	MediaType   string `json:"mediaType"`
 	Status      string `json:"status"`
 	Title       string `json:"title"`
-	PosterURL   string `json:"posterUrl,omitempty"`
+	PosterURL   string `json:"posterUrl"`
 	Rating      *int   `json:"rating,omitempty"`
 	Review      string `json:"review,omitempty"`
 	StartedAt   string `json:"startedAt,omitempty"`

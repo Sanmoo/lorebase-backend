@@ -77,10 +77,14 @@ func (uc *ListPublicTrackingUseCase) Execute(ctx context.Context, input ListPubl
 
 	items := make([]PublicTrackingItem, len(page.Items))
 	for i, tracking := range page.Items {
+		status := string(tracking.Status)
+		if tracking.Status == domain.TrackingStatusWantToWatch {
+			status = "PLAN_TO_WATCH"
+		}
 		items[i] = PublicTrackingItem{
 			MediaId:     tracking.MediaId.String(),
 			MediaType:   tracking.MediaType.String(),
-			Status:      string(tracking.Status),
+			Status:      status,
 			Rating:      tracking.Rating,
 			AddedAt:     tracking.AddedAt.Format("2006-01-02T15:04:05Z07:00"),
 			LastUpdated: tracking.LastUpdated.Format("2006-01-02T15:04:05Z07:00"),

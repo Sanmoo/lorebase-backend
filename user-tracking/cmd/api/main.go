@@ -123,29 +123,29 @@ func init() {
 }
 
 func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
-	userId, err := extractUserId(request)
-	if err != nil {
-		log.Error("auth failed", err, nil)
-		return sharedhttp.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
-	}
-
 	path := request.RawPath
 	method := request.RequestContext.HTTP.Method
 
 	path = strings.TrimPrefix(path, "/tracking")
 	path = strings.TrimPrefix(path, "/")
 
-	// Internal summary route — check BEFORE the general /tracking routing
+	if strings.HasPrefix(path, "internal/summary/") {
+		targetUserId := strings.TrimPrefix(path, "internal/summary/")
+		return handleGetSummary(ctx, targetUserId)
+	}
+
+	userId, err := extractUserId(request)
+	if err != nil {
+		log.Error("auth failed", err, nil)
+		return sharedhttp.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token"), nil
+	}
+
+	// Internal public tracking route — check BEFORE the general /tracking routing
 	if strings.HasPrefix(path, "users/") && strings.HasSuffix(path, "/tracking") && method == "GET" {
 		parts := strings.Split(path, "/")
 		if len(parts) == 3 {
 			return handleListPublicTracking(ctx, parts[1], request)
 		}
-	}
-
-	if strings.HasPrefix(path, "internal/summary/") {
-		targetUserId := strings.TrimPrefix(path, "internal/summary/")
-		return handleGetSummary(ctx, targetUserId)
 	}
 
 	switch method {
@@ -180,6 +180,12 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") && !strings.HasPrefix(authHeader, "bearer ") {
 		if xfa := request.Headers["x-forwarded-authorization"]; xfa != "" {
 			authHeader = xfa
+		} else if xfa := request.Headers["X-Forwarded-Authorization"]; xfa != "" {
+			authHeader = xfa
+		} else if xla := request.Headers["x-lorebase-authorization"]; xla != "" {
+			authHeader = xla
+		} else if xla := request.Headers["X-Lorebase-Authorization"]; xla != "" {
+			authHeader = xla
 		}
 	}
 

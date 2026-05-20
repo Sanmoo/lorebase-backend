@@ -16,6 +16,7 @@ type GetProfileAffinityInput struct {
 }
 
 type GetProfileAffinityOutput struct {
+	UserId         string               `json:"userId"`
 	AffinityScore  float64              `json:"affinityScore"`
 	CommonGenres   []string             `json:"commonGenres"`
 	CommonMediaIds []string             `json:"commonMediaIds"`
@@ -61,7 +62,7 @@ func (uc *GetProfileAffinityUseCase) Execute(ctx context.Context, input GetProfi
 	}
 
 	if viewerSummary.Total == 0 || targetSummary.Total == 0 {
-		return &GetProfileAffinityOutput{CommonGenres: []string{}, CommonMediaIds: []string{}, CommonMedia: []ports.MediaDetails{}}, nil
+		return &GetProfileAffinityOutput{UserId: input.UserId.String(), CommonGenres: []string{}, CommonMediaIds: []string{}, CommonMedia: []ports.MediaDetails{}}, nil
 	}
 
 	score := uc.discoverySvc.ComputeAffinity(&summaryAdapter{summary: viewerSummary}, &summaryAdapter{summary: targetSummary})
@@ -69,7 +70,7 @@ func (uc *GetProfileAffinityUseCase) Execute(ctx context.Context, input GetProfi
 	mediaIds, refs := commonMediaDetails(viewerSummary.RecentMedia, targetSummary.RecentMedia)
 	media := uc.enrichCommonMedia(ctx, refs)
 
-	return &GetProfileAffinityOutput{AffinityScore: score, CommonGenres: genres, CommonMediaIds: mediaIds, CommonMedia: media}, nil
+	return &GetProfileAffinityOutput{UserId: input.UserId.String(), AffinityScore: score, CommonGenres: genres, CommonMediaIds: mediaIds, CommonMedia: media}, nil
 }
 
 func (uc *GetProfileAffinityUseCase) enrichCommonMedia(ctx context.Context, refs []ports.MediaReference) []ports.MediaDetails {

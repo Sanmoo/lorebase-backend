@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	sharperrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
@@ -26,8 +27,14 @@ func NewFollowUserUseCase(repo ports.SocialRepository) *FollowUserUseCase {
 func (uc *FollowUserUseCase) Execute(ctx context.Context, input FollowUserInput) error {
 	if !input.Unfollow {
 		target, err := uc.repo.GetProfile(ctx, input.FollowedId)
-		if err != nil || !target.IsPublic {
-			return fmt.Errorf("cannot follow: target profile not found or private")
+		if err != nil {
+			if sharperrors.IsNotFound(err) {
+				return sharperrors.NewNotFound("target profile")
+			}
+			return fmt.Errorf("get target profile: %w", err)
+		}
+		if !target.IsPublic {
+			return sharperrors.NewNotFound("target profile")
 		}
 	}
 	isFollowing, err := uc.repo.IsFollowing(ctx, input.FollowerId, input.FollowedId)
@@ -41,7 +48,7 @@ func (uc *FollowUserUseCase) Execute(ctx context.Context, input FollowUserInput)
 		return uc.repo.Unfollow(ctx, input.FollowerId, input.FollowedId)
 	}
 	if isFollowing {
-		return fmt.Errorf("already following this user")
+		return sharperrors.NewConflict("already following this user")
 	}
 	rel, err := entity.NewFollowRelationship(input.FollowerId, input.FollowedId)
 	if err != nil {

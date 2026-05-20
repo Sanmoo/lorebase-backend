@@ -254,6 +254,7 @@ Funcionalidade: Social Features
     E que a série "Naruto" existe no catálogo
     E que eu acompanho "Naruto" como "COMPLETED"
     E que o segundo usuário também acompanha "Naruto" como "COMPLETED"
+    E que eu sigo o segundo usuário
     E que existem candidatos públicos suficientes para paginar no discovery
     Quando faço `GET /discover?limit=1`
     Então o status é `200`

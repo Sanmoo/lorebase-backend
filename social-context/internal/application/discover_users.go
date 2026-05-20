@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/service"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -39,6 +40,7 @@ var _ service.SummaryProvider = (*summaryAdapter)(nil)
 type DiscoverUsersInput struct {
 	UserId valueobject.UserId
 	Limit  int
+	Offset int
 }
 
 type DiscoverItem struct {
@@ -49,10 +51,12 @@ type DiscoverItem struct {
 	CommonGenres   []string               `json:"commonGenres"`
 	CommonMediaIds []string               `json:"commonMediaIds"`
 	CommonMedia    []ports.MediaReference `json:"-"`
+	profileUpdated time.Time
 }
 
 type DiscoverUsersOutput struct {
-	Items []DiscoverItem `json:"items"`
+	Items   []DiscoverItem `json:"items"`
+	HasMore bool           `json:"hasMore"`
 }
 
 type DiscoverUsersUseCase struct {
@@ -118,6 +122,7 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 			CommonGenres:   commonGenres,
 			CommonMediaIds: commonMedia,
 			CommonMedia:    commonRefs,
+			profileUpdated: profile.UpdatedAt,
 		})
 	}
 
@@ -138,11 +143,28 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		}
 	}
 
-	// 5. Sort by score DESC, return top N
+	// 5. Prefer candidates with common media, then sort by score DESC, return top N.
 	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].AffinityScore > filtered[j].AffinityScore
+		if len(filtered[i].CommonMedia) != len(filtered[j].CommonMedia) {
+			return len(filtered[i].CommonMedia) > len(filtered[j].CommonMedia)
+		}
+		if filtered[i].AffinityScore != filtered[j].AffinityScore {
+			return filtered[i].AffinityScore > filtered[j].AffinityScore
+		}
+		if !filtered[i].profileUpdated.Equal(filtered[j].profileUpdated) {
+			return filtered[i].profileUpdated.After(filtered[j].profileUpdated)
+		}
+		return filtered[i].UserId.String() > filtered[j].UserId.String()
 	})
 
+	if input.Offset > 0 {
+		if input.Offset >= len(filtered) {
+			filtered = []DiscoverItem{}
+		} else {
+			filtered = filtered[input.Offset:]
+		}
+	}
+	hasMore := len(filtered) > limit
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
@@ -151,5 +173,5 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		filtered = []DiscoverItem{}
 	}
 
-	return &DiscoverUsersOutput{Items: filtered}, nil
+	return &DiscoverUsersOutput{Items: filtered, HasMore: hasMore}, nil
 }

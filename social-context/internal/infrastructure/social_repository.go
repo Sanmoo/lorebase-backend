@@ -389,6 +389,7 @@ func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId 
 	if err != nil {
 		return nil, err
 	}
+	queryLimit := limit + 1
 	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
 		TableName:              aws.String(r.tableName),
 		IndexName:              aws.String("activity-by-user-index"),
@@ -396,7 +397,7 @@ func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId 
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("ACTIVITY_USER#%s", userId.String())},
 		},
-		Limit:             aws.Int32(int32(limit)),
+		Limit:             aws.Int32(int32(queryLimit)),
 		ScanIndexForward:  aws.Bool(false),
 		ExclusiveStartKey: exclusiveStartKey,
 	})
@@ -411,11 +412,19 @@ func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId 
 		}
 		items = append(items, record.toDomain())
 	}
-	nextCursor, err := encodeActivityCursor(result.LastEvaluatedKey)
-	if err != nil {
-		return nil, err
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
 	}
-	return &ports.ActivityPage{Items: items, NextCursor: nextCursor, HasMore: nextCursor != ""}, nil
+	nextCursor := ""
+	if hasMore {
+		var err error
+		nextCursor, err = encodeActivityCursor(result.Items[limit-1])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &ports.ActivityPage{Items: items, NextCursor: nextCursor, HasMore: hasMore}, nil
 }
 
 var activityCursorKeyComponents = []string{"PK", "SK", "GSI2PK", "GSI2SK"}

@@ -259,6 +259,15 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		}
 		// /users/* → profile, follow, following, followers
 		if path == "/users" || strings.HasPrefix(path, "/users/") {
+			if path == "/users/me/profile" && method == "PUT" {
+				resp, handlerErr := socialHandler.HandleUpdateProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/profile") && method == "GET" {
+				request.RawPath = strings.TrimSuffix(path, "/profile")
+				resp, handlerErr := socialHandler.HandleGetProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
 			if strings.HasSuffix(path, "/activity") && method == "GET" {
 				resp, handlerErr := socialHandler.HandleGetProfileActivity(ctx, request, locale)
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr

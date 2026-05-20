@@ -139,8 +139,27 @@ func handler(ctx context.Context, event interface{}) (interface{}, error) {
 		resp, err := handleEventBridge(ctx, e)
 		return resp, err
 	default:
+		var request events.APIGatewayV2HTTPRequest
+		if marshalErr := remarshal(event, &request); marshalErr == nil && request.Version == "2.0" {
+			return handleHTTP(ctx, request), nil
+		}
+
+		var eventBridge events.EventBridgeEvent
+		if marshalErr := remarshal(event, &eventBridge); marshalErr == nil && eventBridge.DetailType != "" {
+			resp, err := handleEventBridge(ctx, eventBridge)
+			return resp, err
+		}
+
 		return httputil.ErrorResponseV2(400, "BAD_REQUEST", "unexpected event type"), nil
 	}
+}
+
+func remarshal(input interface{}, output interface{}) error {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, output)
 }
 
 func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
@@ -326,6 +345,9 @@ func bearerHeader(request events.APIGatewayV2HTTPRequest) string {
 	if authHeader == "" {
 		authHeader = request.Headers["x-forwarded-authorization"]
 	}
+	if authHeader == "" {
+		authHeader = request.Headers["x-lorebase-authorization"]
+	}
 	return authHeader
 }
 
@@ -338,6 +360,12 @@ func extractAuth(request events.APIGatewayV2HTTPRequest) (string, error) {
 	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") && !strings.HasPrefix(authHeader, "bearer ") {
 		if xfa := request.Headers["x-forwarded-authorization"]; xfa != "" {
 			authHeader = xfa
+		} else if xfa := request.Headers["X-Forwarded-Authorization"]; xfa != "" {
+			authHeader = xfa
+		} else if xla := request.Headers["x-lorebase-authorization"]; xla != "" {
+			authHeader = xla
+		} else if xla := request.Headers["X-Lorebase-Authorization"]; xla != "" {
+			authHeader = xla
 		}
 	}
 
@@ -376,6 +404,9 @@ func handleGetProfile(ctx context.Context, authenticatedUserID, targetUserID str
 	output, err := getProfileUC.Execute(ctx, userIDVo)
 	if err != nil {
 		return mapErrorResponse(err)
+	}
+	if authenticatedUserID != targetUserID && !output.Profile.IsPublic {
+		return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "profile not found")
 	}
 
 	followingCount, err := repo.CountFollowing(ctx, userIDVo)
@@ -475,6 +506,7 @@ func handleListFollowing(ctx context.Context, authenticatedUserID, targetUserID 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
 		items[i] = followRelationshipResponseDTO(rel)
+		items[i]["userId"] = rel.FollowedId.String()
 	}
 
 	hasMore := len(output.Items) >= limit
@@ -501,6 +533,7 @@ func handleListFollowers(ctx context.Context, authenticatedUserID, targetUserID 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
 		items[i] = followRelationshipResponseDTO(rel)
+		items[i]["userId"] = rel.FollowerId.String()
 	}
 
 	hasMore := len(output.Items) >= limit
@@ -514,9 +547,16 @@ func handleGetFeed(ctx context.Context, userID string, request events.APIGateway
 	params := parseQueryParams(request.RawQueryString)
 	limit := parseLimit(params, 20)
 
+	offset := 0
+	if params["cursor"] != "" {
+		if parsed, err := strconv.Atoi(params["cursor"]); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
 	input := application.GetFeedInput{
 		UserId: valueobject.NewUserId(userID),
 		Limit:  limit,
+		Offset: offset,
 	}
 
 	output, err := getFeedUC.Execute(ctx, input)
@@ -545,9 +585,13 @@ func handleGetFeed(ctx context.Context, userID string, request events.APIGateway
 		items[i] = item
 	}
 
+	nextCursor := ""
+	if output.HasMore {
+		nextCursor = strconv.Itoa(offset + limit)
+	}
 	return successResponse(map[string]interface{}{
 		"items":      items,
-		"nextCursor": "",
+		"nextCursor": nextCursor,
 		"hasMore":    output.HasMore,
 	})
 }
@@ -560,9 +604,16 @@ func handleDiscoverUsers(ctx context.Context, userID string, request events.APIG
 	params := parseQueryParams(request.RawQueryString)
 	limit := parseLimit(params, 20)
 
+	offset := 0
+	if params["cursor"] != "" {
+		if parsed, err := strconv.Atoi(params["cursor"]); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
 	input := application.DiscoverUsersInput{
 		UserId: valueobject.NewUserId(userID),
 		Limit:  limit,
+		Offset: offset,
 	}
 
 	output, err := discoverUsersUC.Execute(ctx, input)
@@ -599,10 +650,14 @@ func handleDiscoverUsers(ctx context.Context, userID string, request events.APIG
 		}
 	}
 
+	nextCursor := ""
+	if output.HasMore {
+		nextCursor = strconv.Itoa(offset + limit)
+	}
 	return successResponse(map[string]interface{}{
 		"items":      items,
-		"nextCursor": "",
-		"hasMore":    len(output.Items) >= limit,
+		"nextCursor": nextCursor,
+		"hasMore":    output.HasMore,
 	})
 }
 
@@ -645,6 +700,23 @@ func handleGetProfileLists(ctx context.Context, authenticatedUserID, targetUserI
 	output, err := userTrackingListClient.ListPublicTracking(ctx, ports.PublicTrackingListInput{UserId: target, Status: params["status"], MediaType: params["mediaType"], Limit: parseLimit(params, 20), Cursor: params["cursor"]})
 	if err != nil {
 		return mapErrorResponse(err)
+	}
+	refs := make([]ports.MediaReference, 0, len(output.Items))
+	for _, item := range output.Items {
+		refs = append(refs, ports.MediaReference{MediaId: item.MediaId, MediaType: item.MediaType, FallbackTitle: item.Title})
+	}
+	found := map[string]ports.MediaDetails{}
+	if mediaCatalogClient != nil && len(refs) > 0 {
+		if details, err := mediaCatalogClient.BatchGetMedia(ctx, refs); err == nil {
+			found = details
+		}
+	}
+	for i := range output.Items {
+		detail := mediaDetailsWithFallbackForMain([]ports.MediaReference{{MediaId: output.Items[i].MediaId, MediaType: output.Items[i].MediaType, FallbackTitle: output.Items[i].Title}}, found)[ports.MediaKey(output.Items[i].MediaType, output.Items[i].MediaId)]
+		if detail.Title != "" {
+			output.Items[i].Title = detail.Title
+		}
+		output.Items[i].PosterUrl = detail.PosterUrl
 	}
 	return successResponse(output)
 }

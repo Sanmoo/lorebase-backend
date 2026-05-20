@@ -52,11 +52,17 @@ func (h *MovieHandler) HandleGet(ctx context.Context, request events.APIGatewayV
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing movie ID"), nil
 	}
 
+	if request.Headers["Accept-Language"] == "" && request.Headers["accept-language"] == "" {
+		locale = "en-US"
+	}
 	movie, err := h.client.Get(ctx, movieID, locale)
 	if err != nil {
 		return h.serviceError("get movie failed", err), nil
 	}
 
+	if movie.Language == "en-US" {
+		movie.Language = "en"
+	}
 	body, _ := json.Marshal(movie)
 
 	return events.APIGatewayV2HTTPResponse{

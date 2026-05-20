@@ -92,13 +92,19 @@ func TestMediaCatalogClient_BatchGetMediaBranches(t *testing.T) {
 
 func TestSocialDynamoRepository_ListActivityByUserBranches(t *testing.T) {
 	userId := valueobject.NewUserId("user1")
-	t.Run("last evaluated key encode error", func(t *testing.T) {
+	t.Run("extra item cursor encode error", func(t *testing.T) {
+		item := map[string]types.AttributeValue{
+			"PK":        &types.AttributeValueMemberS{Value: "USER#user1"},
+			"SK":        &types.AttributeValueMemberS{Value: "EVENT#1#e1"},
+			"GSI2PK":    &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
+			"eventId":   &types.AttributeValueMemberS{Value: "e1"},
+			"userId":    &types.AttributeValueMemberS{Value: "user1"},
+			"mediaId":   &types.AttributeValueMemberS{Value: "m1"},
+			"mediaType": &types.AttributeValueMemberS{Value: "MOVIE"},
+			"createdAt": &types.AttributeValueMemberS{Value: "2026-05-20T00:00:00Z"},
+		}
 		repo := &SocialDynamoRepository{tableName: "test", client: &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
-			return &dynamodb.QueryOutput{LastEvaluatedKey: map[string]types.AttributeValue{
-				"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
-				"SK":     &types.AttributeValueMemberS{Value: "EVENT#1#e1"},
-				"GSI2PK": &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
-			}}, nil
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item, item}}, nil
 		}}}
 		_, err := repo.ListActivityByUser(context.Background(), userId, 1, "")
 		if err == nil || !strings.Contains(err.Error(), "missing GSI2SK") {
@@ -107,8 +113,8 @@ func TestSocialDynamoRepository_ListActivityByUserBranches(t *testing.T) {
 	})
 	t.Run("default limit query error", func(t *testing.T) {
 		repo := &SocialDynamoRepository{tableName: "test", client: &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
-			if params.Limit == nil || *params.Limit != 20 {
-				t.Fatalf("expected default limit 20, got %#v", params.Limit)
+			if params.Limit == nil || *params.Limit != 21 {
+				t.Fatalf("expected query limit 21, got %#v", params.Limit)
 			}
 			return nil, errors.New("query failed")
 		}}}
@@ -137,6 +143,10 @@ func TestSocialDynamoRepository_ListActivityByUserBranches(t *testing.T) {
 }
 
 func TestEncodeActivityCursor_MissingComponent(t *testing.T) {
+	empty, err := encodeActivityCursor(nil)
+	if err != nil || empty != "" {
+		t.Fatalf("expected empty nil cursor, got cursor=%q err=%v", empty, err)
+	}
 	key := map[string]types.AttributeValue{
 		"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
 		"SK":     &types.AttributeValueMemberS{Value: "EVENT#1#e1"},

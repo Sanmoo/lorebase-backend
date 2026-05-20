@@ -50,11 +50,11 @@ func (f *fakeSocialOperator) ListFollowers(ctx context.Context, userId string, p
 	return &clients.ListResponse{Items: []clients.FollowItem{}}, nil
 }
 
-func (f *fakeSocialOperator) GetFeed(ctx context.Context, page, limit int, authToken string) (*clients.FeedResponse, error) {
+func (f *fakeSocialOperator) GetFeed(ctx context.Context, limit int, cursor, authToken string) (*clients.FeedResponse, error) {
 	return &clients.FeedResponse{Items: []clients.FeedItem{}}, nil
 }
 
-func (f *fakeSocialOperator) Discover(ctx context.Context, limit int, authToken string) (*clients.DiscoveryResponse, error) {
+func (f *fakeSocialOperator) Discover(ctx context.Context, limit int, cursor, authToken string) (*clients.DiscoveryResponse, error) {
 	return &clients.DiscoveryResponse{Items: []clients.DiscoveryItem{}}, nil
 }
 

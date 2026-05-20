@@ -1445,8 +1445,8 @@ func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
 		if params.ScanIndexForward == nil || *params.ScanIndexForward {
 			t.Fatal("expected newest first query")
 		}
-		if params.Limit == nil || *params.Limit != 2 {
-			t.Fatalf("expected limit 2, got %#v", params.Limit)
+		if params.Limit == nil || *params.Limit != 3 {
+			t.Fatalf("expected query limit 3, got %#v", params.Limit)
 		}
 		pk := params.ExpressionAttributeValues[":pk"].(*types.AttributeValueMemberS).Value
 		if pk != "ACTIVITY_USER#user1" {
@@ -1455,7 +1455,7 @@ func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
 		if params.ExclusiveStartKey != nil {
 			t.Fatalf("unexpected start key on first page: %#v", params.ExclusiveStartKey)
 		}
-		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item}, LastEvaluatedKey: lastKey}, nil
+		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item, item, item}, LastEvaluatedKey: lastKey}, nil
 	}}
 	repo.client = mock
 
@@ -1463,7 +1463,7 @@ func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListActivityByUser returned error: %v", err)
 	}
-	if len(page.Items) != 1 || page.Items[0].EventId.String() != event.EventId.String() {
+	if len(page.Items) != 2 || page.Items[0].EventId.String() != event.EventId.String() {
 		t.Fatalf("unexpected items: %#v", page.Items)
 	}
 	if !page.HasMore || page.NextCursor == "" {

@@ -75,16 +75,47 @@ func TestUpdateProfileUseCase_SaveProfileError(t *testing.T) {
 	}
 }
 
-func TestUpdateProfileUseCase_GetProfileError(t *testing.T) {
+func TestUpdateProfileUseCase_NotFoundCreatesProfile(t *testing.T) {
 	mockRepo := &mockSocialRepository{
 		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
 			return nil, sharederrors.NewNotFound("UserProfile")
+		},
+		saveProfileFn: func(_ context.Context, profile *aggregate.UserProfile) error {
+			if profile.UserId.String() != "new-user" {
+				t.Errorf("expected new-user, got %s", profile.UserId.String())
+			}
+			if profile.DisplayName != "Name" || profile.AvatarUrl != "avatar" || !profile.IsPublic {
+				t.Errorf("unexpected profile: %+v", profile)
+			}
+			return nil
+		},
+	}
+
+	uc := NewUpdateProfileUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), UpdateProfileInput{
+		UserId:      valueobject.NewUserId("new-user"),
+		DisplayName: "Name",
+		AvatarUrl:   "avatar",
+		IsPublic:    true,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result.Profile.UserId.String() != "new-user" {
+		t.Fatalf("expected created profile, got %+v", result.Profile)
+	}
+}
+
+func TestUpdateProfileUseCase_GetProfileUnexpectedError(t *testing.T) {
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return nil, fmt.Errorf("db failed")
 		},
 	}
 
 	uc := NewUpdateProfileUseCase(mockRepo)
 	_, err := uc.Execute(context.Background(), UpdateProfileInput{
-		UserId:      valueobject.NewUserId("nonexistent"),
+		UserId:      valueobject.NewUserId("user-1"),
 		DisplayName: "Name",
 		AvatarUrl:   "avatar",
 		IsPublic:    true,

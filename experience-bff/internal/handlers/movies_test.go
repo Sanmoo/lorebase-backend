@@ -69,7 +69,7 @@ func TestMovieHandler_HandleSearch_ClientError(t *testing.T) {
 
 func TestMovieHandler_HandleGet_Success(t *testing.T) {
 	mockClient := new(MockMovieGetter)
-	mockClient.On("Get", mock.Anything, "m-1", "pt-BR").Return(&clients.Movie{
+	mockClient.On("Get", mock.Anything, "m-1", "en-US").Return(&clients.Movie{
 		MovieId: "m-1", Title: "Test Movie",
 	}, nil)
 
@@ -93,7 +93,7 @@ func TestMovieHandler_HandleGet_MissingID(t *testing.T) {
 
 func TestMovieHandler_HandleGet_ClientError(t *testing.T) {
 	mockClient := new(MockMovieGetter)
-	mockClient.On("Get", mock.Anything, "m-1", "pt-BR").Return(nil, assert.AnError)
+	mockClient.On("Get", mock.Anything, "m-1", "en-US").Return(nil, assert.AnError)
 	h := &MovieHandler{client: mockClient, log: &mockLogger{}}
 
 	req := events.APIGatewayV2HTTPRequest{
@@ -142,4 +142,15 @@ func TestMovieHandler_internalError(t *testing.T) {
 	h := &MovieHandler{log: &mockLogger{}}
 	resp := h.internalError("test msg", assert.AnError)
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+func TestMovieHandler_HandleGet_NormalizesEnglishLanguage(t *testing.T) {
+	mockClient := new(MockMovieGetter)
+	h := &MovieHandler{client: mockClient, log: &mockLogger{}}
+	mockClient.On("Get", mock.Anything, "m-1", "en-US").Return(&clients.Movie{MovieId: "m-1", TmdbID: 1, Title: "Movie", Language: "en-US"}, nil)
+	req := events.APIGatewayV2HTTPRequest{PathParameters: map[string]string{"id": "m-1"}}
+	resp, err := h.HandleGet(context.Background(), req, "pt-BR")
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"language":"en"`)
 }

@@ -16,6 +16,9 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		if err := dynamo.ClearUserTracking(ctx, client.UserID()); err != nil {
 			return ctx, fmt.Errorf("failed to clear user tracking: %w", err)
 		}
+		if err := dynamo.ClearSocialContext(ctx, client.UserID()); err != nil {
+			return ctx, fmt.Errorf("failed to clear user social context: %w", err)
+		}
 		// Invalidate user-tracking in-memory cache via HTTP DELETE for a
 		// non-existent tracking entry. Isso chama InvalidateByUser na
 		// instância Lambda que receber a requisição.

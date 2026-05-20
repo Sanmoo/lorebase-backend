@@ -100,7 +100,7 @@ func (h *SocialHandler) HandleFollow(ctx context.Context, request events.APIGate
 	}
 
 	return events.APIGatewayV2HTTPResponse{
-		StatusCode: http.StatusOK,
+		StatusCode: http.StatusCreated,
 		Body:       `{"message":"followed"}`,
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
@@ -126,8 +126,7 @@ func (h *SocialHandler) HandleUnfollow(ctx context.Context, request events.APIGa
 	}
 
 	return events.APIGatewayV2HTTPResponse{
-		StatusCode: http.StatusOK,
-		Body:       `{"message":"unfollowed"}`,
+		StatusCode: http.StatusNoContent,
 		Headers:    map[string]string{"Content-Type": "application/json"},
 	}, nil
 }
@@ -142,6 +141,9 @@ func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.
 	userId := extractUserIDFromPath(request.RawPath, "/users/", "/following")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
+	}
+	if userId == "me" && request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
 	}
 
 	page, limit := parsePageAndLimit(request)
@@ -169,6 +171,9 @@ func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
 	}
+	if userId == "me" && request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
+	}
 
 	page, limit := parsePageAndLimit(request)
 	result, err := h.client.ListFollowers(ctx, userId, page, limit, authToken)
@@ -194,8 +199,8 @@ func (h *SocialHandler) HandleGetFeed(ctx context.Context, request events.APIGat
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
-	page, limit := parsePageAndLimit(request)
-	result, err := h.client.GetFeed(ctx, page, limit, authToken)
+	limit := parseLimit(request, 20)
+	result, err := h.client.GetFeed(ctx, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("get feed failed", err), nil
 	}
@@ -225,7 +230,7 @@ func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGa
 		}
 	}
 
-	result, err := h.client.Discover(ctx, limit, authToken)
+	result, err := h.client.Discover(ctx, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("discover failed", err), nil
 	}
