@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
@@ -31,9 +32,13 @@ func NewUpdateProfileUseCase(repo ports.SocialRepository) *UpdateProfileUseCase 
 func (uc *UpdateProfileUseCase) Execute(ctx context.Context, input UpdateProfileInput) (*UpdateProfileOutput, error) {
 	profile, err := uc.repo.GetProfile(ctx, input.UserId)
 	if err != nil {
-		return nil, fmt.Errorf("update profile: %w", err)
+		if !sharederrors.IsNotFound(err) {
+			return nil, fmt.Errorf("update profile: %w", err)
+		}
+		profile = aggregate.NewUserProfile(input.UserId, input.DisplayName, input.AvatarUrl, input.IsPublic)
+	} else {
+		profile.Update(input.DisplayName, input.AvatarUrl, input.IsPublic)
 	}
-	profile.Update(input.DisplayName, input.AvatarUrl, input.IsPublic)
 	if err := uc.repo.SaveProfile(ctx, profile); err != nil {
 		return nil, fmt.Errorf("update profile: %w", err)
 	}

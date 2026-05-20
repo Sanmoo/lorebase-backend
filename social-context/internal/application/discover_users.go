@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/service"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -39,19 +40,23 @@ var _ service.SummaryProvider = (*summaryAdapter)(nil)
 type DiscoverUsersInput struct {
 	UserId valueobject.UserId
 	Limit  int
+	Offset int
 }
 
 type DiscoverItem struct {
-	UserId        valueobject.UserId `json:"userId"`
-	DisplayName   string             `json:"displayName"`
-	AvatarUrl     string             `json:"avatarUrl"`
-	AffinityScore float64            `json:"affinityScore"`
-	CommonGenres  []string           `json:"commonGenres"`
-	CommonMedia   []string           `json:"commonMedia"`
+	UserId         valueobject.UserId     `json:"userId"`
+	DisplayName    string                 `json:"displayName"`
+	AvatarUrl      string                 `json:"avatarUrl"`
+	AffinityScore  float64                `json:"affinityScore"`
+	CommonGenres   []string               `json:"commonGenres"`
+	CommonMediaIds []string               `json:"commonMediaIds"`
+	CommonMedia    []ports.MediaReference `json:"-"`
+	profileUpdated time.Time
 }
 
 type DiscoverUsersOutput struct {
-	Items []DiscoverItem `json:"items"`
+	Items   []DiscoverItem `json:"items"`
+	HasMore bool           `json:"hasMore"`
 }
 
 type DiscoverUsersUseCase struct {
@@ -106,33 +111,18 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 
 		score := uc.discoverySvc.ComputeAffinity(userAdapter, candidateAdapter)
 
-		// Compute common genres
-		var commonGenres []string
-		for genre := range userSummary.Genres {
-			if _, ok := candidateSummary.Genres[genre]; ok {
-				commonGenres = append(commonGenres, genre)
-			}
-		}
-
-		// Compute common media
-		userMediaSet := make(map[string]bool)
-		for _, m := range userSummary.RecentMedia {
-			userMediaSet[m.MediaId] = true
-		}
-		var commonMedia []string
-		for _, m := range candidateSummary.RecentMedia {
-			if userMediaSet[m.MediaId] {
-				commonMedia = append(commonMedia, m.MediaId)
-			}
-		}
+		commonGenres := commonGenres(userSummary.Genres, candidateSummary.Genres)
+		commonMedia, commonRefs := commonMediaDetails(userSummary.RecentMedia, candidateSummary.RecentMedia)
 
 		candidates = append(candidates, DiscoverItem{
-			UserId:        profile.UserId,
-			DisplayName:   profile.DisplayName,
-			AvatarUrl:     profile.AvatarUrl,
-			AffinityScore: score,
-			CommonGenres:  commonGenres,
-			CommonMedia:   commonMedia,
+			UserId:         profile.UserId,
+			DisplayName:    profile.DisplayName,
+			AvatarUrl:      profile.AvatarUrl,
+			AffinityScore:  score,
+			CommonGenres:   commonGenres,
+			CommonMediaIds: commonMedia,
+			CommonMedia:    commonRefs,
+			profileUpdated: profile.UpdatedAt,
 		})
 	}
 
@@ -153,11 +143,28 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		}
 	}
 
-	// 5. Sort by score DESC, return top N
+	// 5. Prefer candidates with common media, then sort by score DESC, return top N.
 	sort.Slice(filtered, func(i, j int) bool {
-		return filtered[i].AffinityScore > filtered[j].AffinityScore
+		if len(filtered[i].CommonMedia) != len(filtered[j].CommonMedia) {
+			return len(filtered[i].CommonMedia) > len(filtered[j].CommonMedia)
+		}
+		if filtered[i].AffinityScore != filtered[j].AffinityScore {
+			return filtered[i].AffinityScore > filtered[j].AffinityScore
+		}
+		if !filtered[i].profileUpdated.Equal(filtered[j].profileUpdated) {
+			return filtered[i].profileUpdated.After(filtered[j].profileUpdated)
+		}
+		return filtered[i].UserId.String() > filtered[j].UserId.String()
 	})
 
+	if input.Offset > 0 {
+		if input.Offset >= len(filtered) {
+			filtered = []DiscoverItem{}
+		} else {
+			filtered = filtered[input.Offset:]
+		}
+	}
+	hasMore := len(filtered) > limit
 	if len(filtered) > limit {
 		filtered = filtered[:limit]
 	}
@@ -166,5 +173,5 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		filtered = []DiscoverItem{}
 	}
 
-	return &DiscoverUsersOutput{Items: filtered}, nil
+	return &DiscoverUsersOutput{Items: filtered, HasMore: hasMore}, nil
 }

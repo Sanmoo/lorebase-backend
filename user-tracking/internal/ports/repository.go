@@ -2,16 +2,28 @@ package ports
 
 import (
 	"context"
+
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
+
+type PublicTrackingRepositoryPage struct {
+	Items      []*entity.TrackedMedia
+	NextCursor string
+}
+
+type TrackingActionPublisher interface {
+	PublishTrackingActionCompleted(ctx context.Context, evt *event.TrackingActionCompleted) error
+}
 
 type TrackingRepository interface {
 	GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error)
 	GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error)
 	ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error)
+	ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*PublicTrackingRepositoryPage, error)
 	ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error)
 	CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error)
 	Save(ctx context.Context, aggregate *aggregate.UserMediaTracking) error

@@ -41,6 +41,14 @@ func (m *MockTrackingRepository) ListByUser(ctx context.Context, userId valueobj
 	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
 }
 
+func (m *MockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.PublicTrackingRepositoryPage), args.Error(1)
+}
+
 func (m *MockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
 	args := m.Called(ctx, status, limit)
 	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)

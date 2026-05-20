@@ -81,43 +81,226 @@ Funcionalidade: Social Features
     Quando o segundo usuário tenta ver meu perfil
     Então o status é `404`
 
-  @aws-only
-  Cenário: Feed mostra atividades de usuários seguidos
+  Cenário: Atividade pública do perfil retorna mídia enriquecida e paginação
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
-    E que eu sigo o segundo usuário
-    E que o segundo usuário tem uma atividade "RATED" da série "Naruto" com nota 8
-    Quando faço `GET /feed`
+    E que o segundo usuário tem atividades suficientes para paginar
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=1`
     Então o status é `200`
     E o body da resposta contém:
     """
     {
       "items": [
         {
-          "activityType": "RATED",
-          "mediaTitle": "Naruto"
+          "eventId": "<any-string>",
+          "userId": "<any-string>",
+          "mediaType": "SERIES",
+          "mediaPosterUrl": "<any-string>",
+          "createdAt": "<any-string>"
         }
-      ]
+      ],
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `activityCursor`
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=1&cursor=<activityCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "eventId": "<any-string>",
+          "userId": "<any-string>",
+          "mediaType": "SERIES",
+          "mediaPosterUrl": "<any-string>",
+          "createdAt": "<any-string>"
+        }
+      ],
+      "nextCursor": "",
+      "hasMore": false
     }
     """
 
-  Cenário: Discovery retorna usuários com afinidade
+  Cenário: Atividade de perfil privado retorna 404 para outro usuário
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como privado
+    E que o segundo usuário tem uma atividade "RATED" da série "Naruto" com nota 8
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=20`
+    Então o status é `404`
+
+  Cenário: Listas públicas do perfil retornam todos os status e filtros
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que o segundo usuário tem listas públicas com todos os status
+    Quando faço `GET /profiles/<second_user_id>/lists?limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {"mediaType": "SERIES", "status": "WATCHING"},
+        {"mediaType": "SERIES", "status": "COMPLETED"},
+        {"mediaType": "SERIES", "status": "PLAN_TO_WATCH"},
+        {"mediaType": "MOVIE", "status": "DROPPED"}
+      ],
+      "nextCursor": "<present>",
+      "hasMore": false
+    }
+    """
+    Quando faço `GET /profiles/<second_user_id>/lists?status=PLAN_TO_WATCH&mediaType=SERIES&limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "mediaId": "66732",
+          "mediaType": "SERIES",
+          "status": "PLAN_TO_WATCH",
+          "title": "Stranger Things",
+          "posterUrl": "<any-string>"
+        }
+      ],
+      "nextCursor": "<present>",
+      "hasMore": false
+    }
+    """
+
+  Cenário: Listas de perfil privado retornam 404 para outro usuário
+    Dado que atualizo meu perfil como privado
+    E que estou autenticado como segundo usuário
+    Quando o segundo usuário faz `GET /profiles/<primary_user_id>/lists?limit=20`
+    Então o status é `404`
+
+  Cenário: Afinidade pública do perfil retorna gêneros e mídias comuns
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
     E que a série "Naruto" existe no catálogo
     E que eu acompanho "Naruto" como "COMPLETED"
     E que o segundo usuário também acompanha "Naruto" como "COMPLETED"
-    Quando faço `GET /discover?limit=5`
+    Quando faço `GET /profiles/<second_user_id>/affinity`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "userId": "<any-string>",
+      "affinityScore": "<any-number>",
+      "commonGenres": ["Other"],
+      "commonMediaIds": ["46260"],
+      "commonMedia": [
+        {
+          "mediaId": "46260",
+          "mediaType": "SERIES",
+          "title": "Naruto",
+          "posterUrl": "<any-string>"
+        }
+      ]
+    }
+    """
+
+  Cenário: Feed mostra atividades enriquecidas de usuários seguidos com paginação
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que eu sigo o segundo usuário
+    E que o segundo usuário tem atividades suficientes para paginar
+    Quando faço `GET /feed?limit=1`
     Então o status é `200`
     E o body da resposta contém:
     """
     {
       "items": [
         {
-          "userId": "<second_user_id>",
-          "displayName": "<any-string>",
-          "affinityScore": "<any-number>"
+          "user": {
+            "userId": "<any-string>",
+            "displayName": "Segundo Usuário",
+            "avatarUrl": "<present>"
+          },
+          "media": {
+            "mediaType": "SERIES",
+            "posterUrl": "<any-string>"
+          }
         }
-      ]
+      ],
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `feedCursor`
+    Quando faço `GET /feed?limit=1&cursor=<feedCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "user": {
+            "userId": "<any-string>"
+          },
+          "media": {
+            "mediaType": "SERIES"
+          }
+        }
+      ],
+      "nextCursor": "",
+      "hasMore": false
+    }
+    """
+
+  Cenário: Discovery retorna usuários com afinidade e mídias enriquecidas com paginação
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "COMPLETED"
+    E que o segundo usuário também acompanha "Naruto" como "COMPLETED"
+    E que eu sigo o segundo usuário
+    E que existem candidatos públicos suficientes para paginar no discovery
+    Quando faço `GET /discover?limit=1`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "displayName": "<any-string>",
+          "affinityScore": "<any-number>",
+          "commonMediaIds": ["46260"],
+          "commonMedia": [
+            {
+              "mediaId": "46260",
+              "mediaType": "SERIES",
+              "title": "Naruto",
+              "posterUrl": "<any-string>"
+            }
+          ],
+          "isFollowedByMe": false
+        }
+      ],
+      "nextCursor": "<any-string>",
+      "hasMore": true
+    }
+    """
+    E obtenho o campo `nextCursor` como `discoverCursor`
+    Quando faço `GET /discover?limit=1&cursor=<discoverCursor>`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "commonMediaIds": ["46260"],
+          "commonMedia": [
+            {
+              "mediaId": "46260",
+              "mediaType": "SERIES"
+            }
+          ]
+        }
+      ],
+      "nextCursor": "",
+      "hasMore": false
     }
     """

@@ -2,7 +2,10 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -1346,5 +1349,141 @@ func TestSaveActivityEvent_MarshalError(t *testing.T) {
 	err := repo.SaveActivityEvent(context.Background(), event)
 	if err == nil {
 		t.Error("expected marshal error")
+	}
+}
+
+func TestSocialDynamoRepository_ListActivityByUser_InvalidCursorDoesNotQuery(t *testing.T) {
+	userId := valueobject.NewUserId("user1")
+	validCursor := func(t *testing.T, overrides map[string]string) string {
+		t.Helper()
+		payload := map[string]string{
+			"PK":     "USER#user1",
+			"SK":     "EVENT#2026-05-20T12:00:00Z#event1",
+			"GSI2PK": "ACTIVITY_USER#user1",
+			"GSI2SK": "2026-05-20T12:00:00Z#event1",
+		}
+		for key, value := range overrides {
+			if value == "" {
+				delete(payload, key)
+				continue
+			}
+			payload[key] = value
+		}
+		b, err := json.Marshal(payload)
+		if err != nil {
+			t.Fatalf("marshal cursor: %v", err)
+		}
+		return base64.RawURLEncoding.EncodeToString(b)
+	}
+	cases := []struct {
+		name   string
+		cursor string
+	}{
+		{name: "malformed base64", cursor: "not base64!"},
+		{name: "malformed JSON", cursor: base64.RawURLEncoding.EncodeToString([]byte("{"))},
+		{name: "missing component", cursor: validCursor(t, map[string]string{"SK": ""})},
+		{name: "non-string component", cursor: base64.RawURLEncoding.EncodeToString([]byte(`{"PK":"USER#user1","SK":"EVENT#2026-05-20T12:00:00Z#event1","GSI2PK":"ACTIVITY_USER#user1","GSI2SK":123}`))},
+		{name: "cross user", cursor: validCursor(t, map[string]string{"GSI2PK": "ACTIVITY_USER#user2"})},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &SocialDynamoRepository{
+				tableName: "social-context-test",
+				client: &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+					t.Fatal("Query should not be called for invalid cursor")
+					return nil, nil
+				}},
+			}
+			_, err := repo.ListActivityByUser(context.Background(), userId, 2, tc.cursor)
+			if err == nil || !strings.Contains(err.Error(), "invalid activity cursor") {
+				t.Fatalf("expected controlled invalid cursor error, got %v", err)
+			}
+		})
+	}
+}
+
+func TestEncodeActivityCursor_RejectsNonStringKeyComponent(t *testing.T) {
+	key := map[string]types.AttributeValue{
+		"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
+		"SK":     &types.AttributeValueMemberS{Value: "EVENT#2026-05-20T12:00:00Z#event1"},
+		"GSI2PK": &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
+		"GSI2SK": &types.AttributeValueMemberN{Value: "123"},
+	}
+	cursor, err := encodeActivityCursor(key)
+	if err == nil || !strings.Contains(err.Error(), "GSI2SK must be a string") {
+		t.Fatalf("expected non-string key component error, got cursor=%q err=%v", cursor, err)
+	}
+}
+
+func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
+	userId := valueobject.NewUserId("user1")
+	createdAt := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
+	event := &entity.ActivityEvent{
+		EventId:      valueobject.NewEventId(),
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeRated,
+		MediaId:      valueobject.NewMediaId("movie-1"),
+		MediaType:    valueobject.MediaTypeMovie,
+		MediaTitle:   "Movie One",
+		CreatedAt:    createdAt,
+	}
+	repo := &SocialDynamoRepository{tableName: "social-context-test"}
+	item, err := attributevalue.MarshalMap(repo.toActivityEventRecord(event))
+	if err != nil {
+		t.Fatalf("marshal item: %v", err)
+	}
+	lastKey := map[string]types.AttributeValue{
+		"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
+		"SK":     &types.AttributeValueMemberS{Value: "EVENT#" + createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
+		"GSI2PK": &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
+		"GSI2SK": &types.AttributeValueMemberS{Value: createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
+	}
+	mock := &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+		if params.IndexName == nil || *params.IndexName != "activity-by-user-index" {
+			t.Fatalf("expected activity-by-user-index, got %#v", params.IndexName)
+		}
+		if params.ScanIndexForward == nil || *params.ScanIndexForward {
+			t.Fatal("expected newest first query")
+		}
+		if params.Limit == nil || *params.Limit != 3 {
+			t.Fatalf("expected query limit 3, got %#v", params.Limit)
+		}
+		pk := params.ExpressionAttributeValues[":pk"].(*types.AttributeValueMemberS).Value
+		if pk != "ACTIVITY_USER#user1" {
+			t.Fatalf("unexpected GSI partition key: %s", pk)
+		}
+		if params.ExclusiveStartKey != nil {
+			t.Fatalf("unexpected start key on first page: %#v", params.ExclusiveStartKey)
+		}
+		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item, item, item}, LastEvaluatedKey: lastKey}, nil
+	}}
+	repo.client = mock
+
+	page, err := repo.ListActivityByUser(context.Background(), userId, 2, "")
+	if err != nil {
+		t.Fatalf("ListActivityByUser returned error: %v", err)
+	}
+	if len(page.Items) != 2 || page.Items[0].EventId.String() != event.EventId.String() {
+		t.Fatalf("unexpected items: %#v", page.Items)
+	}
+	if !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("expected next cursor, got %#v", page)
+	}
+
+	mock.queryFn = func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+		if params.ExclusiveStartKey == nil {
+			t.Fatal("expected decoded start key")
+		}
+		if params.ExclusiveStartKey["GSI2PK"].(*types.AttributeValueMemberS).Value != "ACTIVITY_USER#user1" {
+			t.Fatalf("unexpected decoded key: %#v", params.ExclusiveStartKey)
+		}
+		return &dynamodb.QueryOutput{}, nil
+	}
+	page, err = repo.ListActivityByUser(context.Background(), userId, 2, page.NextCursor)
+	if err != nil {
+		t.Fatalf("ListActivityByUser with cursor returned error: %v", err)
+	}
+	if page.HasMore || page.NextCursor != "" || len(page.Items) != 0 {
+		t.Fatalf("unexpected final page: %#v", page)
 	}
 }

@@ -171,6 +171,30 @@ func TestGenreVector_CosineSimilarity_KnownValue(t *testing.T) {
 	}
 }
 
+func TestGenreVector_CosineSimilarity_EmptyAWithNonEmptyB(t *testing.T) {
+	a := GenreVector{}
+	b := GenreVector{"Sci-Fi": 5, "Drama": 3}
+	if result := a.CosineSimilarity(b); result != 0 {
+		t.Fatalf("expected 0 for empty A and non-empty B, got %f", result)
+	}
+}
+
+func TestGenreVector_CosineSimilarity_NonEmptyAWithEmptyB(t *testing.T) {
+	a := GenreVector{"Sci-Fi": 5, "Drama": 3}
+	b := GenreVector{}
+	if result := a.CosineSimilarity(b); result != 0 {
+		t.Fatalf("expected 0 for non-empty A and empty B, got %f", result)
+	}
+}
+
+func TestGenreVector_CosineSimilarity_OneElementOverlapIsPositive(t *testing.T) {
+	a := GenreVector{"Sci-Fi": 5}
+	b := GenreVector{"Sci-Fi": 3}
+	if result := a.CosineSimilarity(b); result <= 0 {
+		t.Fatalf("expected positive similarity for one-element overlap, got %f", result)
+	}
+}
+
 func TestGenreVector_CosineSimilarity_EmptyB(t *testing.T) {
 	a := GenreVector{"Sci-Fi": 5}
 	b := GenreVector{}

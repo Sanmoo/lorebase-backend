@@ -26,6 +26,7 @@ type mockSocialRepository struct {
 	countFollowersFn     func(ctx context.Context, userId valueobject.UserId) (int, error)
 	saveActivityEventFn  func(ctx context.Context, event *entity.ActivityEvent) error
 	getFeedFn            func(ctx context.Context, followedUserIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error)
+	listActivityByUserFn func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error)
 }
 
 func (m *mockSocialRepository) GetProfile(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
@@ -74,6 +75,10 @@ func (m *mockSocialRepository) SaveActivityEvent(ctx context.Context, event *ent
 
 func (m *mockSocialRepository) GetFeed(ctx context.Context, followedUserIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 	return m.getFeedFn(ctx, followedUserIds, limit)
+}
+
+func (m *mockSocialRepository) ListActivityByUser(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+	return m.listActivityByUserFn(ctx, userId, limit, cursor)
 }
 
 // Compile-time check that mockSocialRepository implements ports.SocialRepository.

@@ -1,6 +1,7 @@
 package infrastructure
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -158,10 +159,39 @@ func TestUserTrackingClient_GetSummary_MalformedJSON(t *testing.T) {
 	}
 }
 
+func TestUserTrackingClient_ListPublicTracking_ForwardsBearer(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/users/user123/tracking" {
+			t.Fatalf("unexpected path %s", r.URL.Path)
+		}
+		if r.URL.Query().Get("visibility") != "public" || r.URL.Query().Get("status") != "COMPLETED" || r.URL.Query().Get("limit") != "10" {
+			t.Fatalf("unexpected query %s", r.URL.RawQuery)
+		}
+		if r.Header.Get("Authorization") != "Bearer token" {
+			t.Fatalf("missing forwarded bearer: %q", r.Header.Get("Authorization"))
+		}
+		if r.Header.Get("X-Forwarded-Authorization") != "Bearer token" {
+			t.Fatalf("missing forwarded bearer fallback: %q", r.Header.Get("X-Forwarded-Authorization"))
+		}
+		_, _ = w.Write([]byte(`{"items":[{"mediaId":"m1","mediaType":"MOVIE","status":"COMPLETED","title":"Movie"}],"nextCursor":"next","hasMore":true}`))
+	}))
+	defer ts.Close()
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	ctx := context.WithValue(t.Context(), BearerTokenContextKey{}, "Bearer token")
+	out, err := client.ListPublicTracking(ctx, ports.PublicTrackingListInput{UserId: valueobject.NewUserId("user123"), Status: "COMPLETED", Limit: 10})
+	if err != nil {
+		t.Fatalf("ListPublicTracking error: %v", err)
+	}
+	if len(out.Items) != 1 || out.NextCursor != "next" || !out.HasMore {
+		t.Fatalf("unexpected output: %#v", out)
+	}
+}
+
 func TestUserTrackingClient_ImplementsInterface(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(nil, false)
 	client := NewUserTrackingClient(lambdaClient, "http://localhost:8080")
 
 	var _ ports.UserTrackingSummaryClient = client
+	var _ ports.UserTrackingPublicListClient = client
 	_ = client
 }

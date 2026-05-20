@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"testing"
 
+	sharperrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -139,6 +140,27 @@ func TestFollowUserUseCase_GetProfileError(t *testing.T) {
 	})
 	if err == nil {
 		t.Fatal("expected error when GetProfile fails, got nil")
+	}
+}
+
+func TestFollowUserUseCase_GetProfileNotFound(t *testing.T) {
+	followerId := valueobject.NewUserId("follower-1")
+	followedId := valueobject.NewUserId("followed-1")
+
+	mockRepo := &mockSocialRepository{
+		getProfileFn: func(_ context.Context, uid valueobject.UserId) (*aggregate.UserProfile, error) {
+			return nil, sharperrors.NewNotFound("target profile")
+		},
+	}
+
+	uc := NewFollowUserUseCase(mockRepo)
+	err := uc.Execute(context.Background(), FollowUserInput{
+		FollowerId: followerId,
+		FollowedId: followedId,
+		Unfollow:   false,
+	})
+	if err == nil {
+		t.Fatal("expected error when target profile is not found, got nil")
 	}
 }
 

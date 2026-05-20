@@ -13,7 +13,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 )
 
-// Converte itens do schema antigo para o novo schema media-agnostic:
+// Converte itens do schema antigo para o novo schema media-agnostic and
+// backfills the public-user-updated-index keys (GSI3PK/GSI3SK) for existing
+// tracking records.
+//
+// Command:
+//   TABLE_NAME=user-tracking-local DYNAMODB_ENDPOINT=http://localhost:8000 \
+//   AWS_REGION=us-east-1 go run ./cmd/migrate_schema
 //
 // Antigo                           → Novo
 // ─────────────────────────────────────────────────────
@@ -23,6 +29,7 @@ import (
 // (ausente)                        → mediaType = "SERIES"
 // GSI1PK: SERIES#<id>              → MEDIA#<id>
 // GSI2SK: USER#<uid>#SERIES#<id>   → MEDIA_TYPE#SERIES#USER#<uid>#MEDIA#<id>
+// (ausente)                        → GSI3PK/GSI3SK for public-user-updated-index
 
 func main() {
 	ctx := context.Background()
@@ -90,8 +97,25 @@ func main() {
 		for _, item := range result.Items {
 			total++
 
-			// Pula itens que já estão no novo schema
+			// Existing media-agnostic records may still need the sparse public list GSI.
 			if _, hasMediaId := item["mediaId"]; hasMediaId {
+				if needsPublicGSIBackfill(item) {
+					if dryRun {
+						fmt.Printf("[DRY RUN] backfill GSI3: mediaId=%s userId=%s\n", getStringAttr(item, "mediaId"), getStringAttr(item, "userId"))
+						migrated++
+						continue
+					}
+					newItem := copyItem(item)
+					setPublicGSI(newItem, getStringAttr(item, "userId"), getStringAttr(item, "mediaId"), getStringAttr(item, "lastUpdated"))
+					if _, err := client.PutItem(ctx, &dynamodb.PutItemInput{TableName: aws.String(tableName), Item: newItem}); err != nil {
+						fmt.Fprintf(os.Stderr, "putItem failed for mediaId=%s: %v\n", getStringAttr(item, "mediaId"), err)
+						continue
+					}
+					migrated++
+					fmt.Printf("Backfilled GSI3: mediaId=%-12s userId=%s\n", getStringAttr(item, "mediaId"), getStringAttr(item, "userId"))
+					time.Sleep(50 * time.Millisecond)
+					continue
+				}
 				skipped++
 				continue
 			}
@@ -142,6 +166,7 @@ func main() {
 
 			// Adiciona mediaType (não existia no schema antigo)
 			newItem["mediaType"] = &types.AttributeValueMemberS{Value: "SERIES"}
+			setPublicGSI(newItem, userId, seriesId, getStringAttr(item, "lastUpdated"))
 
 			if dryRun {
 				fmt.Printf("[DRY RUN] migraria item: mediaId=%s userId=%s status=%s\n",
@@ -179,4 +204,24 @@ func getStringAttr(item map[string]types.AttributeValue, key string) string {
 		}
 	}
 	return ""
+}
+
+func copyItem(item map[string]types.AttributeValue) map[string]types.AttributeValue {
+	newItem := make(map[string]types.AttributeValue, len(item)+2)
+	for k, v := range item {
+		newItem[k] = v
+	}
+	return newItem
+}
+
+func needsPublicGSIBackfill(item map[string]types.AttributeValue) bool {
+	return getStringAttr(item, "userId") != "" && getStringAttr(item, "mediaId") != "" && getStringAttr(item, "lastUpdated") != "" && (getStringAttr(item, "GSI3PK") == "" || getStringAttr(item, "GSI3SK") == "")
+}
+
+func setPublicGSI(item map[string]types.AttributeValue, userId, mediaId, lastUpdated string) {
+	if userId == "" || mediaId == "" || lastUpdated == "" {
+		return
+	}
+	item["GSI3PK"] = &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId)}
+	item["GSI3SK"] = &types.AttributeValueMemberS{Value: fmt.Sprintf("UPDATED#%s#MEDIA#%s", lastUpdated, mediaId)}
 }

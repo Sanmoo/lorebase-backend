@@ -242,8 +242,44 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 
 	// Social routes
 	if socialHandler != nil {
+		// /profiles/* → public profile social endpoints
+		if path == "/profiles" || strings.HasPrefix(path, "/profiles/") {
+			if strings.HasSuffix(path, "/activity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileActivity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/affinity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileAffinity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/lists") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileLists(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+		}
 		// /users/* → profile, follow, following, followers
-		if strings.HasPrefix(path, "/users") {
+		if path == "/users" || strings.HasPrefix(path, "/users/") {
+			if path == "/users/me/profile" && method == "PUT" {
+				resp, handlerErr := socialHandler.HandleUpdateProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/profile") && method == "GET" {
+				request.RawPath = strings.TrimSuffix(path, "/profile")
+				resp, handlerErr := socialHandler.HandleGetProfile(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/activity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileActivity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/affinity") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileAffinity(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
+			if strings.HasSuffix(path, "/lists") && method == "GET" {
+				resp, handlerErr := socialHandler.HandleGetProfileLists(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
 			if strings.HasSuffix(path, "/following") && method == "GET" {
 				resp, handlerErr := socialHandler.HandleListFollowing(ctx, request, locale)
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr

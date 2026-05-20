@@ -13,6 +13,7 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/infrastructure"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 )
@@ -40,6 +41,14 @@ func (m *mockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId v
 func (m *mockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
 	args := m.Called(ctx, userId, status, mediaType, limit)
 	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
+}
+
+func (m *mockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.PublicTrackingRepositoryPage), args.Error(1)
 }
 
 func (m *mockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
@@ -118,5 +127,82 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 	assert.Equal(t, http.StatusOK, response.StatusCode)
 	assert.Contains(t, response.Body, `"mediaId":"1399"`)
 	assert.NotContains(t, response.Body, `"mediaId":"1396"`)
+	repo.AssertExpectations(t)
+}
+
+func TestHandleListPublicTracking_AllStatuses(t *testing.T) {
+	previousRepo, previousUC := trackingRepo, listPublicTrackingUseCase
+	defer func() { trackingRepo, listPublicTrackingUseCase = previousRepo, previousUC }()
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
+	item := makeTrackedMedia(t, "t1", "public-user", "m1", domain.TrackingStatusWatching)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 10, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
+	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=public&limit=10"})
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"m1"`)
+	assert.NotContains(t, resp.Body, "review")
+	repo.AssertExpectations(t)
+}
+
+func authenticatedRequest(path, method, query string) events.APIGatewayV2HTTPRequest {
+	return events.APIGatewayV2HTTPRequest{
+		RawPath:        path,
+		RawQueryString: query,
+		Headers:        map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: method,
+				Path:   path,
+			},
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"sub": "authenticated-user"},
+				},
+			},
+		},
+	}
+}
+
+func TestHandler_ListPublicTrackingDispatchesToPublicUseCase(t *testing.T) {
+	previousRepo, previousUC := trackingRepo, listPublicTrackingUseCase
+	defer func() { trackingRepo, listPublicTrackingUseCase = previousRepo, previousUC }()
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
+	item := makeTrackedMedia(t, "t1", "public-user", "m1", domain.TrackingStatusWatching)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/users/public-user/tracking", http.MethodGet, "visibility=public"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"m1"`)
+	repo.AssertExpectations(t)
+}
+
+func TestHandleListPublicTracking_RejectsNonPublicVisibility(t *testing.T) {
+	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=private"})
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestHandler_ListPublicTrackingRejectsNonPublicVisibility(t *testing.T) {
+	resp, err := Handler(context.Background(), authenticatedRequest("/users/public-user/tracking", http.MethodGet, "visibility=private"))
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestHandleListPublicTracking_StatusPlanToWatchMapsToWantToWatch(t *testing.T) {
+	previousRepo, previousUC := trackingRepo, listPublicTrackingUseCase
+	defer func() { trackingRepo, listPublicTrackingUseCase = previousRepo, previousUC }()
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{}, nil)
+	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=public&status=PLAN_TO_WATCH"})
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	repo.AssertExpectations(t)
 }

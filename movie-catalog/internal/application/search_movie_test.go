@@ -166,6 +166,12 @@ func TestSearchMoviesUseCase_TMDBFallback_DuplicateID(t *testing.T) {
 	results, err := uc.Execute(context.Background(), query, 10, "en-US")
 	assert.NoError(t, err)
 	assert.Len(t, results, 2)
+	for _, result := range results {
+		if result.Movie.MovieId.String() == "1" {
+			assert.True(t, result.InCache)
+			assert.Equal(t, "Cached Movie", result.Title)
+		}
+	}
 
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
@@ -241,6 +247,27 @@ func TestSearchMoviesUseCase_TruncateResults(t *testing.T) {
 		})
 	}
 
+	mockRepo.On("SearchByTitle", mock.Anything, query, 2).Return(movies, nil)
+
+	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 2, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 2)
+
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertNotCalled(t, "SearchMovies", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestSearchMoviesUseCase_ExactlyLimitKeepsAllResults(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "test"
+	movies := []*domain.Movie{
+		{MovieId: domain.NewMovieId("1"), Title: "Movie 1", TmdbId: "1"},
+		{MovieId: domain.NewMovieId("2"), Title: "Movie 2", TmdbId: "2"},
+	}
 	mockRepo.On("SearchByTitle", mock.Anything, query, 2).Return(movies, nil)
 
 	uc := NewSearchMoviesUseCase(mockTmdb, mockRepo)

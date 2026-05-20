@@ -31,16 +31,20 @@ import (
 )
 
 var (
-	log              *logger.Logger
-	repo             ports.SocialRepository
-	getProfileUC     *application.GetProfileUseCase
-	updateProfileUC  *application.UpdateProfileUseCase
-	followUserUC     *application.FollowUserUseCase
-	listFollowingUC  *application.ListFollowingUseCase
-	listFollowersUC  *application.ListFollowersUseCase
-	getFeedUC        *application.GetFeedUseCase
-	discoverUsersUC  *application.DiscoverUsersUseCase
-	ingestActivityUC *application.IngestActivityUseCase
+	log                    *logger.Logger
+	repo                   ports.SocialRepository
+	getProfileUC           *application.GetProfileUseCase
+	updateProfileUC        *application.UpdateProfileUseCase
+	followUserUC           *application.FollowUserUseCase
+	listFollowingUC        *application.ListFollowingUseCase
+	listFollowersUC        *application.ListFollowersUseCase
+	getFeedUC              *application.GetFeedUseCase
+	discoverUsersUC        *application.DiscoverUsersUseCase
+	ingestActivityUC       *application.IngestActivityUseCase
+	listProfileActivityUC  *application.ListProfileActivityUseCase
+	getProfileAffinityUC   *application.GetProfileAffinityUseCase
+	userTrackingListClient ports.UserTrackingPublicListClient
+	mediaCatalogClient     ports.MediaCatalogClient
 )
 
 func init() {
@@ -100,7 +104,12 @@ func init() {
 	userTrackingURL := os.Getenv("USER_TRACKING_URL")
 	var userTrackingClient ports.UserTrackingSummaryClient
 	if lambdaClient != nil && userTrackingURL != "" {
-		userTrackingClient = infrastructure.NewUserTrackingClient(lambdaClient, userTrackingURL)
+		client := infrastructure.NewUserTrackingClient(lambdaClient, userTrackingURL)
+		userTrackingClient = client
+		userTrackingListClient = client
+	}
+	if lambdaClient != nil {
+		mediaCatalogClient = infrastructure.NewMediaCatalogClient(lambdaClient, os.Getenv("SERIES_CATALOG_URL"), os.Getenv("MOVIE_CATALOG_URL"))
 	}
 
 	discoverySvc := service.NewDiscoveryService()
@@ -112,9 +121,11 @@ func init() {
 	listFollowersUC = application.NewListFollowersUseCase(repo)
 	getFeedUC = application.NewGetFeedUseCase(repo)
 	ingestActivityUC = application.NewIngestActivityUseCase(repo)
+	listProfileActivityUC = application.NewListProfileActivityUseCase(repo, mediaCatalogClient)
 
 	if userTrackingClient != nil {
 		discoverUsersUC = application.NewDiscoverUsersUseCase(repo, userTrackingClient, discoverySvc)
+		getProfileAffinityUC = application.NewGetProfileAffinityUseCase(repo, userTrackingClient, discoverySvc, mediaCatalogClient)
 	}
 
 	log.Info("Dependencies initialized successfully", nil)
@@ -128,19 +139,53 @@ func handler(ctx context.Context, event interface{}) (interface{}, error) {
 		resp, err := handleEventBridge(ctx, e)
 		return resp, err
 	default:
+		var request events.APIGatewayV2HTTPRequest
+		if marshalErr := remarshal(event, &request); marshalErr == nil && request.Version == "2.0" {
+			return handleHTTP(ctx, request), nil
+		}
+
+		var eventBridge events.EventBridgeEvent
+		if marshalErr := remarshal(event, &eventBridge); marshalErr == nil && eventBridge.DetailType != "" {
+			resp, err := handleEventBridge(ctx, eventBridge)
+			return resp, err
+		}
+
 		return httputil.ErrorResponseV2(400, "BAD_REQUEST", "unexpected event type"), nil
 	}
 }
 
+func remarshal(input interface{}, output interface{}) error {
+	data, err := json.Marshal(input)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(data, output)
+}
+
 func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
+	path := request.RawPath
+	method := request.RequestContext.HTTP.Method
+
+	if path == "/internal/events/tracking-action-completed" {
+		log.Info("Received internal request", map[string]interface{}{
+			"path":   path,
+			"method": method,
+		})
+		if method == "POST" {
+			return handleIngestActivity(ctx, request)
+		}
+		return methodNotAllowed()
+	}
+
 	userID, err := extractAuth(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "Invalid or expired token")
 	}
 
-	path := request.RawPath
-	method := request.RequestContext.HTTP.Method
+	if bearer := bearerHeader(request); bearer != "" {
+		ctx = context.WithValue(ctx, infrastructure.BearerTokenContextKey{}, bearer)
+	}
 
 	log.Info("Received request", map[string]interface{}{
 		"path":   path,
@@ -199,6 +244,27 @@ func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) eve
 		return methodNotAllowed()
 
 	// ---- Pattern-matched routes ----
+
+	// GET /profiles/{userId}/activity
+	case len(parts) == 3 && parts[0] == "profiles" && parts[2] == "activity":
+		if method == "GET" {
+			return handleGetProfileActivity(ctx, userID, parts[1], request)
+		}
+		return methodNotAllowed()
+
+	// GET /profiles/{userId}/affinity
+	case len(parts) == 3 && parts[0] == "profiles" && parts[2] == "affinity":
+		if method == "GET" {
+			return handleGetProfileAffinity(ctx, userID, parts[1])
+		}
+		return methodNotAllowed()
+
+	// GET /profiles/{userId}/lists
+	case len(parts) == 3 && parts[0] == "profiles" && parts[2] == "lists":
+		if method == "GET" {
+			return handleGetProfileLists(ctx, userID, parts[1], request)
+		}
+		return methodNotAllowed()
 
 	// GET /profiles/{userId}
 	case len(parts) == 2 && parts[0] == "profiles":
@@ -271,6 +337,20 @@ func handleEventBridge(ctx context.Context, event events.EventBridgeEvent) (even
 	return httputil.ErrorResponseV2(http.StatusOK, "OK", "activity ingested"), nil
 }
 
+func bearerHeader(request events.APIGatewayV2HTTPRequest) string {
+	authHeader := request.Headers["authorization"]
+	if authHeader == "" {
+		authHeader = request.Headers["Authorization"]
+	}
+	if authHeader == "" {
+		authHeader = request.Headers["x-forwarded-authorization"]
+	}
+	if authHeader == "" {
+		authHeader = request.Headers["x-lorebase-authorization"]
+	}
+	return authHeader
+}
+
 func extractAuth(request events.APIGatewayV2HTTPRequest) (string, error) {
 	authHeader := request.Headers["authorization"]
 	if authHeader == "" {
@@ -280,6 +360,12 @@ func extractAuth(request events.APIGatewayV2HTTPRequest) (string, error) {
 	if authHeader == "" || !strings.HasPrefix(authHeader, "Bearer ") && !strings.HasPrefix(authHeader, "bearer ") {
 		if xfa := request.Headers["x-forwarded-authorization"]; xfa != "" {
 			authHeader = xfa
+		} else if xfa := request.Headers["X-Forwarded-Authorization"]; xfa != "" {
+			authHeader = xfa
+		} else if xla := request.Headers["x-lorebase-authorization"]; xla != "" {
+			authHeader = xla
+		} else if xla := request.Headers["X-Lorebase-Authorization"]; xla != "" {
+			authHeader = xla
 		}
 	}
 
@@ -318,6 +404,9 @@ func handleGetProfile(ctx context.Context, authenticatedUserID, targetUserID str
 	output, err := getProfileUC.Execute(ctx, userIDVo)
 	if err != nil {
 		return mapErrorResponse(err)
+	}
+	if authenticatedUserID != targetUserID && !output.Profile.IsPublic {
+		return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "profile not found")
 	}
 
 	followingCount, err := repo.CountFollowing(ctx, userIDVo)
@@ -417,6 +506,7 @@ func handleListFollowing(ctx context.Context, authenticatedUserID, targetUserID 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
 		items[i] = followRelationshipResponseDTO(rel)
+		items[i]["userId"] = rel.FollowedId.String()
 	}
 
 	hasMore := len(output.Items) >= limit
@@ -443,6 +533,7 @@ func handleListFollowers(ctx context.Context, authenticatedUserID, targetUserID 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
 		items[i] = followRelationshipResponseDTO(rel)
+		items[i]["userId"] = rel.FollowerId.String()
 	}
 
 	hasMore := len(output.Items) >= limit
@@ -456,9 +547,16 @@ func handleGetFeed(ctx context.Context, userID string, request events.APIGateway
 	params := parseQueryParams(request.RawQueryString)
 	limit := parseLimit(params, 20)
 
+	offset := 0
+	if params["cursor"] != "" {
+		if parsed, err := strconv.Atoi(params["cursor"]); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
 	input := application.GetFeedInput{
 		UserId: valueobject.NewUserId(userID),
 		Limit:  limit,
+		Offset: offset,
 	}
 
 	output, err := getFeedUC.Execute(ctx, input)
@@ -466,14 +564,35 @@ func handleGetFeed(ctx context.Context, userID string, request events.APIGateway
 		return mapErrorResponse(err)
 	}
 
+	refs := make([]ports.MediaReference, 0, len(output.Items))
+	for _, event := range output.Items {
+		refs = append(refs, ports.MediaReference{MediaId: event.MediaId.String(), MediaType: event.MediaType.String(), FallbackTitle: event.MediaTitle})
+	}
+	mediaDetails := map[string]ports.MediaDetails{}
+	if mediaCatalogClient != nil && len(refs) > 0 {
+		if details, err := mediaCatalogClient.BatchGetMedia(ctx, refs); err == nil {
+			mediaDetails = details
+		}
+	}
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, event := range output.Items {
-		items[i] = activityEventResponseDTO(event)
+		item := activityEventResponseDTO(event)
+		if profile, err := repo.GetProfile(ctx, event.UserId); err == nil {
+			item["user"] = map[string]interface{}{"userId": profile.UserId.String(), "displayName": profile.DisplayName, "avatarUrl": profile.AvatarUrl}
+		}
+		detail := mediaDetailsWithFeedFallback(event, mediaDetails)
+		item["media"] = detail
+		items[i] = item
 	}
 
+	nextCursor := ""
+	if output.HasMore {
+		nextCursor = strconv.Itoa(offset + limit)
+	}
 	return successResponse(map[string]interface{}{
-		"items":   items,
-		"hasMore": output.HasMore,
+		"items":      items,
+		"nextCursor": nextCursor,
+		"hasMore":    output.HasMore,
 	})
 }
 
@@ -485,9 +604,16 @@ func handleDiscoverUsers(ctx context.Context, userID string, request events.APIG
 	params := parseQueryParams(request.RawQueryString)
 	limit := parseLimit(params, 20)
 
+	offset := 0
+	if params["cursor"] != "" {
+		if parsed, err := strconv.Atoi(params["cursor"]); err == nil && parsed > 0 {
+			offset = parsed
+		}
+	}
 	input := application.DiscoverUsersInput{
 		UserId: valueobject.NewUserId(userID),
 		Limit:  limit,
+		Offset: offset,
 	}
 
 	output, err := discoverUsersUC.Execute(ctx, input)
@@ -495,21 +621,104 @@ func handleDiscoverUsers(ctx context.Context, userID string, request events.APIG
 		return mapErrorResponse(err)
 	}
 
+	refs := []ports.MediaReference{}
+	for _, item := range output.Items {
+		refs = append(refs, item.CommonMedia...)
+	}
+	found := map[string]ports.MediaDetails{}
+	if mediaCatalogClient != nil && len(refs) > 0 {
+		if details, err := mediaCatalogClient.BatchGetMedia(ctx, refs); err == nil {
+			found = details
+		}
+	}
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, item := range output.Items {
+		common := []ports.MediaDetails{}
+		details := mediaDetailsWithFallbackForMain(item.CommonMedia, found)
+		for _, ref := range item.CommonMedia {
+			common = append(common, details[ports.MediaKey(ref.MediaType, ref.MediaId)])
+		}
 		items[i] = map[string]interface{}{
-			"userId":        item.UserId.String(),
-			"displayName":   item.DisplayName,
-			"avatarUrl":     item.AvatarUrl,
-			"affinityScore": item.AffinityScore,
-			"commonGenres":  item.CommonGenres,
-			"commonMedia":   item.CommonMedia,
+			"userId":         item.UserId.String(),
+			"displayName":    item.DisplayName,
+			"avatarUrl":      item.AvatarUrl,
+			"affinityScore":  item.AffinityScore,
+			"commonGenres":   item.CommonGenres,
+			"commonMediaIds": item.CommonMediaIds,
+			"commonMedia":    common,
+			"isFollowedByMe": false,
 		}
 	}
 
+	nextCursor := ""
+	if output.HasMore {
+		nextCursor = strconv.Itoa(offset + limit)
+	}
 	return successResponse(map[string]interface{}{
-		"items": items,
+		"items":      items,
+		"nextCursor": nextCursor,
+		"hasMore":    output.HasMore,
 	})
+}
+
+func handleGetProfileActivity(ctx context.Context, authenticatedUserID, targetUserID string, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
+	if listProfileActivityUC == nil {
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "profile activity use case not available")
+	}
+	params := parseQueryParams(request.RawQueryString)
+	output, err := listProfileActivityUC.Execute(ctx, application.ListProfileActivityInput{ViewerId: valueobject.NewUserId(authenticatedUserID), UserId: valueobject.NewUserId(targetUserID), Limit: parseLimit(params, 20), Cursor: params["cursor"]})
+	if err != nil {
+		return mapErrorResponse(err)
+	}
+	return successResponse(output)
+}
+
+func handleGetProfileAffinity(ctx context.Context, authenticatedUserID, targetUserID string) events.APIGatewayV2HTTPResponse {
+	if getProfileAffinityUC == nil {
+		return httputil.ErrorResponseV2(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "affinity is not available: user-tracking client not configured")
+	}
+	output, err := getProfileAffinityUC.Execute(ctx, application.GetProfileAffinityInput{ViewerId: valueobject.NewUserId(authenticatedUserID), UserId: valueobject.NewUserId(targetUserID)})
+	if err != nil {
+		return mapErrorResponse(err)
+	}
+	return successResponse(output)
+}
+
+func handleGetProfileLists(ctx context.Context, authenticatedUserID, targetUserID string, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
+	if userTrackingListClient == nil {
+		return httputil.ErrorResponseV2(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "profile lists are not available: user-tracking client not configured")
+	}
+	target := valueobject.NewUserId(targetUserID)
+	profile, err := repo.GetProfile(ctx, target)
+	if err != nil {
+		return mapErrorResponse(err)
+	}
+	if !profile.IsPublic && authenticatedUserID != targetUserID {
+		return httputil.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "UserProfile not found")
+	}
+	params := parseQueryParams(request.RawQueryString)
+	output, err := userTrackingListClient.ListPublicTracking(ctx, ports.PublicTrackingListInput{UserId: target, Status: params["status"], MediaType: params["mediaType"], Limit: parseLimit(params, 20), Cursor: params["cursor"]})
+	if err != nil {
+		return mapErrorResponse(err)
+	}
+	refs := make([]ports.MediaReference, 0, len(output.Items))
+	for _, item := range output.Items {
+		refs = append(refs, ports.MediaReference{MediaId: item.MediaId, MediaType: item.MediaType, FallbackTitle: item.Title})
+	}
+	found := map[string]ports.MediaDetails{}
+	if mediaCatalogClient != nil && len(refs) > 0 {
+		if details, err := mediaCatalogClient.BatchGetMedia(ctx, refs); err == nil {
+			found = details
+		}
+	}
+	for i := range output.Items {
+		detail := mediaDetailsWithFallbackForMain([]ports.MediaReference{{MediaId: output.Items[i].MediaId, MediaType: output.Items[i].MediaType, FallbackTitle: output.Items[i].Title}}, found)[ports.MediaKey(output.Items[i].MediaType, output.Items[i].MediaId)]
+		if detail.Title != "" {
+			output.Items[i].Title = detail.Title
+		}
+		output.Items[i].PosterUrl = detail.PosterUrl
+	}
+	return successResponse(output)
 }
 
 func handleIngestActivity(ctx context.Context, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
@@ -570,6 +779,33 @@ func followRelationshipResponseDTO(rel *entity.FollowRelationship) map[string]in
 		"followedId": rel.FollowedId.String(),
 		"followedAt": rel.FollowedAt,
 	}
+}
+
+func mediaDetailsWithFeedFallback(event *entity.ActivityEvent, found map[string]ports.MediaDetails) ports.MediaDetails {
+	key := ports.MediaKey(event.MediaType.String(), event.MediaId.String())
+	if detail, ok := found[key]; ok {
+		if detail.Title == "" {
+			detail.Title = event.MediaTitle
+		}
+		return detail
+	}
+	return ports.MediaDetails{MediaId: event.MediaId.String(), MediaType: event.MediaType.String(), Title: event.MediaTitle}
+}
+
+func mediaDetailsWithFallbackForMain(refs []ports.MediaReference, found map[string]ports.MediaDetails) map[string]ports.MediaDetails {
+	out := make(map[string]ports.MediaDetails, len(refs))
+	for _, ref := range refs {
+		key := ports.MediaKey(ref.MediaType, ref.MediaId)
+		detail, ok := found[key]
+		if !ok {
+			detail = ports.MediaDetails{MediaId: ref.MediaId, MediaType: ref.MediaType, Title: ref.FallbackTitle}
+		}
+		if detail.Title == "" {
+			detail.Title = ref.FallbackTitle
+		}
+		out[key] = detail
+	}
+	return out
 }
 
 func activityEventResponseDTO(event *entity.ActivityEvent) map[string]interface{} {

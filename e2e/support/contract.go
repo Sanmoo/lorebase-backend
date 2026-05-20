@@ -210,6 +210,18 @@ func checkPlaceholder(placeholder string, actual interface{}, path string) error
 	switch placeholder {
 	case "<any>":
 		return nil
+	case "<primary_user_id>", "<second_user_id>":
+		if actual == nil {
+			return fmt.Errorf("%s: expected %s but got nil", path, placeholder)
+		}
+		s, ok := actual.(string)
+		if !ok {
+			return fmt.Errorf("%s: expected %s but got %T", path, placeholder, actual)
+		}
+		if s == "" {
+			return fmt.Errorf("%s: expected %s but got empty string", path, placeholder)
+		}
+		return nil
 	case "<any-string>":
 		if actual == nil {
 			return fmt.Errorf("%s: expected <any-string> but got nil", path)

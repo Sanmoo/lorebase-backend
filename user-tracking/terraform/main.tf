@@ -43,6 +43,16 @@ data "terraform_remote_state" "movie_catalog" {
   }
 }
 
+data "terraform_remote_state" "social_context" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "social-context/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # DynamoDB Table for User Tracking
 resource "aws_dynamodb_table" "user_tracking" {
   name             = "user-tracking-${terraform.workspace}"
@@ -89,6 +99,16 @@ resource "aws_dynamodb_table" "user_tracking" {
     type = "S"
   }
 
+  attribute {
+    name = "GSI3PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI3SK"
+    type = "S"
+  }
+
   # GSI1: series-index - for querying users by series
   global_secondary_index {
     name            = "series-index"
@@ -104,6 +124,16 @@ resource "aws_dynamodb_table" "user_tracking" {
     name            = "status-index"
     hash_key        = "GSI2PK"
     range_key       = "GSI2SK"
+    projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
+  }
+
+  # GSI3: public-user-updated-index - for public user tracking lists by update time
+  global_secondary_index {
+    name            = "public-user-updated-index"
+    hash_key        = "GSI3PK"
+    range_key       = "GSI3SK"
     projection_type = "ALL"
     read_capacity   = 1
     write_capacity  = 1
@@ -416,6 +446,7 @@ resource "aws_lambda_function" "user_tracking_api" {
       TABLE_NAME           = aws_dynamodb_table.user_tracking.name
       SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
+      SOCIAL_CONTEXT_URL   = data.terraform_remote_state.social_context.outputs.lambda_function_url
       COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
     }

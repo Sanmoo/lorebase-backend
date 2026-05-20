@@ -19,11 +19,11 @@ import (
 )
 
 type LambdaClient struct {
-	httpClient  *http.Client
-	creds       aws.CredentialsProvider
-	signer      *v4.Signer
-	region      string
-	useSigV4    bool
+	httpClient *http.Client
+	creds      aws.CredentialsProvider
+	signer     *v4.Signer
+	region     string
+	useSigV4   bool
 }
 
 func NewLambdaClient(cfg aws.Config) (*LambdaClient, error) {
@@ -76,6 +76,7 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 	for k, v := range headers {
 		if c.useSigV4 && strings.EqualFold(k, "Authorization") {
 			req.Header.Set("X-Forwarded-Authorization", v)
+			req.Header.Set("X-Lorebase-Authorization", v)
 		} else {
 			req.Header.Set(k, v)
 		}
@@ -138,4 +139,3 @@ func sha256Hex(data []byte) string {
 	h := sha256.Sum256(data)
 	return hex.EncodeToString(h[:])
 }
-

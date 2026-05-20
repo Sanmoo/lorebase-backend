@@ -8,6 +8,12 @@ import (
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
 )
 
+type ActivityPage struct {
+	Items      []*entity.ActivityEvent
+	NextCursor string
+	HasMore    bool
+}
+
 type SocialRepository interface {
 	GetProfile(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error)
 	SaveProfile(ctx context.Context, profile *aggregate.UserProfile) error
@@ -23,4 +29,5 @@ type SocialRepository interface {
 
 	SaveActivityEvent(ctx context.Context, event *entity.ActivityEvent) error
 	GetFeed(ctx context.Context, followedUserIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error)
+	ListActivityByUser(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ActivityPage, error)
 }

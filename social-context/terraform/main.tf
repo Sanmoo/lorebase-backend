@@ -33,6 +33,26 @@ data "terraform_remote_state" "user_tracking" {
   }
 }
 
+data "terraform_remote_state" "series_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "series-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
+data "terraform_remote_state" "movie_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "movie-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # DynamoDB Table for Social Context
 resource "aws_dynamodb_table" "social_context" {
   name           = "social-context-${terraform.workspace}"
@@ -62,11 +82,31 @@ resource "aws_dynamodb_table" "social_context" {
     type = "S"
   }
 
+  attribute {
+    name = "GSI2PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI2SK"
+    type = "S"
+  }
+
   # GSI: followed-index - for querying follows by user
   global_secondary_index {
     name            = "followed-index"
     hash_key        = "GSI1PK"
     range_key       = "GSI1SK"
+    projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
+  }
+
+  # GSI: activity-by-user-index - for querying profile activity by user
+  global_secondary_index {
+    name            = "activity-by-user-index"
+    hash_key        = "GSI2PK"
+    range_key       = "GSI2SK"
     projection_type = "ALL"
     read_capacity   = 1
     write_capacity  = 1
@@ -110,6 +150,22 @@ resource "aws_appautoscaling_target" "social_context_gsi_read" {
 resource "aws_appautoscaling_target" "social_context_gsi_write" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/followed-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "social_context_activity_gsi_read" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  min_capacity       = 1
+  max_capacity       = 5
+}
+
+resource "aws_appautoscaling_target" "social_context_activity_gsi_write" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
   min_capacity       = 1
   max_capacity       = 5
@@ -180,6 +236,42 @@ resource "aws_appautoscaling_policy" "social_context_gsi_write" {
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
   policy_type        = "TargetTrackingScaling"
   depends_on         = [aws_appautoscaling_target.social_context_gsi_write]
+
+  target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
+    }
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "social_context_activity_gsi_read" {
+  name               = "social-context-activity-gsi-read-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.social_context_activity_gsi_read]
+
+  target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBReadCapacityUtilization"
+    }
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "social_context_activity_gsi_write" {
+  name               = "social-context-activity-gsi-write-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.social_context_activity_gsi_write]
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
@@ -295,6 +387,8 @@ resource "aws_lambda_function" "social_context_api" {
     variables = {
       TABLE_NAME           = aws_dynamodb_table.social_context.name
       USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
+      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
     }
@@ -331,4 +425,19 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   action        = "lambda:InvokeFunction"
   function_name = aws_lambda_function.social_context_api.function_name
   principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
+}
+
+resource "aws_lambda_permission" "user_tracking_function_url" {
+  statement_id           = "AllowUserTrackingInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.social_context_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "user_tracking_invoke_function" {
+  statement_id  = "AllowUserTrackingInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.social_context_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
 }

@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
+	stderrors "errors"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -603,4 +606,258 @@ func TestTrackingRepo_toOutboxRecord_NonTrackingActionCompleted(t *testing.T) {
 	assert.Equal(t, "mock-event-id", result.EventId)
 	assert.Equal(t, "UNKNOWN", result.EventType)
 	assert.Equal(t, "u1", result.UserId)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_AllStatuses(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "public-user-updated-index" && in.FilterExpression == nil && in.ScanIndexForward != nil && !*in.ScanIndexForward
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
+	require.NoError(t, err)
+	assert.Len(t, out.Items, 1)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_FiltersMediaType(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.FilterExpression != nil && *in.FilterExpression == "mediaType = :mediaType"
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE")}}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10, "")
+	require.NoError(t, err)
+	assert.Equal(t, valueobject.MediaTypeMovie, out.Items[0].MediaType)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_CursorPagination(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	last := map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}, "GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"}}
+	cursor, err := encodeCursor(last)
+	require.NoError(t, err)
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.ExclusiveStartKey != nil && in.ExclusiveStartKey["GSI3SK"].(*types.AttributeValueMemberS).Value == "UPDATED#1"
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}, LastEvaluatedKey: last}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 1, cursor)
+	require.NoError(t, err)
+	assert.NotEmpty(t, out.NextCursor)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_RejectsMalformedCursor(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "not-base64")
+	assert.Error(t, err)
+	mc.AssertNotCalled(t, "Query", mock.Anything, mock.Anything)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_RejectsCrossUserCursor(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	cursor, err := encodeCursor(map[string]types.AttributeValue{
+		"GSI3PK": &types.AttributeValueMemberS{Value: "USER#other"},
+		"GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"},
+	})
+	require.NoError(t, err)
+	_, err = repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, cursor)
+	assert.Error(t, err)
+	mc.AssertNotCalled(t, "Query", mock.Anything, mock.Anything)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_ContinuesFilteredPagination(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	last := map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}, "GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"}}
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.ExclusiveStartKey == nil && in.Limit != nil && *in.Limit == 1
+	})).Return(&dynamodb.QueryOutput{Items: nil, LastEvaluatedKey: last}, nil).Once()
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.ExclusiveStartKey != nil && in.ExclusiveStartKey["GSI3SK"].(*types.AttributeValueMemberS).Value == "UPDATED#1" && in.Limit != nil && *in.Limit == 1
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE")}}, nil).Once()
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 1, "")
+	require.NoError(t, err)
+	assert.Len(t, out.Items, 1)
+	assert.Empty(t, out.NextCursor)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_ReturnsUnmarshalError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	bad := newDDBItem("u1", "m1", "COMPLETED")
+	bad["lastUpdated"] = &types.AttributeValueMemberBOOL{Value: true}
+	mc.On("Query", mock.Anything, mock.Anything).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{bad}}, nil)
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
+	assert.Error(t, err)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_StatusAndMediaTypeFilter(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.FilterExpression != nil && *in.FilterExpression == "#status = :status AND mediaType = :mediaType" && in.ExpressionAttributeNames["#status"] == "status"
+	})).Return(&dynamodb.QueryOutput{}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusCompleted, &mt, 10, "")
+	require.NoError(t, err)
+	assert.Empty(t, out.Items)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_StatusOnlyFilter(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		statusValue, ok := in.ExpressionAttributeValues[":status"].(*types.AttributeValueMemberS)
+		return ok && statusValue.Value == "WATCHING" && in.FilterExpression != nil && *in.FilterExpression == "#status = :status" && in.ExpressionAttributeNames["#status"] == "status"
+	})).Return(&dynamodb.QueryOutput{}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10, "")
+	require.NoError(t, err)
+	assert.Empty(t, out.Items)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_QueryError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
+	assert.Error(t, err)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_DefaultLimit(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.Limit != nil && *in.Limit == 20
+	})).Return(&dynamodb.QueryOutput{}, nil)
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 0, "")
+	require.NoError(t, err)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_ReturnsCursorEncodeError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	last := map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}, "GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"}}
+	mc.On("Query", mock.Anything, mock.Anything).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}, LastEvaluatedKey: last}, nil)
+	original := marshalCursorJSON
+	marshalCursorJSON = func(v interface{}) ([]byte, error) { return nil, stderrors.New("marshal failed") }
+	defer func() { marshalCursorJSON = original }()
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 1, "")
+	assert.Error(t, err)
+}
+
+func TestDecodePublicUserCursor_RejectsMissingGSI3SK(t *testing.T) {
+	cursor, err := encodeCursor(map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}})
+	require.NoError(t, err)
+	_, err = decodePublicUserCursor(cursor, "USER#u1")
+	assert.Error(t, err)
+}
+
+func TestDecodeCursor_RejectsInvalidJSON(t *testing.T) {
+	cursor := base64.RawURLEncoding.EncodeToString([]byte("not-json"))
+	_, err := decodeCursor(cursor)
+	assert.Error(t, err)
+}
+
+func TestDecodeCursor_RejectsInvalidBase64(t *testing.T) {
+	_, err := decodeCursor("!")
+	assert.Error(t, err)
+}
+
+func TestEncodeCursor_IgnoresNonStringAttributes(t *testing.T) {
+	cursor, err := encodeCursor(map[string]types.AttributeValue{"N": &types.AttributeValueMemberN{Value: "1"}})
+	require.NoError(t, err)
+	decoded, err := decodeCursor(cursor)
+	require.NoError(t, err)
+	assert.Empty(t, decoded)
+}
+
+func TestEncodeCursor_EmptyKeyReturnsEmptyCursor(t *testing.T) {
+	cursor, err := encodeCursor(nil)
+	require.NoError(t, err)
+	assert.Empty(t, cursor)
+}
+
+func TestEncodeCursor_ReturnsMarshalError(t *testing.T) {
+	original := marshalCursorJSON
+	marshalCursorJSON = func(v interface{}) ([]byte, error) { return nil, stderrors.New("marshal failed") }
+	defer func() { marshalCursorJSON = original }()
+	_, err := encodeCursor(map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}})
+	assert.Error(t, err)
+}
+
+func TestDecodeCursor_EmptyCursorReturnsNilKey(t *testing.T) {
+	decoded, err := decodeCursor("")
+	require.NoError(t, err)
+	assert.Nil(t, decoded)
+}
+
+func TestDecodeCursor_RoundTripStringAttributes(t *testing.T) {
+	cursor, err := encodeCursor(map[string]types.AttributeValue{
+		"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"},
+		"GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"},
+	})
+	require.NoError(t, err)
+	decoded, err := decodeCursor(cursor)
+	require.NoError(t, err)
+	assert.Equal(t, "USER#u1", decoded["GSI3PK"].(*types.AttributeValueMemberS).Value)
+	assert.Equal(t, "UPDATED#1", decoded["GSI3SK"].(*types.AttributeValueMemberS).Value)
+}
+
+type recordingPublisher struct {
+	calls int
+	err   error
+}
+
+func (p *recordingPublisher) PublishTrackingActionCompleted(ctx context.Context, evt *event.TrackingActionCompleted) error {
+	p.calls++
+	return p.err
+}
+
+func TestTrackingRepo_Save_PublishesTrackingActionAfterSuccessfulWrite(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 2
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 1, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_PublisherFailureDoesNotBreakTrackingWrite(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{err: stderrors.New("social down")}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 1, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DoesNotPublishWhenWriteFails(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 0, publisher.calls)
+	mc.AssertExpectations(t)
 }

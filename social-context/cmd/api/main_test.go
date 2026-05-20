@@ -36,6 +36,9 @@ func TestRouting_KnownPathsDoNotReturn404(t *testing.T) {
 		{"/profiles/me", "GET"},
 		{"/profiles/me", "PUT"},
 		{"/profiles/user123", "GET"},
+		{"/profiles/user123/activity", "GET"},
+		{"/profiles/user123/affinity", "GET"},
+		{"/profiles/user123/lists", "GET"},
 		{"/follows/user123", "POST"},
 		{"/follows/user123", "DELETE"},
 		{"/follows/me/following", "GET"},
@@ -80,6 +83,9 @@ func TestRouting_WrongMethod_ReturnsMethodNotAllowed(t *testing.T) {
 		{"/internal/events/tracking-action-completed", "GET"},
 		{"/internal/events/tracking-action-completed", "PUT"},
 		{"/internal/events/tracking-action-completed", "DELETE"},
+		{"/profiles/user123/activity", "POST"},
+		{"/profiles/user123/affinity", "POST"},
+		{"/profiles/user123/lists", "POST"},
 		{"/follows/me/following", "POST"},
 		{"/follows/me/followers", "DELETE"},
 		{"/follows/user123/following", "POST"},
@@ -167,5 +173,24 @@ func TestRouting_UnknownEventType_ReturnsBadRequest(t *testing.T) {
 
 	if apiResp.StatusCode != http.StatusBadRequest {
 		t.Errorf("expected 400 for unknown event type, got %d", apiResp.StatusCode)
+	}
+}
+
+func TestRouting_InternalIngestDoesNotRequireAuth(t *testing.T) {
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/events/tracking-action-completed",
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: "POST",
+				Path:   "/internal/events/tracking-action-completed",
+			},
+		},
+		Headers: map[string]string{},
+		Body:    `{"userId":"user-1","activityType":"STARTED_WATCHING","mediaId":"media-1","mediaType":"SERIES","mediaTitle":"Title","metadata":{"status":"WATCHING"}}`,
+	}
+
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode == http.StatusUnauthorized {
+		t.Fatalf("expected internal ingest not to require bearer auth, got %d", resp.StatusCode)
 	}
 }

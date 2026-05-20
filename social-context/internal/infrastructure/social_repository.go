@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -83,6 +85,8 @@ func (r *followRelationshipRecord) toDomain() *entity.FollowRelationship {
 type activityEventRecord struct {
 	PK           string                 `dynamodbav:"PK"`
 	SK           string                 `dynamodbav:"SK"`
+	GSI2PK       string                 `dynamodbav:"GSI2PK"`
+	GSI2SK       string                 `dynamodbav:"GSI2SK"`
 	EventId      string                 `dynamodbav:"eventId"`
 	UserId       string                 `dynamodbav:"userId"`
 	ActivityType string                 `dynamodbav:"activityType"`
@@ -139,6 +143,8 @@ func (r *SocialDynamoRepository) toActivityEventRecord(e *entity.ActivityEvent) 
 	return activityEventRecord{
 		PK:           fmt.Sprintf("USER#%s", e.UserId.String()),
 		SK:           fmt.Sprintf("EVENT#%s#%s", e.CreatedAt.Format(time.RFC3339Nano), e.EventId.String()),
+		GSI2PK:       fmt.Sprintf("ACTIVITY_USER#%s", e.UserId.String()),
+		GSI2SK:       e.CreatedAt.Format(time.RFC3339Nano) + "#" + e.EventId.String(),
 		EventId:      e.EventId.String(),
 		UserId:       e.UserId.String(),
 		ActivityType: e.ActivityType.String(),
@@ -372,6 +378,102 @@ func (r *SocialDynamoRepository) SaveActivityEvent(ctx context.Context, event *e
 		Item:      item,
 	})
 	return err
+}
+
+// ListActivityByUser retrieves activity events for one user from the activity-by-user GSI.
+func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	exclusiveStartKey, err := decodeActivityCursor(cursor, userId)
+	if err != nil {
+		return nil, err
+	}
+	queryLimit := limit + 1
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("activity-by-user-index"),
+		KeyConditionExpression: aws.String("GSI2PK = :pk"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("ACTIVITY_USER#%s", userId.String())},
+		},
+		Limit:             aws.Int32(int32(queryLimit)),
+		ScanIndexForward:  aws.Bool(false),
+		ExclusiveStartKey: exclusiveStartKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*entity.ActivityEvent, 0, len(result.Items))
+	for _, item := range result.Items {
+		var record activityEventRecord
+		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+			continue
+		}
+		items = append(items, record.toDomain())
+	}
+	hasMore := len(items) > limit
+	if hasMore {
+		items = items[:limit]
+	}
+	nextCursor := ""
+	if hasMore {
+		var err error
+		nextCursor, err = encodeActivityCursor(result.Items[limit-1])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &ports.ActivityPage{Items: items, NextCursor: nextCursor, HasMore: hasMore}, nil
+}
+
+var activityCursorKeyComponents = []string{"PK", "SK", "GSI2PK", "GSI2SK"}
+
+func encodeActivityCursor(key map[string]types.AttributeValue) (string, error) {
+	if len(key) == 0 {
+		return "", nil
+	}
+	plain := make(map[string]string, len(activityCursorKeyComponents))
+	for _, component := range activityCursorKeyComponents {
+		value, ok := key[component]
+		if !ok {
+			return "", fmt.Errorf("invalid activity cursor key: missing %s", component)
+		}
+		stringValue, ok := value.(*types.AttributeValueMemberS)
+		if !ok {
+			return "", fmt.Errorf("invalid activity cursor key: %s must be a string", component)
+		}
+		plain[component] = stringValue.Value
+	}
+	b, _ := json.Marshal(plain)
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func decodeActivityCursor(cursor string, userId valueobject.UserId) (map[string]types.AttributeValue, error) {
+	if cursor == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return nil, fmt.Errorf("invalid activity cursor: malformed base64")
+	}
+	var plain map[string]string
+	if err := json.Unmarshal(b, &plain); err != nil {
+		return nil, fmt.Errorf("invalid activity cursor: malformed JSON")
+	}
+	key := make(map[string]types.AttributeValue, len(activityCursorKeyComponents))
+	for _, component := range activityCursorKeyComponents {
+		value, ok := plain[component]
+		if !ok {
+			return nil, fmt.Errorf("invalid activity cursor: missing %s", component)
+		}
+		key[component] = &types.AttributeValueMemberS{Value: value}
+	}
+	expectedGSI2PK := fmt.Sprintf("ACTIVITY_USER#%s", userId.String())
+	if plain["GSI2PK"] != expectedGSI2PK {
+		return nil, fmt.Errorf("invalid activity cursor: cursor does not belong to requested user")
+	}
+	return key, nil
 }
 
 // GetFeed retrieves the most recent activity events from the followed users,

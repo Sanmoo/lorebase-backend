@@ -1,4 +1,4 @@
-AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Social Context Service - SAM Template for Local Testing
 
@@ -38,8 +38,9 @@ Resources:
       Environment:
         Variables:
           TABLE_NAME: social-context-local
-          AWS_REGION: us-east-1
           USER_TRACKING_URL: http://172.17.0.1:3001
+          SERIES_CATALOG_URL: http://172.17.0.1:3000
+          MOVIE_CATALOG_URL: http://172.17.0.1:3004
       Events:
         ApiEvent:
           Type: HttpApi
@@ -50,7 +51,11 @@ Resources:
 Outputs:
   SocialContextApiUrl:
     Description: API Gateway endpoint URL for local testing
-    Value: !Sub "http://localhost:3005"
+    Value:
+      Fn::Sub: "http://localhost:3005"
   SocialContextFunction:
     Description: Social Context Lambda Function ARN
-    Value: !GetAtt SocialContextApi.Arn
+    Value:
+      Fn::GetAtt:
+        - SocialContextApi
+        - Arn

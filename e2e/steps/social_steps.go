@@ -3,6 +3,7 @@ package steps
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -16,6 +17,12 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 		if err := dynamo.ClearSocialContext(ctx, auth.UserID2()); err != nil {
 			return fmt.Errorf("failed to clear social context for second user: %w", err)
+		}
+		if err := dynamo.ClearUserTracking(ctx, auth.UserID2()); err != nil {
+			return fmt.Errorf("failed to clear tracking for second user: %w", err)
+		}
+		if err := invalidateSecondUserTrackingCache(client); err != nil {
+			return err
 		}
 		return nil
 	})
@@ -54,12 +61,69 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
-	sc.Step(`^quando o segundo usuário tenta ver meu perfil$`, func(ctx context.Context) error {
+	sc.Step(`^o segundo usuário tenta ver meu perfil$`, func(ctx context.Context) error {
 		resp, err := client.RequestAsUser2("GET", "/users/"+client.UserID()+"/profile", nil)
 		if err != nil {
 			return fmt.Errorf("request failed: %w", err)
 		}
 		state.LastResponse = resp
+		return nil
+	})
+
+	sc.Step(`^o segundo usuário faz `+"`"+`(GET|DELETE) ([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, method, rawPath string) error {
+		resolvedPath := rawPath
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", auth.UserID2())
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+		resp, err := client.RequestAsUser2(method, resolvedPath, nil)
+		if err != nil {
+			return fmt.Errorf("second user request failed: %w", err)
+		}
+		state.LastResponse = resp
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário tem atividades suficientes para paginar$`, func(ctx context.Context) error {
+		activities := []struct {
+			title        string
+			activityType string
+			rating       int
+		}{
+			{title: "Game of Thrones", activityType: "COMPLETED", rating: 9},
+			{title: "Naruto", activityType: "RATED", rating: 8},
+		}
+		for _, activity := range activities {
+			s, ok := testdata.FindSeries(activity.title)
+			if !ok {
+				return fmt.Errorf("unknown test series: %s", activity.title)
+			}
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", activity.title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			metadata := map[string]interface{}{"rating": float64(activity.rating)}
+			if err := dynamo.SeedActivityEvent(ctx, auth.UserID2(), s.SeriesID, "SERIES", activity.title, activity.activityType, metadata); err != nil {
+				return fmt.Errorf("failed to seed activity event for %q: %w", activity.title, err)
+			}
+		}
+		return waitForProfileActivityCount(ctx, client, auth.UserID2(), len(activities))
+	})
+
+	sc.Step(`^que existem candidatos públicos suficientes para paginar no discovery$`, func(ctx context.Context) error {
+		s, ok := testdata.FindSeries("Naruto")
+		if !ok {
+			return fmt.Errorf("unknown test series: Naruto")
+		}
+		for i := 1; i <= 2; i++ {
+			candidateID := fmt.Sprintf("e2e-discover-candidate-%d-%s", i, auth.UserID2())
+			if err := dynamo.SeedSocialProfile(ctx, candidateID, fmt.Sprintf("Candidato %d", i), true); err != nil {
+				return fmt.Errorf("failed to seed candidate profile %d: %w", i, err)
+			}
+			state.TrackCleanup("social", "USER#"+candidateID, "PROFILE")
+			if err := dynamo.SeedTracking(ctx, candidateID, s.SeriesID, "SERIES", "COMPLETED"); err != nil {
+				return fmt.Errorf("failed to seed candidate tracking %d: %w", i, err)
+			}
+			state.TrackCleanup("tracking", "USER#"+candidateID, "TRACKING#"+s.SeriesID)
+		}
 		return nil
 	})
 
@@ -74,6 +138,48 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 		if err := dynamo.SeedActivityEvent(ctx, auth.UserID2(), s.SeriesID, "SERIES", seriesTitle, activityType, metadata); err != nil {
 			return fmt.Errorf("failed to seed activity event: %w", err)
+		}
+		return nil
+	})
+
+	sc.Step(`^que o segundo usuário tem listas públicas com todos os status$`, func(ctx context.Context) error {
+		seriesStatuses := []struct {
+			title  string
+			status string
+		}{
+			{title: "Game of Thrones", status: "WATCHING"},
+			{title: "Naruto", status: "COMPLETED"},
+			{title: "Stranger Things", status: "WANT_TO_WATCH"},
+		}
+		for _, item := range seriesStatuses {
+			s, ok := testdata.FindSeries(item.title)
+			if !ok {
+				return fmt.Errorf("unknown test series: %s", item.title)
+			}
+			if err := dynamo.SeedSeries(ctx, s.SeriesID, s.Title, s.Description, s.Genre, s.TmdbID, s.TotalSeasons, s.Status, s.PosterUrl); err != nil {
+				return fmt.Errorf("failed to seed series %q: %w", item.title, err)
+			}
+			state.TrackCleanup("series", "SERIES#"+s.SeriesID, "META#"+s.SeriesID)
+			if err := dynamo.SeedTracking(ctx, auth.UserID2(), s.SeriesID, "SERIES", item.status); err != nil {
+				return fmt.Errorf("failed to seed second user tracking for %q: %w", item.title, err)
+			}
+			state.TrackCleanup("tracking", "USER#"+auth.UserID2(), "TRACKING#"+s.SeriesID)
+		}
+
+		m, ok := testdata.FindMovie("Inception")
+		if !ok {
+			return fmt.Errorf("unknown test movie: Inception")
+		}
+		if err := dynamo.SeedMovie(ctx, m.MovieID, m.Title, m.Description, m.Genre, m.TmdbID, m.Runtime, m.ReleaseDate, m.Language, m.PosterUrl, m.BackdropUrl); err != nil {
+			return fmt.Errorf("failed to seed movie %q: %w", m.Title, err)
+		}
+		state.TrackCleanup("movie", "MOVIE#"+m.MovieID, "META#"+m.MovieID)
+		if err := dynamo.SeedTracking(ctx, auth.UserID2(), m.MovieID, "MOVIE", "DROPPED"); err != nil {
+			return fmt.Errorf("failed to seed second user movie tracking: %w", err)
+		}
+		state.TrackCleanup("tracking", "USER#"+auth.UserID2(), "TRACKING#"+m.MovieID)
+		if err := invalidateSecondUserTrackingCache(client); err != nil {
+			return err
 		}
 		return nil
 	})

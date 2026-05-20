@@ -60,20 +60,44 @@ func (m *MockSocialOperator) ListFollowers(ctx context.Context, userId string, p
 	return args.Get(0).(*clients.ListResponse), args.Error(1)
 }
 
-func (m *MockSocialOperator) GetFeed(ctx context.Context, page, limit int, authToken string) (*clients.FeedResponse, error) {
-	args := m.Called(ctx, page, limit, authToken)
+func (m *MockSocialOperator) GetFeed(ctx context.Context, limit int, cursor, authToken string) (*clients.FeedResponse, error) {
+	args := m.Called(ctx, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.FeedResponse), args.Error(1)
 }
 
-func (m *MockSocialOperator) Discover(ctx context.Context, limit int, authToken string) (*clients.DiscoveryResponse, error) {
-	args := m.Called(ctx, limit, authToken)
+func (m *MockSocialOperator) Discover(ctx context.Context, limit int, cursor, authToken string) (*clients.DiscoveryResponse, error) {
+	args := m.Called(ctx, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.DiscoveryResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetProfileActivity(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ProfileActivityResponse, error) {
+	args := m.Called(ctx, userId, limit, cursor, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileActivityResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetProfileAffinity(ctx context.Context, userId, authToken string) (*clients.ProfileAffinityResponse, error) {
+	args := m.Called(ctx, userId, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileAffinityResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) GetProfileLists(ctx context.Context, userId, status, mediaType string, limit int, cursor, authToken string) (*clients.ProfileListsResponse, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileListsResponse), args.Error(1)
 }
 
 // ── GetProfile tests ────────────────────────────────
@@ -204,7 +228,7 @@ func TestSocialHandler_HandleFollow_Success(t *testing.T) {
 	}
 	resp, err := h.HandleFollow(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
 	assert.Contains(t, resp.Body, "followed")
 }
 
@@ -250,8 +274,7 @@ func TestSocialHandler_HandleUnfollow_Success(t *testing.T) {
 	}
 	resp, err := h.HandleUnfollow(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusOK, resp.StatusCode)
-	assert.Contains(t, resp.Body, "unfollowed")
+	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
 }
 
 func TestSocialHandler_HandleUnfollow_NoAuth(t *testing.T) {
@@ -365,11 +388,51 @@ func TestSocialHandler_HandleListFollowers_MissingID(t *testing.T) {
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
 }
 
+func TestSocialHandler_HandleListFollowing_MeUsesAuthenticatedUser(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowing", mock.Anything, "auth-user", 1, 10, "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok", "sub": "auth-user"},
+				},
+			},
+		},
+		RawPath: "/users/me/following",
+	}
+	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
+func TestSocialHandler_HandleListFollowers_MeUsesAuthenticatedUser(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("ListFollowers", mock.Anything, "auth-user", 1, 10, "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok", "sub": "auth-user"},
+				},
+			},
+		},
+		RawPath: "/users/me/followers",
+	}
+	resp, _ := h.HandleListFollowers(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
 // ── GetFeed tests ───────────────────────────────────
 
 func TestSocialHandler_HandleGetFeed_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").
+	mockClient.On("GetFeed", mock.Anything, 20, "", "tok").
 		Return(&clients.FeedResponse{
 			Items: []clients.FeedItem{
 				{ID: "f-1", User: clients.FeedUser{UserId: "u-1"}, Action: "WATCHED"},
@@ -403,7 +466,7 @@ func TestSocialHandler_HandleGetFeed_NoAuth(t *testing.T) {
 
 func TestSocialHandler_HandleGetFeed_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("GetFeed", mock.Anything, 1, 10, "tok").Return(nil, assert.AnError)
+	mockClient.On("GetFeed", mock.Anything, 20, "", "tok").Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -422,7 +485,7 @@ func TestSocialHandler_HandleGetFeed_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 10, "tok").
+	mockClient.On("Discover", mock.Anything, 10, "", "tok").
 		Return(&clients.DiscoveryResponse{
 			Items: []clients.DiscoveryItem{
 				{UserId: "u-new", Username: "newuser", Bio: "Hello!"},
@@ -456,7 +519,7 @@ func TestSocialHandler_HandleDiscover_NoAuth(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 10, "tok").Return(nil, assert.AnError)
+	mockClient.On("Discover", mock.Anything, 10, "", "tok").Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -473,7 +536,7 @@ func TestSocialHandler_HandleDiscover_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleDiscover_CustomLimit(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("Discover", mock.Anything, 5, "tok").
+	mockClient.On("Discover", mock.Anything, 5, "", "tok").
 		Return(&clients.DiscoveryResponse{Items: []clients.DiscoveryItem{}, Total: 0}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -607,4 +670,124 @@ func TestSocialHandler_InternalError(t *testing.T) {
 func TestNewSocialHandler(t *testing.T) {
 	h := NewSocialHandler(nil, &mockLogger{})
 	assert.NotNil(t, h)
+}
+
+func TestSocialHandler_HandleGetProfileActivity_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileActivity", mock.Anything, "user-1", 15, "cur", "tok").Return(&clients.ProfileActivityResponse{Items: []clients.ProfileActivityItem{{EventId: "e1"}}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/activity", QueryStringParameters: map[string]string{"limit": "15", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileActivity(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfileAffinity_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileAffinity", mock.Anything, "user-1", "tok").Return(&clients.ProfileAffinityResponse{CommonMediaIds: []string{"m1"}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfileLists_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("GetProfileLists", mock.Anything, "user-1", "COMPLETED", "MOVIE", 20, "cur", "tok").Return(&clients.ProfileListsResponse{Items: []clients.ProfileListItem{{MediaId: "m1"}}}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/lists", QueryStringParameters: map[string]string{"status": "COMPLETED", "mediaType": "MOVIE", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	resp, err := h.HandleGetProfileLists(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleGetProfileActivity_MissingIDAndClientError(t *testing.T) {
+	t.Run("missing id", func(t *testing.T) {
+		h := &SocialHandler{client: new(MockSocialOperator), log: &mockLogger{}}
+		resp, err := h.HandleGetProfileActivity(context.Background(), events.APIGatewayV2HTTPRequest{RawPath: "/profiles//activity"}, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("client error with defaults and no auth", func(t *testing.T) {
+		mockClient := new(MockSocialOperator)
+		mockClient.On("GetProfileActivity", mock.Anything, "user-1", 20, "", "").Return(nil, assert.AnError)
+		h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+		resp, err := h.HandleGetProfileActivity(context.Background(), events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/activity"}, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+		mockClient.AssertExpectations(t)
+	})
+}
+
+func TestSocialHandler_HandleGetProfileAffinity_NoAuthMissingIDAndClientError(t *testing.T) {
+	t.Run("no authorizer", func(t *testing.T) {
+		h := &SocialHandler{client: new(MockSocialOperator), log: &mockLogger{}}
+		resp, err := h.HandleGetProfileAffinity(context.Background(), events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/affinity"}, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	})
+
+	t.Run("authorizer without jwt", func(t *testing.T) {
+		h := &SocialHandler{client: new(MockSocialOperator), log: &mockLogger{}}
+		req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{}}}
+		resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+	})
+
+	t.Run("missing id", func(t *testing.T) {
+		h := &SocialHandler{client: new(MockSocialOperator), log: &mockLogger{}}
+		req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles//affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+		resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("client error", func(t *testing.T) {
+		mockClient := new(MockSocialOperator)
+		mockClient.On("GetProfileAffinity", mock.Anything, "user-1", "tok").Return(nil, assert.AnError)
+		h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+		req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+		resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+		mockClient.AssertExpectations(t)
+	})
+}
+
+func TestSocialHandler_HandleGetProfileLists_MissingIDInvalidLimitAndClientError(t *testing.T) {
+	t.Run("missing id", func(t *testing.T) {
+		h := &SocialHandler{client: new(MockSocialOperator), log: &mockLogger{}}
+		resp, err := h.HandleGetProfileLists(context.Background(), events.APIGatewayV2HTTPRequest{RawPath: "/profiles//lists"}, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
+	t.Run("invalid limit defaults and no auth", func(t *testing.T) {
+		mockClient := new(MockSocialOperator)
+		mockClient.On("GetProfileLists", mock.Anything, "user-1", "", "", 20, "", "").Return(&clients.ProfileListsResponse{}, nil)
+		h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+		req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/lists", QueryStringParameters: map[string]string{"limit": "not-a-number"}}
+		resp, err := h.HandleGetProfileLists(context.Background(), req, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+		mockClient.AssertExpectations(t)
+	})
+
+	t.Run("client error", func(t *testing.T) {
+		mockClient := new(MockSocialOperator)
+		mockClient.On("GetProfileLists", mock.Anything, "user-1", "", "", 20, "", "").Return(nil, assert.AnError)
+		h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+		resp, err := h.HandleGetProfileLists(context.Background(), events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/lists"}, "pt-BR")
+		require.NoError(t, err)
+		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+		mockClient.AssertExpectations(t)
+	})
+}
+
+func TestExtractProfileUserIDFromPathFallbacks(t *testing.T) {
+	assert.Equal(t, "user-1", extractProfileUserIDFromPath("/users/user-1/activity", "/activity"))
+	assert.Equal(t, "", extractProfileUserIDFromPath("/users//lists", "/lists"))
 }

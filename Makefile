@@ -175,12 +175,14 @@ dynamo-create-tables: dynamo-start
 			AttributeName=SK,AttributeType=S \
 			AttributeName=GSI2PK,AttributeType=S \
 			AttributeName=GSI2SK,AttributeType=S \
+			AttributeName=GSI3PK,AttributeType=S \
+			AttributeName=GSI3SK,AttributeType=S \
 		--key-schema \
 			AttributeName=PK,KeyType=HASH \
 			AttributeName=SK,KeyType=RANGE \
 		--billing-mode PAY_PER_REQUEST \
 		--global-secondary-indexes \
-			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"public-user-updated-index\",\"KeySchema\":[{\"AttributeName\":\"GSI3PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI3SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== Creating movie-catalog-local table ==="
 	@aws dynamodb create-table --table-name movie-catalog-local \
@@ -203,12 +205,14 @@ dynamo-create-tables: dynamo-start
 			AttributeName=SK,AttributeType=S \
 			AttributeName=GSI1PK,AttributeType=S \
 			AttributeName=GSI1SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
 		--key-schema \
 			AttributeName=PK,KeyType=HASH \
 			AttributeName=SK,KeyType=RANGE \
 		--billing-mode PAY_PER_REQUEST \
 		--global-secondary-indexes \
-			"[{\"IndexName\":\"followed-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+			"[{\"IndexName\":\"followed-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"activity-by-user-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== All tables ready ==="
 
@@ -262,10 +266,10 @@ deploy: _validate-deploy-env
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
 	@$(MAKE) deploy-series-catalog
 	@$(MAKE) deploy-user-tracking
+	@$(MAKE) deploy-movie-catalog
 	@$(MAKE) deploy-social-context
 	@$(MAKE) deploy-recommendation
 	@$(MAKE) deploy-experience-bff
-	@$(MAKE) deploy-movie-catalog
 	@echo "=== All services deployed successfully ==="
 
 # Deploy QA environment (manual trigger) — 2-pass: first creates resources, second applies cross-service permissions
@@ -275,17 +279,17 @@ deploy-qa: _validate-deploy-env
 	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-social-context || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
-	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
 	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
+	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-social-context
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff
-	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
 	@echo "=== QA deployment complete ==="
 
 deploy-qa-parallel: _validate-deploy-env
@@ -360,7 +364,8 @@ deploy-parallel: _validate-deploy-env
 	@echo "=== Building all services in parallel ==="
 	@$(MAKE) -j4 build-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
-	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-social-context deploy-recommendation deploy-experience-bff deploy-movie-catalog
+	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
+	@$(MAKE) deploy-social-context
 	@echo "=== All services deployed successfully ==="
 
 # Stop all locally running SAM Lambdas
