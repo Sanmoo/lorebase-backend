@@ -587,3 +587,113 @@ func TestSocialClient_Discover_ParsesCommonMedia(t *testing.T) {
 	assert.Equal(t, "next", result.NextCursor)
 	assert.True(t, result.HasMore)
 }
+
+func TestSocialClient_GetProfileActivity_DefaultQueryNoAuth(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/profiles/user-1/activity", r.URL.Path)
+		assert.Empty(t, r.URL.Query().Get("limit"))
+		assert.Empty(t, r.URL.Query().Get("cursor"))
+		assert.Empty(t, r.Header.Get("Authorization"))
+		json.NewEncoder(w).Encode(ProfileActivityResponse{})
+	}))
+	defer ts.Close()
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	_, err := client.GetProfileActivity(context.Background(), "user-1", 0, "", "")
+	require.NoError(t, err)
+}
+
+func TestSocialClient_GetProfileActivity_ErrorAndUnmarshal(t *testing.T) {
+	t.Run("invoke error", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileActivity(context.Background(), "user-1", 0, "", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to get profile activity")
+	})
+
+	t.Run("bad json", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{`))
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileActivity(context.Background(), "user-1", 0, "", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to parse profile activity response")
+	})
+}
+
+func TestSocialClient_GetProfileAffinity_NoAuthErrorAndUnmarshal(t *testing.T) {
+	t.Run("no auth header", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Empty(t, r.Header.Get("Authorization"))
+			json.NewEncoder(w).Encode(ProfileAffinityResponse{})
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileAffinity(context.Background(), "user-1", "")
+		require.NoError(t, err)
+	})
+
+	t.Run("invoke error", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileAffinity(context.Background(), "user-1", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to get profile affinity")
+	})
+
+	t.Run("bad json", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{`))
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileAffinity(context.Background(), "user-1", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to parse profile affinity response")
+	})
+}
+
+func TestSocialClient_GetProfileLists_DefaultQueryNoAuthErrorAndUnmarshal(t *testing.T) {
+	t.Run("default query and no auth", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			assert.Equal(t, "/profiles/user-1/lists", r.URL.Path)
+			assert.Empty(t, r.URL.RawQuery)
+			assert.Empty(t, r.Header.Get("Authorization"))
+			json.NewEncoder(w).Encode(ProfileListsResponse{})
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileLists(context.Background(), "user-1", "", "", 0, "", "")
+		require.NoError(t, err)
+	})
+
+	t.Run("invoke error", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			http.Error(w, "boom", http.StatusInternalServerError)
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileLists(context.Background(), "user-1", "", "", 0, "", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to get profile lists")
+	})
+
+	t.Run("bad json", func(t *testing.T) {
+		ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Write([]byte(`{`))
+		}))
+		defer ts.Close()
+		client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+		_, err := client.GetProfileLists(context.Background(), "user-1", "", "", 0, "", "")
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "failed to parse profile lists response")
+	})
+}
