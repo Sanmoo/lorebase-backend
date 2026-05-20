@@ -3,6 +3,7 @@ package infrastructure
 import (
 	"context"
 	"encoding/base64"
+	stderrors "errors"
 	"testing"
 	"time"
 
@@ -705,6 +706,19 @@ func TestTrackingDynamoRepository_ListPublicByUser_StatusAndMediaTypeFilter(t *t
 	assert.Empty(t, out.Items)
 }
 
+func TestTrackingDynamoRepository_ListPublicByUser_StatusOnlyFilter(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		statusValue, ok := in.ExpressionAttributeValues[":status"].(*types.AttributeValueMemberS)
+		return ok && statusValue.Value == "WATCHING" && in.FilterExpression != nil && *in.FilterExpression == "#status = :status" && in.ExpressionAttributeNames["#status"] == "status"
+	})).Return(&dynamodb.QueryOutput{}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10, "")
+	require.NoError(t, err)
+	assert.Empty(t, out.Items)
+	mc.AssertExpectations(t)
+}
+
 func TestTrackingDynamoRepository_ListPublicByUser_QueryError(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
@@ -723,6 +737,18 @@ func TestTrackingDynamoRepository_ListPublicByUser_DefaultLimit(t *testing.T) {
 	require.NoError(t, err)
 }
 
+func TestTrackingDynamoRepository_ListPublicByUser_ReturnsCursorEncodeError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	last := map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}, "GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"}}
+	mc.On("Query", mock.Anything, mock.Anything).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}, LastEvaluatedKey: last}, nil)
+	original := marshalCursorJSON
+	marshalCursorJSON = func(v interface{}) ([]byte, error) { return nil, stderrors.New("marshal failed") }
+	defer func() { marshalCursorJSON = original }()
+	_, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 1, "")
+	assert.Error(t, err)
+}
+
 func TestDecodePublicUserCursor_RejectsMissingGSI3SK(t *testing.T) {
 	cursor, err := encodeCursor(map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}})
 	require.NoError(t, err)
@@ -736,10 +762,47 @@ func TestDecodeCursor_RejectsInvalidJSON(t *testing.T) {
 	assert.Error(t, err)
 }
 
+func TestDecodeCursor_RejectsInvalidBase64(t *testing.T) {
+	_, err := decodeCursor("!")
+	assert.Error(t, err)
+}
+
 func TestEncodeCursor_IgnoresNonStringAttributes(t *testing.T) {
 	cursor, err := encodeCursor(map[string]types.AttributeValue{"N": &types.AttributeValueMemberN{Value: "1"}})
 	require.NoError(t, err)
 	decoded, err := decodeCursor(cursor)
 	require.NoError(t, err)
 	assert.Empty(t, decoded)
+}
+
+func TestEncodeCursor_EmptyKeyReturnsEmptyCursor(t *testing.T) {
+	cursor, err := encodeCursor(nil)
+	require.NoError(t, err)
+	assert.Empty(t, cursor)
+}
+
+func TestEncodeCursor_ReturnsMarshalError(t *testing.T) {
+	original := marshalCursorJSON
+	marshalCursorJSON = func(v interface{}) ([]byte, error) { return nil, stderrors.New("marshal failed") }
+	defer func() { marshalCursorJSON = original }()
+	_, err := encodeCursor(map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}})
+	assert.Error(t, err)
+}
+
+func TestDecodeCursor_EmptyCursorReturnsNilKey(t *testing.T) {
+	decoded, err := decodeCursor("")
+	require.NoError(t, err)
+	assert.Nil(t, decoded)
+}
+
+func TestDecodeCursor_RoundTripStringAttributes(t *testing.T) {
+	cursor, err := encodeCursor(map[string]types.AttributeValue{
+		"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"},
+		"GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"},
+	})
+	require.NoError(t, err)
+	decoded, err := decodeCursor(cursor)
+	require.NoError(t, err)
+	assert.Equal(t, "USER#u1", decoded["GSI3PK"].(*types.AttributeValueMemberS).Value)
+	assert.Equal(t, "UPDATED#1", decoded["GSI3SK"].(*types.AttributeValueMemberS).Value)
 }

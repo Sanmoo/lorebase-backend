@@ -346,6 +346,8 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 	return trackings, nil
 }
 
+var marshalCursorJSON = json.Marshal
+
 func encodeCursor(key map[string]types.AttributeValue) (string, error) {
 	if len(key) == 0 {
 		return "", nil
@@ -356,7 +358,7 @@ func encodeCursor(key map[string]types.AttributeValue) (string, error) {
 			plain[k] = s.Value
 		}
 	}
-	b, err := json.Marshal(plain)
+	b, err := marshalCursorJSON(plain)
 	if err != nil {
 		return "", err
 	}

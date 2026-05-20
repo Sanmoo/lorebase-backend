@@ -63,3 +63,39 @@ func TestListPublicTracking_CursorPagination(t *testing.T) {
 	assert.Equal(t, "def", out.NextCursor)
 	repo.AssertExpectations(t)
 }
+
+func TestListPublicTracking_InvalidMediaType(t *testing.T) {
+	repo := new(MockTrackingRepository)
+	uc := NewListPublicTrackingUseCase(repo)
+	_, err := uc.Execute(context.Background(), ListPublicTrackingInput{UserId: "user-1", MediaType: "BOOK"})
+	assert.Error(t, err)
+	repo.AssertNotCalled(t, "ListPublicByUser")
+}
+
+func TestListPublicTracking_RepositoryError(t *testing.T) {
+	repo := new(MockTrackingRepository)
+	uc := NewListPublicTrackingUseCase(repo)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatusWatching, (*valueobject.MediaType)(nil), 20, "").Return((*ports.PublicTrackingRepositoryPage)(nil), assert.AnError)
+	_, err := uc.Execute(context.Background(), ListPublicTrackingInput{UserId: "user-1", Status: "WATCHING"})
+	assert.Error(t, err)
+	repo.AssertExpectations(t)
+}
+
+func TestListPublicTracking_MapsOutputFields(t *testing.T) {
+	repo := new(MockTrackingRepository)
+	uc := NewListPublicTrackingUseCase(repo)
+	rating := 8
+	tracked := publicTracked("m1", domain.TrackingStatusCompleted, valueobject.MediaTypeMovie)
+	tracked.Rating = &rating
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{tracked}}, nil)
+	out, err := uc.Execute(context.Background(), ListPublicTrackingInput{UserId: "user-1"})
+	require.NoError(t, err)
+	require.Len(t, out.Items, 1)
+	assert.Equal(t, "m1", out.Items[0].MediaId)
+	assert.Equal(t, "MOVIE", out.Items[0].MediaType)
+	assert.Equal(t, "COMPLETED", out.Items[0].Status)
+	assert.Equal(t, &rating, out.Items[0].Rating)
+	assert.NotEmpty(t, out.Items[0].AddedAt)
+	assert.NotEmpty(t, out.Items[0].LastUpdated)
+	repo.AssertExpectations(t)
+}
