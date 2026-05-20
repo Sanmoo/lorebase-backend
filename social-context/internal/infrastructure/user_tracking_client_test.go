@@ -161,10 +161,10 @@ func TestUserTrackingClient_GetSummary_MalformedJSON(t *testing.T) {
 
 func TestUserTrackingClient_ListPublicTracking_ForwardsBearer(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/users/user123/tracking/public" {
+		if r.URL.Path != "/users/user123/tracking" {
 			t.Fatalf("unexpected path %s", r.URL.Path)
 		}
-		if r.URL.Query().Get("status") != "COMPLETED" || r.URL.Query().Get("limit") != "10" {
+		if r.URL.Query().Get("visibility") != "public" || r.URL.Query().Get("status") != "COMPLETED" || r.URL.Query().Get("limit") != "10" {
 			t.Fatalf("unexpected query %s", r.URL.RawQuery)
 		}
 		if r.Header.Get("Authorization") != "Bearer token" {

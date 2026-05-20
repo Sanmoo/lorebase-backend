@@ -52,7 +52,7 @@ func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.
 }
 
 func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports.PublicTrackingListInput) (*ports.PublicTrackingListOutput, error) {
-	query := map[string]string{}
+	query := map[string]string{"visibility": "public"}
 	if input.Status != "" {
 		query["status"] = input.Status
 	}
@@ -70,7 +70,7 @@ func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports
 		headers["Authorization"] = bearer
 		headers["X-Forwarded-Authorization"] = bearer
 	}
-	path := fmt.Sprintf("/users/%s/tracking/public", input.UserId.String())
+	path := fmt.Sprintf("/users/%s/tracking", input.UserId.String())
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, path, query, nil, headers)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list public tracking: %w", err)

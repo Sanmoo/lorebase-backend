@@ -13,14 +13,14 @@ import (
 
 func TestMediaCatalogClient_BatchGetMediaGroupsByType(t *testing.T) {
 	series := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/batch" || r.URL.Query().Get("ids") != "s1" {
+		if r.URL.Path != "/series" || r.URL.Query().Get("ids") != "s1" {
 			t.Fatalf("unexpected series request: %s?%s", r.URL.Path, r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(`{"series":[{"seriesId":"s1","title":"Series One","posterPath":"/s.jpg"}]}`))
 	}))
 	defer series.Close()
 	movies := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/batch" || !strings.Contains(r.URL.Query().Get("ids"), "m1") {
+		if r.URL.Path != "/movies" || !strings.Contains(r.URL.Query().Get("ids"), "m1") {
 			t.Fatalf("unexpected movie request: %s?%s", r.URL.Path, r.URL.RawQuery)
 		}
 		_, _ = w.Write([]byte(`{"movies":[{"movieId":"m1","title":"Movie One","posterPath":"/m.jpg"}]}`))

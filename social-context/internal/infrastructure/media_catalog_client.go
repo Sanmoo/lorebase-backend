@@ -51,7 +51,7 @@ func uniqueIDs(refs []ports.MediaReference, mediaType string) []string {
 }
 
 func (c *MediaCatalogClient) fetchSeries(ctx context.Context, ids []string, out map[string]ports.MediaDetails) error {
-	body, err := c.lambdaClient.Invoke(ctx, c.seriesCatalogURL, http.MethodGet, "/batch", map[string]string{"ids": strings.Join(ids, ",")}, nil, nil)
+	body, err := c.lambdaClient.Invoke(ctx, c.seriesCatalogURL, http.MethodGet, "/series", map[string]string{"ids": strings.Join(ids, ",")}, nil, nil)
 	if err != nil {
 		return fmt.Errorf("failed to batch get series: %w", err)
 	}
@@ -72,7 +72,7 @@ func (c *MediaCatalogClient) fetchSeries(ctx context.Context, ids []string, out 
 }
 
 func (c *MediaCatalogClient) fetchMovies(ctx context.Context, ids []string, out map[string]ports.MediaDetails) error {
-	body, err := c.lambdaClient.Invoke(ctx, c.movieCatalogURL, http.MethodGet, "/batch", map[string]string{"ids": strings.Join(ids, ",")}, nil, nil)
+	body, err := c.lambdaClient.Invoke(ctx, c.movieCatalogURL, http.MethodGet, "/movies", map[string]string{"ids": strings.Join(ids, ",")}, nil, nil)
 	if err != nil {
 		return fmt.Errorf("failed to batch get movies: %w", err)
 	}
