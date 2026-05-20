@@ -56,6 +56,40 @@ func TestGetProfileAffinityUseCase_PublicProfileReturnsAffinity(t *testing.T) {
 	}
 }
 
+func TestGetProfileAffinityUseCase_MediaEnrichmentFailureFallsBackToSummaryTitle(t *testing.T) {
+	viewer := valueobject.NewUserId("viewer")
+	target := valueobject.NewUserId("target")
+	repo := &mockSocialRepository{getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+		return aggregate.NewUserProfile(target, "Target", "avatar", true), nil
+	}}
+	tracking := &mockUserTrackingClient{getSummaryFn: func(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+		summary := &ports.GenreSummary{
+			Genres:      valueobject.GenreVector{"Sci-Fi": 1},
+			RecentMedia: []ports.MediaSummary{{MediaId: "m1", MediaType: "MOVIE", Title: "Summary Title"}},
+			Total:       1,
+		}
+		return summary, nil
+	}}
+	media := &mockMediaCatalogClient{batchGetMediaFn: func(ctx context.Context, refs []ports.MediaReference) (map[string]ports.MediaDetails, error) {
+		if len(refs) != 1 || refs[0].MediaId != "m1" || refs[0].MediaType != "MOVIE" || refs[0].FallbackTitle != "Summary Title" {
+			t.Fatalf("unexpected refs: %#v", refs)
+		}
+		return nil, errors.New("media catalog unavailable")
+	}}
+
+	out, err := NewGetProfileAffinityUseCase(repo, tracking, service.NewDiscoveryService(), media).Execute(context.Background(), GetProfileAffinityInput{ViewerId: viewer, UserId: target})
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if len(out.CommonMedia) != 1 {
+		t.Fatalf("expected 1 common media item, got %#v", out.CommonMedia)
+	}
+	commonMedia := out.CommonMedia[0]
+	if commonMedia.MediaId != "m1" || commonMedia.MediaType != "MOVIE" || commonMedia.Title != "Summary Title" || commonMedia.PosterUrl != "" {
+		t.Fatalf("expected fallback common media with empty posterUrl, got %#v", commonMedia)
+	}
+}
+
 func TestGetProfileAffinityUseCase_SelfProfileReturnsValidation(t *testing.T) {
 	user := valueobject.NewUserId("user")
 	_, err := NewGetProfileAffinityUseCase(&mockSocialRepository{}, nil, service.NewDiscoveryService(), nil).Execute(context.Background(), GetProfileAffinityInput{ViewerId: user, UserId: user})
