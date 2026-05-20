@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -83,6 +85,8 @@ func (r *followRelationshipRecord) toDomain() *entity.FollowRelationship {
 type activityEventRecord struct {
 	PK           string                 `dynamodbav:"PK"`
 	SK           string                 `dynamodbav:"SK"`
+	GSI2PK       string                 `dynamodbav:"GSI2PK"`
+	GSI2SK       string                 `dynamodbav:"GSI2SK"`
 	EventId      string                 `dynamodbav:"eventId"`
 	UserId       string                 `dynamodbav:"userId"`
 	ActivityType string                 `dynamodbav:"activityType"`
@@ -139,6 +143,8 @@ func (r *SocialDynamoRepository) toActivityEventRecord(e *entity.ActivityEvent) 
 	return activityEventRecord{
 		PK:           fmt.Sprintf("USER#%s", e.UserId.String()),
 		SK:           fmt.Sprintf("EVENT#%s#%s", e.CreatedAt.Format(time.RFC3339Nano), e.EventId.String()),
+		GSI2PK:       fmt.Sprintf("ACTIVITY_USER#%s", e.UserId.String()),
+		GSI2SK:       fmt.Sprintf("CREATED_AT#%s#%s", e.CreatedAt.Format(time.RFC3339Nano), e.EventId.String()),
 		EventId:      e.EventId.String(),
 		UserId:       e.UserId.String(),
 		ActivityType: e.ActivityType.String(),
@@ -372,6 +378,80 @@ func (r *SocialDynamoRepository) SaveActivityEvent(ctx context.Context, event *e
 		Item:      item,
 	})
 	return err
+}
+
+// ListActivityByUser retrieves activity events for one user from the activity-by-user GSI.
+func (r *SocialDynamoRepository) ListActivityByUser(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	exclusiveStartKey, err := decodeActivityCursor(cursor)
+	if err != nil {
+		return nil, err
+	}
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("activity-by-user-index"),
+		KeyConditionExpression: aws.String("GSI2PK = :pk"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("ACTIVITY_USER#%s", userId.String())},
+		},
+		Limit:             aws.Int32(int32(limit)),
+		ScanIndexForward:  aws.Bool(false),
+		ExclusiveStartKey: exclusiveStartKey,
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*entity.ActivityEvent, 0, len(result.Items))
+	for _, item := range result.Items {
+		var record activityEventRecord
+		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+			continue
+		}
+		items = append(items, record.toDomain())
+	}
+	nextCursor, err := encodeActivityCursor(result.LastEvaluatedKey)
+	if err != nil {
+		return nil, err
+	}
+	return &ports.ActivityPage{Items: items, NextCursor: nextCursor, HasMore: nextCursor != ""}, nil
+}
+
+func encodeActivityCursor(key map[string]types.AttributeValue) (string, error) {
+	if len(key) == 0 {
+		return "", nil
+	}
+	plain := map[string]string{}
+	for k, v := range key {
+		if s, ok := v.(*types.AttributeValueMemberS); ok {
+			plain[k] = s.Value
+		}
+	}
+	b, err := json.Marshal(plain)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func decodeActivityCursor(cursor string) (map[string]types.AttributeValue, error) {
+	if cursor == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return nil, err
+	}
+	plain := map[string]string{}
+	if err := json.Unmarshal(b, &plain); err != nil {
+		return nil, err
+	}
+	key := make(map[string]types.AttributeValue, len(plain))
+	for k, v := range plain {
+		key[k] = &types.AttributeValueMemberS{Value: v}
+	}
+	return key, nil
 }
 
 // GetFeed retrieves the most recent activity events from the followed users,

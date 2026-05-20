@@ -1348,3 +1348,76 @@ func TestSaveActivityEvent_MarshalError(t *testing.T) {
 		t.Error("expected marshal error")
 	}
 }
+
+func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
+	userId := valueobject.NewUserId("user1")
+	createdAt := time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC)
+	event := &entity.ActivityEvent{
+		EventId:      valueobject.NewEventId(),
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeRated,
+		MediaId:      valueobject.NewMediaId("movie-1"),
+		MediaType:    valueobject.MediaTypeMovie,
+		MediaTitle:   "Movie One",
+		CreatedAt:    createdAt,
+	}
+	repo := &SocialDynamoRepository{tableName: "social-context-test"}
+	item, err := attributevalue.MarshalMap(repo.toActivityEventRecord(event))
+	if err != nil {
+		t.Fatalf("marshal item: %v", err)
+	}
+	lastKey := map[string]types.AttributeValue{
+		"PK":     &types.AttributeValueMemberS{Value: "USER#user1"},
+		"SK":     &types.AttributeValueMemberS{Value: "EVENT#" + createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
+		"GSI2PK": &types.AttributeValueMemberS{Value: "ACTIVITY_USER#user1"},
+		"GSI2SK": &types.AttributeValueMemberS{Value: "CREATED_AT#" + createdAt.Format(time.RFC3339Nano) + "#" + event.EventId.String()},
+	}
+	mock := &mockDynamoDB{queryFn: func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+		if params.IndexName == nil || *params.IndexName != "activity-by-user-index" {
+			t.Fatalf("expected activity-by-user-index, got %#v", params.IndexName)
+		}
+		if params.ScanIndexForward == nil || *params.ScanIndexForward {
+			t.Fatal("expected newest first query")
+		}
+		if params.Limit == nil || *params.Limit != 2 {
+			t.Fatalf("expected limit 2, got %#v", params.Limit)
+		}
+		pk := params.ExpressionAttributeValues[":pk"].(*types.AttributeValueMemberS).Value
+		if pk != "ACTIVITY_USER#user1" {
+			t.Fatalf("unexpected GSI partition key: %s", pk)
+		}
+		if params.ExclusiveStartKey != nil {
+			t.Fatalf("unexpected start key on first page: %#v", params.ExclusiveStartKey)
+		}
+		return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item}, LastEvaluatedKey: lastKey}, nil
+	}}
+	repo.client = mock
+
+	page, err := repo.ListActivityByUser(context.Background(), userId, 2, "")
+	if err != nil {
+		t.Fatalf("ListActivityByUser returned error: %v", err)
+	}
+	if len(page.Items) != 1 || page.Items[0].EventId.String() != event.EventId.String() {
+		t.Fatalf("unexpected items: %#v", page.Items)
+	}
+	if !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("expected next cursor, got %#v", page)
+	}
+
+	mock.queryFn = func(ctx context.Context, params *dynamodb.QueryInput, optFns ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+		if params.ExclusiveStartKey == nil {
+			t.Fatal("expected decoded start key")
+		}
+		if params.ExclusiveStartKey["GSI2PK"].(*types.AttributeValueMemberS).Value != "ACTIVITY_USER#user1" {
+			t.Fatalf("unexpected decoded key: %#v", params.ExclusiveStartKey)
+		}
+		return &dynamodb.QueryOutput{}, nil
+	}
+	page, err = repo.ListActivityByUser(context.Background(), userId, 2, page.NextCursor)
+	if err != nil {
+		t.Fatalf("ListActivityByUser with cursor returned error: %v", err)
+	}
+	if page.HasMore || page.NextCursor != "" || len(page.Items) != 0 {
+		t.Fatalf("unexpected final page: %#v", page)
+	}
+}
