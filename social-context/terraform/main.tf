@@ -33,6 +33,26 @@ data "terraform_remote_state" "user_tracking" {
   }
 }
 
+data "terraform_remote_state" "series_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "series-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
+data "terraform_remote_state" "movie_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "movie-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 # DynamoDB Table for Social Context
 resource "aws_dynamodb_table" "social_context" {
   name           = "social-context-${terraform.workspace}"
@@ -367,6 +387,8 @@ resource "aws_lambda_function" "social_context_api" {
     variables = {
       TABLE_NAME           = aws_dynamodb_table.social_context.name
       USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
+      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
     }
