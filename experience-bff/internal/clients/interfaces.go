@@ -114,6 +114,8 @@ type FeedResponse struct {
 	TotalCount int        `json:"totalCount"`
 	Page       int        `json:"page"`
 	Limit      int        `json:"limit"`
+	NextCursor string     `json:"nextCursor"`
+	HasMore    bool       `json:"hasMore"`
 }
 
 // DiscoverMedia represents enriched common media in discovery and affinity responses.
@@ -141,8 +143,10 @@ type DiscoveryItem struct {
 
 // DiscoveryResponse is the response from the discover endpoint.
 type DiscoveryResponse struct {
-	Items []DiscoveryItem `json:"items"`
-	Total int             `json:"total"`
+	Items      []DiscoveryItem `json:"items"`
+	Total      int             `json:"total"`
+	NextCursor string          `json:"nextCursor"`
+	HasMore    bool            `json:"hasMore"`
 }
 
 // ProfileActivityResponse is the response for public profile activity.
@@ -165,6 +169,7 @@ type ProfileActivityItem struct {
 }
 
 type ProfileAffinityResponse struct {
+	UserId         string          `json:"userId"`
 	AffinityScore  float64         `json:"affinityScore"`
 	CommonGenres   []string        `json:"commonGenres"`
 	CommonMediaIds []string        `json:"commonMediaIds"`

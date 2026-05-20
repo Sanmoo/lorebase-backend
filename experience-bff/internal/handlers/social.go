@@ -238,10 +238,10 @@ func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGa
 	}, nil
 }
 
-// HandleGetProfileActivity handles GET /users/{userId}/activity requests.
+// HandleGetProfileActivity handles GET /profiles/{userId}/activity requests.
 func (h *SocialHandler) HandleGetProfileActivity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	authToken := authTokenFromRequest(request)
-	userId := extractUserIDFromPath(request.RawPath, "/users/", "/activity")
+	userId := extractProfileUserIDFromPath(request.RawPath, "/activity")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
 	}
@@ -254,13 +254,13 @@ func (h *SocialHandler) HandleGetProfileActivity(ctx context.Context, request ev
 	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
 }
 
-// HandleGetProfileAffinity handles GET /users/{userId}/affinity requests.
+// HandleGetProfileAffinity handles GET /profiles/{userId}/affinity requests.
 func (h *SocialHandler) HandleGetProfileAffinity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	authToken := authTokenFromRequest(request)
 	if authToken == "" {
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
-	userId := extractUserIDFromPath(request.RawPath, "/users/", "/affinity")
+	userId := extractProfileUserIDFromPath(request.RawPath, "/affinity")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
 	}
@@ -272,10 +272,10 @@ func (h *SocialHandler) HandleGetProfileAffinity(ctx context.Context, request ev
 	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
 }
 
-// HandleGetProfileLists handles GET /users/{userId}/lists requests.
+// HandleGetProfileLists handles GET /profiles/{userId}/lists requests.
 func (h *SocialHandler) HandleGetProfileLists(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	authToken := authTokenFromRequest(request)
-	userId := extractUserIDFromPath(request.RawPath, "/users/", "/lists")
+	userId := extractProfileUserIDFromPath(request.RawPath, "/lists")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
 	}
@@ -303,6 +303,13 @@ func parseLimit(request events.APIGatewayV2HTTPRequest, defaultLimit int) int {
 		}
 	}
 	return limit
+}
+
+func extractProfileUserIDFromPath(rawPath, suffix string) string {
+	if strings.HasPrefix(rawPath, "/profiles/") {
+		return extractUserIDFromPath(rawPath, "/profiles/", suffix)
+	}
+	return extractUserIDFromPath(rawPath, "/users/", suffix)
 }
 
 // extractUserIDFromPath extracts a user ID from a path between a prefix and a suffix.

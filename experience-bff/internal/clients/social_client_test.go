@@ -560,7 +560,7 @@ func TestSocialClient_GetProfileLists_ForwardsPathAndQuery(t *testing.T) {
 func TestSocialClient_GetFeed_ParsesNestedUserAndMedia(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/feed", r.URL.Path)
-		w.Write([]byte(`{"items":[{"eventId":"e1","user":{"userId":"u1","displayName":"Alice"},"media":{"mediaId":"m1","mediaType":"MOVIE","title":"Movie","posterUrl":"poster"},"createdAt":"now"}],"hasMore":false}`))
+		w.Write([]byte(`{"items":[{"eventId":"e1","user":{"userId":"u1","displayName":"Alice"},"media":{"mediaId":"m1","mediaType":"MOVIE","title":"Movie","posterUrl":"poster"},"createdAt":"now"}],"nextCursor":"next","hasMore":true}`))
 	}))
 	defer ts.Close()
 	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
@@ -569,12 +569,14 @@ func TestSocialClient_GetFeed_ParsesNestedUserAndMedia(t *testing.T) {
 	assert.Equal(t, "Alice", result.Items[0].User.DisplayName)
 	require.NotNil(t, result.Items[0].Media)
 	assert.Equal(t, "Movie", result.Items[0].Media.Title)
+	assert.Equal(t, "next", result.NextCursor)
+	assert.True(t, result.HasMore)
 }
 
 func TestSocialClient_Discover_ParsesCommonMedia(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/discover", r.URL.Path)
-		w.Write([]byte(`{"items":[{"userId":"u1","displayName":"Alice","commonMediaIds":["m1"],"commonMedia":[{"mediaId":"m1","mediaType":"MOVIE","title":"Movie"}]}]}`))
+		w.Write([]byte(`{"items":[{"userId":"u1","displayName":"Alice","commonMediaIds":["m1"],"commonMedia":[{"mediaId":"m1","mediaType":"MOVIE","title":"Movie"}]}],"nextCursor":"next","hasMore":true}`))
 	}))
 	defer ts.Close()
 	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
@@ -582,4 +584,6 @@ func TestSocialClient_Discover_ParsesCommonMedia(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, []string{"m1"}, result.Items[0].CommonMediaIds)
 	assert.Equal(t, "Movie", result.Items[0].CommonMedia[0].Title)
+	assert.Equal(t, "next", result.NextCursor)
+	assert.True(t, result.HasMore)
 }

@@ -637,7 +637,7 @@ func TestSocialHandler_HandleGetProfileActivity_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
 	mockClient.On("GetProfileActivity", mock.Anything, "user-1", 15, "cur", "tok").Return(&clients.ProfileActivityResponse{Items: []clients.ProfileActivityItem{{EventId: "e1"}}}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/activity", QueryStringParameters: map[string]string{"limit": "15", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/activity", QueryStringParameters: map[string]string{"limit": "15", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
 	resp, err := h.HandleGetProfileActivity(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -647,7 +647,7 @@ func TestSocialHandler_HandleGetProfileAffinity_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
 	mockClient.On("GetProfileAffinity", mock.Anything, "user-1", "tok").Return(&clients.ProfileAffinityResponse{CommonMediaIds: []string{"m1"}}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/affinity", RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
 	resp, err := h.HandleGetProfileAffinity(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -657,7 +657,7 @@ func TestSocialHandler_HandleGetProfileLists_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
 	mockClient.On("GetProfileLists", mock.Anything, "user-1", "COMPLETED", "MOVIE", 20, "cur", "tok").Return(&clients.ProfileListsResponse{Items: []clients.ProfileListItem{{MediaId: "m1"}}}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
-	req := events.APIGatewayV2HTTPRequest{RawPath: "/users/user-1/lists", QueryStringParameters: map[string]string{"status": "COMPLETED", "mediaType": "MOVIE", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
+	req := events.APIGatewayV2HTTPRequest{RawPath: "/profiles/user-1/lists", QueryStringParameters: map[string]string{"status": "COMPLETED", "mediaType": "MOVIE", "cursor": "cur"}, RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}}}
 	resp, err := h.HandleGetProfileLists(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
