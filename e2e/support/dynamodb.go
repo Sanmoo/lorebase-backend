@@ -2,7 +2,6 @@ package support
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -73,6 +72,8 @@ type TrackingSeedRecord struct {
 	GSI1SK        string               `dynamodbav:"GSI1SK"`
 	GSI2PK        string               `dynamodbav:"GSI2PK"`
 	GSI2SK        string               `dynamodbav:"GSI2SK"`
+	GSI3PK        string               `dynamodbav:"GSI3PK"`
+	GSI3SK        string               `dynamodbav:"GSI3SK"`
 	TrackingId    string               `dynamodbav:"trackingId"`
 	UserId        string               `dynamodbav:"userId"`
 	MediaId       string               `dynamodbav:"mediaId"`
@@ -332,6 +333,8 @@ func (d *DynamoHelper) SeedTracking(ctx context.Context, userId, mediaId, mediaT
 		GSI1SK:        "USER#" + userId,
 		GSI2PK:        "STATUS#" + status,
 		GSI2SK:        "MEDIA_TYPE#" + mediaType + "#USER#" + userId + "#MEDIA#" + mediaId,
+		GSI3PK:        "USER#" + userId,
+		GSI3SK:        "UPDATED#" + now.Format(time.RFC3339Nano) + "#MEDIA#" + mediaId,
 		TrackingId:    trackingId,
 		UserId:        userId,
 		MediaId:       mediaId,
@@ -461,8 +464,9 @@ func firstN(s string, n int) string {
 }
 
 type SocialProfileSeedRecord struct {
-	PK          string `dynamodbav:"PK"`          // USER#<userId>
-	SK          string `dynamodbav:"SK"`          // PROFILE
+	PK          string `dynamodbav:"PK"` // USER#<userId>
+	SK          string `dynamodbav:"SK"` // PROFILE
+	UserId      string `dynamodbav:"userId"`
 	DisplayName string `dynamodbav:"displayName"`
 	AvatarUrl   string `dynamodbav:"avatarUrl"`
 	IsPublic    bool   `dynamodbav:"isPublic"`
@@ -480,6 +484,7 @@ func (d *DynamoHelper) SeedSocialProfile(ctx context.Context, userId, displayNam
 	record := SocialProfileSeedRecord{
 		PK:          "USER#" + userId,
 		SK:          "PROFILE",
+		UserId:      userId,
 		DisplayName: displayName,
 		AvatarUrl:   "",
 		IsPublic:    isPublic,
@@ -535,16 +540,18 @@ func (d *DynamoHelper) ClearSocialContext(ctx context.Context, userId string) er
 }
 
 type SocialActivityEventSeedRecord struct {
-	PK           string `dynamodbav:"PK"`
-	SK           string `dynamodbav:"SK"`          // EVENT#<timestamp>#<eventId>
-	EventId      string `dynamodbav:"eventId"`
-	UserId       string `dynamodbav:"userId"`
-	ActivityType string `dynamodbav:"activityType"`
-	MediaId      string `dynamodbav:"mediaId"`
-	MediaType    string `dynamodbav:"mediaType"`
-	MediaTitle   string `dynamodbav:"mediaTitle"`
-	Metadata     string `dynamodbav:"metadata"`    // JSON-encoded map
-	CreatedAt    string `dynamodbav:"createdAt"`
+	PK           string                 `dynamodbav:"PK"`
+	SK           string                 `dynamodbav:"SK"` // EVENT#<timestamp>#<eventId>
+	GSI2PK       string                 `dynamodbav:"GSI2PK"`
+	GSI2SK       string                 `dynamodbav:"GSI2SK"`
+	EventId      string                 `dynamodbav:"eventId"`
+	UserId       string                 `dynamodbav:"userId"`
+	ActivityType string                 `dynamodbav:"activityType"`
+	MediaId      string                 `dynamodbav:"mediaId"`
+	MediaType    string                 `dynamodbav:"mediaType"`
+	MediaTitle   string                 `dynamodbav:"mediaTitle"`
+	Metadata     map[string]interface{} `dynamodbav:"metadata,omitempty"`
+	CreatedAt    string                 `dynamodbav:"createdAt"`
 }
 
 func (d *DynamoHelper) SeedActivityEvent(ctx context.Context, userId, mediaId, mediaType, mediaTitle, activityType string, metadata map[string]interface{}) error {
@@ -553,30 +560,26 @@ func (d *DynamoHelper) SeedActivityEvent(ctx context.Context, userId, mediaId, m
 	}
 
 	now := time.Now().UTC()
-	timestamp := now.Format("20060102T150405Z")
-	eventId := fmt.Sprintf("e2e-%s-%s", timestamp, userId)
+	timestamp := now.Format(time.RFC3339Nano)
+	eventId := fmt.Sprintf("e2e-%s-%s", now.Format("20060102T150405Z"), userId)
 	sk := fmt.Sprintf("EVENT#%s#%s", timestamp, eventId)
-
-	var metadataJSON string
-	if metadata != nil {
-		b, err := json.Marshal(metadata)
-		if err != nil {
-			return fmt.Errorf("failed to marshal metadata: %w", err)
-		}
-		metadataJSON = string(b)
+	if metadata == nil {
+		metadata = map[string]interface{}{}
 	}
 
 	record := SocialActivityEventSeedRecord{
 		PK:           "USER#" + userId,
 		SK:           sk,
+		GSI2PK:       "ACTIVITY_USER#" + userId,
+		GSI2SK:       timestamp + "#" + eventId,
 		EventId:      eventId,
 		UserId:       userId,
 		ActivityType: activityType,
 		MediaId:      mediaId,
 		MediaType:    mediaType,
 		MediaTitle:   mediaTitle,
-		Metadata:     metadataJSON,
-		CreatedAt:    now.Format(time.RFC3339),
+		Metadata:     metadata,
+		CreatedAt:    now.Format(time.RFC3339Nano),
 	}
 
 	item, err := attributevalue.MarshalMap(record)
