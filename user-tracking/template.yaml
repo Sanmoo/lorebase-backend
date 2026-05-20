@@ -41,6 +41,7 @@ Resources:
           COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
           DYNAMODB_ENDPOINT: "http://172.17.0.1:8000"
           SERIES_CATALOG_URL: http://172.17.0.1:3000
+          SOCIAL_CONTEXT_URL: http://172.17.0.1:3005
       Events:
         ApiEvent:
           Type: HttpApi

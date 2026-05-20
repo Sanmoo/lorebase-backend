@@ -175,3 +175,22 @@ func TestRouting_UnknownEventType_ReturnsBadRequest(t *testing.T) {
 		t.Errorf("expected 400 for unknown event type, got %d", apiResp.StatusCode)
 	}
 }
+
+func TestRouting_InternalIngestDoesNotRequireAuth(t *testing.T) {
+	req := events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/events/tracking-action-completed",
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: "POST",
+				Path:   "/internal/events/tracking-action-completed",
+			},
+		},
+		Headers: map[string]string{},
+		Body:    `{"userId":"user-1","activityType":"STARTED_WATCHING","mediaId":"media-1","mediaType":"SERIES","mediaTitle":"Title","metadata":{"status":"WATCHING"}}`,
+	}
+
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode == http.StatusUnauthorized {
+		t.Fatalf("expected internal ingest not to require bearer auth, got %d", resp.StatusCode)
+	}
+}

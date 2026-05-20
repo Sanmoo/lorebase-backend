@@ -24,12 +24,18 @@ import (
 type TrackingDynamoRepository struct {
 	client    sharedaws.DynamoDBClient
 	tableName string
+	publisher ports.TrackingActionPublisher
 }
 
 func NewTrackingDynamoRepository(client sharedaws.DynamoDBClient, tableName string) ports.TrackingRepository {
+	return NewTrackingDynamoRepositoryWithPublisher(client, tableName, nil)
+}
+
+func NewTrackingDynamoRepositoryWithPublisher(client sharedaws.DynamoDBClient, tableName string, publisher ports.TrackingActionPublisher) ports.TrackingRepository {
 	return &TrackingDynamoRepository{
 		client:    client,
 		tableName: tableName,
+		publisher: publisher,
 	}
 }
 
@@ -491,7 +497,19 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 	_, err := r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
 		TransactItems: transactItems,
 	})
-	return err
+	if err != nil {
+		return err
+	}
+
+	if r.publisher != nil {
+		for _, dEvent := range agg.DomainEvents() {
+			if tac, ok := dEvent.(*event.TrackingActionCompleted); ok {
+				_ = r.publisher.PublishTrackingActionCompleted(ctx, tac)
+			}
+		}
+	}
+
+	return nil
 }
 
 func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.TrackingId) error {

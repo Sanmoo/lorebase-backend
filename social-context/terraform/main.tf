@@ -426,3 +426,18 @@ resource "aws_lambda_permission" "function_url_invoke_function" {
   function_name = aws_lambda_function.social_context_api.function_name
   principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/experience-bff-lambda-execution-role-${terraform.workspace}"
 }
+
+resource "aws_lambda_permission" "user_tracking_function_url" {
+  statement_id           = "AllowUserTrackingInvokeUrl"
+  action                 = "lambda:InvokeFunctionUrl"
+  function_name          = aws_lambda_function.social_context_api.function_name
+  principal              = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
+  function_url_auth_type = "AWS_IAM"
+}
+
+resource "aws_lambda_permission" "user_tracking_invoke_function" {
+  statement_id  = "AllowUserTrackingInvokeFunction"
+  action        = "lambda:InvokeFunction"
+  function_name = aws_lambda_function.social_context_api.function_name
+  principal     = "arn:aws:iam::${data.aws_caller_identity.current.account_id}:role/user-tracking-lambda-execution-role-${terraform.workspace}"
+}

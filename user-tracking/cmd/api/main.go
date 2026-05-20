@@ -106,6 +106,14 @@ func init() {
 		movieCatalogClient = infrastructure.NewMovieCatalogClient(lambdaClient, movieCatalogURL)
 	}
 
+	if socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL"); socialContextURL != "" && lambdaClient != nil {
+		trackingRepo = infrastructure.NewTrackingDynamoRepositoryWithPublisher(
+			dynamoClient,
+			tableName,
+			infrastructure.NewSocialContextPublisher(lambdaClient, socialContextURL),
+		)
+	}
+
 	trackingCache = infrastructure.NewTrackingCache()
 
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)

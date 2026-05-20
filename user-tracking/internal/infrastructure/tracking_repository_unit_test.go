@@ -13,6 +13,7 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -805,4 +806,58 @@ func TestDecodeCursor_RoundTripStringAttributes(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "USER#u1", decoded["GSI3PK"].(*types.AttributeValueMemberS).Value)
 	assert.Equal(t, "UPDATED#1", decoded["GSI3SK"].(*types.AttributeValueMemberS).Value)
+}
+
+type recordingPublisher struct {
+	calls int
+	err   error
+}
+
+func (p *recordingPublisher) PublishTrackingActionCompleted(ctx context.Context, evt *event.TrackingActionCompleted) error {
+	p.calls++
+	return p.err
+}
+
+func TestTrackingRepo_Save_PublishesTrackingActionAfterSuccessfulWrite(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 2
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 1, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_PublisherFailureDoesNotBreakTrackingWrite(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{err: stderrors.New("social down")}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 1, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DoesNotPublishWhenWriteFails(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 0, publisher.calls)
+	mc.AssertExpectations(t)
 }

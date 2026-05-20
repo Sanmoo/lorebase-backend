@@ -2,15 +2,21 @@ package ports
 
 import (
 	"context"
+
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
 type PublicTrackingRepositoryPage struct {
 	Items      []*entity.TrackedMedia
 	NextCursor string
+}
+
+type TrackingActionPublisher interface {
+	PublishTrackingActionCompleted(ctx context.Context, evt *event.TrackingActionCompleted) error
 }
 
 type TrackingRepository interface {

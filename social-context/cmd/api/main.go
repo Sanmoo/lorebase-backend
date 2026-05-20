@@ -144,6 +144,20 @@ func handler(ctx context.Context, event interface{}) (interface{}, error) {
 }
 
 func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
+	path := request.RawPath
+	method := request.RequestContext.HTTP.Method
+
+	if path == "/internal/events/tracking-action-completed" {
+		log.Info("Received internal request", map[string]interface{}{
+			"path":   path,
+			"method": method,
+		})
+		if method == "POST" {
+			return handleIngestActivity(ctx, request)
+		}
+		return methodNotAllowed()
+	}
+
 	userID, err := extractAuth(request)
 	if err != nil {
 		log.Error("auth failed", err, nil)
@@ -153,9 +167,6 @@ func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) eve
 	if bearer := bearerHeader(request); bearer != "" {
 		ctx = context.WithValue(ctx, infrastructure.BearerTokenContextKey{}, bearer)
 	}
-
-	path := request.RawPath
-	method := request.RequestContext.HTTP.Method
 
 	log.Info("Received request", map[string]interface{}{
 		"path":   path,
