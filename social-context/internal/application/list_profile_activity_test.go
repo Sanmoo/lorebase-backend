@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -55,6 +56,36 @@ func TestListProfileActivity_PublicProfileReturnsEnrichedEvents(t *testing.T) {
 	}
 	if out.NextCursor != "next" || !out.HasMore {
 		t.Fatalf("unexpected pagination: %#v", out)
+	}
+}
+
+func TestListProfileActivity_MediaEnrichmentFailureUsesEventFallback(t *testing.T) {
+	target := valueobject.NewUserId("target")
+	event := testActivityEvent(target, "movie-1", "MOVIE", "Fallback Movie", time.Date(2026, 5, 20, 12, 0, 0, 0, time.UTC))
+	repo := &mockSocialRepository{
+		getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+			return aggregate.NewUserProfile(userId, "Target", "", true), nil
+		},
+		listActivityByUserFn: func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+			return &ports.ActivityPage{Items: []*entity.ActivityEvent{event}}, nil
+		},
+	}
+	media := &mockMediaCatalogClient{batchGetMediaFn: func(ctx context.Context, refs []ports.MediaReference) (map[string]ports.MediaDetails, error) {
+		return nil, errors.New("catalog unavailable")
+	}}
+
+	out, err := NewListProfileActivityUseCase(repo, media).Execute(context.Background(), ListProfileActivityInput{ViewerId: valueobject.NewUserId("viewer"), UserId: target})
+	if err != nil {
+		t.Fatalf("Execute returned error: %v", err)
+	}
+	if len(out.Items) != 1 {
+		t.Fatalf("expected 1 item, got %d", len(out.Items))
+	}
+	if out.Items[0].MediaTitle != "Fallback Movie" {
+		t.Fatalf("expected fallback title, got %q", out.Items[0].MediaTitle)
+	}
+	if out.Items[0].MediaPosterUrl != "" {
+		t.Fatalf("expected empty poster URL, got %q", out.Items[0].MediaPosterUrl)
 	}
 }
 

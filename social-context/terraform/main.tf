@@ -62,11 +62,31 @@ resource "aws_dynamodb_table" "social_context" {
     type = "S"
   }
 
+  attribute {
+    name = "GSI2PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI2SK"
+    type = "S"
+  }
+
   # GSI: followed-index - for querying follows by user
   global_secondary_index {
     name            = "followed-index"
     hash_key        = "GSI1PK"
     range_key       = "GSI1SK"
+    projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
+  }
+
+  # GSI: activity-by-user-index - for querying profile activity by user
+  global_secondary_index {
+    name            = "activity-by-user-index"
+    hash_key        = "GSI2PK"
+    range_key       = "GSI2SK"
     projection_type = "ALL"
     read_capacity   = 1
     write_capacity  = 1
