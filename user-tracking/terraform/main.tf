@@ -89,6 +89,16 @@ resource "aws_dynamodb_table" "user_tracking" {
     type = "S"
   }
 
+  attribute {
+    name = "GSI3PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI3SK"
+    type = "S"
+  }
+
   # GSI1: series-index - for querying users by series
   global_secondary_index {
     name            = "series-index"
@@ -104,6 +114,16 @@ resource "aws_dynamodb_table" "user_tracking" {
     name            = "status-index"
     hash_key        = "GSI2PK"
     range_key       = "GSI2SK"
+    projection_type = "ALL"
+    read_capacity   = 1
+    write_capacity  = 1
+  }
+
+  # GSI3: public-user-updated-index - for public user tracking lists by update time
+  global_secondary_index {
+    name            = "public-user-updated-index"
+    hash_key        = "GSI3PK"
+    range_key       = "GSI3SK"
     projection_type = "ALL"
     read_capacity   = 1
     write_capacity  = 1

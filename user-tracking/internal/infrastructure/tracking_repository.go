@@ -2,6 +2,8 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"time"
 
@@ -51,6 +53,8 @@ type trackingRecord struct {
 	GSI1SK        string               `dynamodbav:"GSI1SK"`
 	GSI2PK        string               `dynamodbav:"GSI2PK"`
 	GSI2SK        string               `dynamodbav:"GSI2SK"`
+	GSI3PK        string               `dynamodbav:"GSI3PK"`
+	GSI3SK        string               `dynamodbav:"GSI3SK"`
 	TrackingId    string               `dynamodbav:"trackingId"`
 	UserId        string               `dynamodbav:"userId"`
 	MediaId       string               `dynamodbav:"mediaId"`
@@ -238,6 +242,62 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 	return trackings, nil
 }
 
+func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+	if limit <= 0 {
+		limit = 20
+	}
+	startKey, err := decodeCursor(cursor)
+	if err != nil {
+		return nil, errors.NewValidation("cursor", "invalid cursor")
+	}
+	exprAttr := map[string]types.AttributeValue{
+		":pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+	}
+	input := &dynamodb.QueryInput{
+		TableName:                 aws.String(r.tableName),
+		IndexName:                 aws.String("public-user-updated-index"),
+		KeyConditionExpression:    aws.String("GSI3PK = :pk"),
+		ExpressionAttributeValues: exprAttr,
+		ScanIndexForward:          aws.Bool(false),
+		Limit:                     aws.Int32(int32(limit)),
+		ExclusiveStartKey:         startKey,
+	}
+	filters := make([]string, 0, 2)
+	if status.IsValid() {
+		exprAttr[":status"] = &types.AttributeValueMemberS{Value: string(status)}
+		filters = append(filters, "#status = :status")
+		input.ExpressionAttributeNames = map[string]string{"#status": "status"}
+	}
+	if mediaType != nil {
+		exprAttr[":mediaType"] = &types.AttributeValueMemberS{Value: mediaType.String()}
+		filters = append(filters, "mediaType = :mediaType")
+	}
+	if len(filters) > 0 {
+		filter := filters[0]
+		for _, f := range filters[1:] {
+			filter += " AND " + f
+		}
+		input.FilterExpression = aws.String(filter)
+	}
+	result, err := r.client.Query(ctx, input)
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*entity.TrackedMedia, 0, len(result.Items))
+	for _, item := range result.Items {
+		var record trackingRecord
+		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+			continue
+		}
+		items = append(items, r.toDomain(record))
+	}
+	next, err := encodeCursor(result.LastEvaluatedKey)
+	if err != nil {
+		return nil, err
+	}
+	return &ports.PublicTrackingRepositoryPage{Items: items, NextCursor: next}, nil
+}
+
 func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
 	if limit == 0 {
 		limit = 20
@@ -271,6 +331,42 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 	}
 
 	return trackings, nil
+}
+
+func encodeCursor(key map[string]types.AttributeValue) (string, error) {
+	if len(key) == 0 {
+		return "", nil
+	}
+	plain := make(map[string]string, len(key))
+	for k, v := range key {
+		if s, ok := v.(*types.AttributeValueMemberS); ok {
+			plain[k] = s.Value
+		}
+	}
+	b, err := json.Marshal(plain)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func decodeCursor(cursor string) (map[string]types.AttributeValue, error) {
+	if cursor == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return nil, err
+	}
+	var plain map[string]string
+	if err := json.Unmarshal(b, &plain); err != nil {
+		return nil, err
+	}
+	key := make(map[string]types.AttributeValue, len(plain))
+	for k, v := range plain {
+		key[k] = &types.AttributeValueMemberS{Value: v}
+	}
+	return key, nil
 }
 
 func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
@@ -429,6 +525,8 @@ func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingReco
 		GSI1SK:        fmt.Sprintf("USER#%s", t.UserId.String()),
 		GSI2PK:        fmt.Sprintf("STATUS#%s", t.Status),
 		GSI2SK:        fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#MEDIA#%s", t.MediaType.String(), t.UserId.String(), t.MediaId.String()),
+		GSI3PK:        fmt.Sprintf("USER#%s", t.UserId.String()),
+		GSI3SK:        fmt.Sprintf("UPDATED#%s#MEDIA#%s", t.LastUpdated.Format(time.RFC3339Nano), t.MediaId.String()),
 		TrackingId:    t.TrackingId.String(),
 		UserId:        t.UserId.String(),
 		MediaId:       t.MediaId.String(),

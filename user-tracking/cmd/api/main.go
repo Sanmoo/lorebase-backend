@@ -31,14 +31,15 @@ import (
 )
 
 var (
-	updateProgressUseCase *application.UpdateProgressUseCase
-	listTrackingUseCase   *application.ListTrackingUseCase
-	getSummaryUseCase     *application.GetSummaryUseCase
-	trackingRepo          ports.TrackingRepository
-	seriesCatalogClient   ports.CatalogClient
-	movieCatalogClient    ports.CatalogClient
-	trackingCache         *infrastructure.TrackingCache
-	log                   *logger.Logger
+	updateProgressUseCase     *application.UpdateProgressUseCase
+	listTrackingUseCase       *application.ListTrackingUseCase
+	listPublicTrackingUseCase *application.ListPublicTrackingUseCase
+	getSummaryUseCase         *application.GetSummaryUseCase
+	trackingRepo              ports.TrackingRepository
+	seriesCatalogClient       ports.CatalogClient
+	movieCatalogClient        ports.CatalogClient
+	trackingCache             *infrastructure.TrackingCache
+	log                       *logger.Logger
 )
 
 func init() {
@@ -109,6 +110,7 @@ func init() {
 
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
+	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
 	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient)
 }
 
@@ -126,6 +128,13 @@ func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	path = strings.TrimPrefix(path, "/")
 
 	// Internal summary route — check BEFORE the general /tracking routing
+	if strings.HasPrefix(path, "users/") && strings.HasSuffix(path, "/tracking") && method == "GET" {
+		parts := strings.Split(path, "/")
+		if len(parts) == 3 {
+			return handleListPublicTracking(ctx, parts[1], request)
+		}
+	}
+
 	if strings.HasPrefix(path, "internal/summary/") {
 		targetUserId := strings.TrimPrefix(path, "internal/summary/")
 		return handleGetSummary(ctx, targetUserId)
@@ -303,6 +312,31 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 
 	return successResponseFromBytes(responseBody)
+}
+
+func handleListPublicTracking(ctx context.Context, targetUserId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	params := parseQueryParams(request.RawQueryString)
+	if params["visibility"] != "public" {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "visibility must be public"), nil
+	}
+	limit := 20
+	if v, err := strconv.Atoi(params["limit"]); err == nil && v > 0 {
+		limit = v
+	}
+	if listPublicTrackingUseCase == nil {
+		listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
+	}
+	output, err := listPublicTrackingUseCase.Execute(ctx, application.ListPublicTrackingInput{
+		UserId:    targetUserId,
+		Status:    params["status"],
+		MediaType: params["mediaType"],
+		Limit:     limit,
+		Cursor:    params["cursor"],
+	})
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+	return successResponse(output)
 }
 
 func handleGetTracking(ctx context.Context, userId string, mediaId string) (events.APIGatewayV2HTTPResponse, error) {

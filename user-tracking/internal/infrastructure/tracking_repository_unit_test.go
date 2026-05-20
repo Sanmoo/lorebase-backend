@@ -604,3 +604,41 @@ func TestTrackingRepo_toOutboxRecord_NonTrackingActionCompleted(t *testing.T) {
 	assert.Equal(t, "UNKNOWN", result.EventType)
 	assert.Equal(t, "u1", result.UserId)
 }
+
+func TestTrackingDynamoRepository_ListPublicByUser_AllStatuses(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "public-user-updated-index" && in.FilterExpression == nil && in.ScanIndexForward != nil && !*in.ScanIndexForward
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
+	require.NoError(t, err)
+	assert.Len(t, out.Items, 1)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_FiltersMediaType(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mt := valueobject.MediaTypeMovie
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.FilterExpression != nil && *in.FilterExpression == "mediaType = :mediaType"
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItemWithType("u1", "m1", "COMPLETED", "MOVIE")}}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10, "")
+	require.NoError(t, err)
+	assert.Equal(t, valueobject.MediaTypeMovie, out.Items[0].MediaType)
+}
+
+func TestTrackingDynamoRepository_ListPublicByUser_CursorPagination(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	last := map[string]types.AttributeValue{"GSI3PK": &types.AttributeValueMemberS{Value: "USER#u1"}, "GSI3SK": &types.AttributeValueMemberS{Value: "UPDATED#1"}}
+	cursor, err := encodeCursor(last)
+	require.NoError(t, err)
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.ExclusiveStartKey != nil && in.ExclusiveStartKey["GSI3SK"].(*types.AttributeValueMemberS).Value == "UPDATED#1"
+	})).Return(&dynamodb.QueryOutput{LastEvaluatedKey: last}, nil)
+	out, err := repo.ListPublicByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, cursor)
+	require.NoError(t, err)
+	assert.NotEmpty(t, out.NextCursor)
+}
