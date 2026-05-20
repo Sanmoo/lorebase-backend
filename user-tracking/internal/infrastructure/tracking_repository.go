@@ -246,7 +246,8 @@ func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId 
 	if limit <= 0 {
 		limit = 20
 	}
-	startKey, err := decodeCursor(cursor)
+	expectedGSI3PK := fmt.Sprintf("USER#%s", userId.String())
+	startKey, err := decodePublicUserCursor(cursor, expectedGSI3PK)
 	if err != nil {
 		return nil, errors.NewValidation("cursor", "invalid cursor")
 	}
@@ -279,19 +280,31 @@ func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId 
 		}
 		input.FilterExpression = aws.String(filter)
 	}
-	result, err := r.client.Query(ctx, input)
-	if err != nil {
-		return nil, err
-	}
-	items := make([]*entity.TrackedMedia, 0, len(result.Items))
-	for _, item := range result.Items {
-		var record trackingRecord
-		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
-			continue
+	items := make([]*entity.TrackedMedia, 0, limit)
+	var lastEvaluatedKey map[string]types.AttributeValue
+	for len(items) < limit {
+		input.Limit = aws.Int32(int32(limit - len(items)))
+		result, err := r.client.Query(ctx, input)
+		if err != nil {
+			return nil, err
 		}
-		items = append(items, r.toDomain(record))
+		lastEvaluatedKey = result.LastEvaluatedKey
+		for _, item := range result.Items {
+			var record trackingRecord
+			if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+				return nil, err
+			}
+			items = append(items, r.toDomain(record))
+			if len(items) == limit {
+				break
+			}
+		}
+		if len(items) == limit || len(lastEvaluatedKey) == 0 {
+			break
+		}
+		input.ExclusiveStartKey = lastEvaluatedKey
 	}
-	next, err := encodeCursor(result.LastEvaluatedKey)
+	next, err := encodeCursor(lastEvaluatedKey)
 	if err != nil {
 		return nil, err
 	}
@@ -365,6 +378,22 @@ func decodeCursor(cursor string) (map[string]types.AttributeValue, error) {
 	key := make(map[string]types.AttributeValue, len(plain))
 	for k, v := range plain {
 		key[k] = &types.AttributeValueMemberS{Value: v}
+	}
+	return key, nil
+}
+
+func decodePublicUserCursor(cursor, expectedGSI3PK string) (map[string]types.AttributeValue, error) {
+	key, err := decodeCursor(cursor)
+	if err != nil || key == nil {
+		return key, err
+	}
+	gsi3pk, ok := key["GSI3PK"].(*types.AttributeValueMemberS)
+	if !ok || gsi3pk.Value != expectedGSI3PK {
+		return nil, fmt.Errorf("cursor GSI3PK mismatch")
+	}
+	gsi3sk, ok := key["GSI3SK"].(*types.AttributeValueMemberS)
+	if !ok || gsi3sk.Value == "" {
+		return nil, fmt.Errorf("cursor missing GSI3SK")
 	}
 	return key, nil
 }
