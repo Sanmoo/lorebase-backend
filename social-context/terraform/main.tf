@@ -123,7 +123,6 @@ resource "aws_dynamodb_table" "social_context" {
     ignore_changes = [
       read_capacity,
       write_capacity,
-      global_secondary_index,
     ]
   }
 }
