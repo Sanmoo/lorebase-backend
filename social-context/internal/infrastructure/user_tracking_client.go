@@ -3,7 +3,6 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 
@@ -19,10 +18,6 @@ type UserTrackingClient struct {
 
 func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL string) ports.UserTrackingSummaryClient {
 	return &UserTrackingClient{lambdaClient: lambdaClient, serviceURL: serviceURL}
-}
-
-func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports.PublicTrackingListInput) (*ports.PublicTrackingListOutput, error) {
-	return nil, errors.New("list public tracking is not implemented")
 }
 
 func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {

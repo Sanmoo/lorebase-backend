@@ -38,11 +38,13 @@ func TestCommonMediaDetailsReturnsIdsAndTypedRefs(t *testing.T) {
 	viewerMedia := []ports.MediaSummary{
 		{MediaId: "shared-series", MediaType: "series", Title: "Shared Series"},
 		{MediaId: "shared-movie", MediaType: "movie", Title: "Shared Movie"},
+		{MediaId: "same-id", MediaType: "series", Title: "Series With Shared ID"},
 	}
 	candidateMedia := []ports.MediaSummary{
 		{MediaId: "shared-movie", MediaType: "movie", Title: "Candidate Movie"},
 		{MediaId: "candidate-only", MediaType: "series", Title: "Candidate Only"},
 		{MediaId: "shared-series", MediaType: "series", Title: "Candidate Series"},
+		{MediaId: "same-id", MediaType: "movie", Title: "Movie With Shared ID"},
 	}
 
 	ids, refs := commonMediaDetails(viewerMedia, candidateMedia)
