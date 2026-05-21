@@ -127,7 +127,7 @@ func TestGetSummaryUseCase_ExecuteBatch_SkipsPerUserError(t *testing.T) {
 			"series-1": {Title: "Series One", Genres: []string{"Drama"}},
 		}, nil)
 
-	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{failedUser, successfulUser})
+	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{valueobject.NewUserId(""), failedUser, successfulUser})
 
 	require.NoError(t, err)
 	require.Len(t, output, 1)

@@ -22,6 +22,23 @@ type mockTrackingRepository struct {
 	mock.Mock
 }
 
+type mockCatalogClient struct {
+	mock.Mock
+}
+
+func (m *mockCatalogClient) MediaExists(ctx context.Context, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (bool, error) {
+	args := m.Called(ctx, mediaId, mediaType)
+	return args.Bool(0), args.Error(1)
+}
+
+func (m *mockCatalogClient) GetMediaByIDs(ctx context.Context, ids []valueobject.MediaId, mediaType valueobject.MediaType, locale string) (map[string]ports.CatalogDTO, error) {
+	args := m.Called(ctx, ids, mediaType, locale)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(map[string]ports.CatalogDTO), args.Error(1)
+}
+
 func (m *mockTrackingRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error) {
 	args := m.Called(ctx, id)
 	if args.Get(0) == nil {
@@ -205,4 +222,86 @@ func TestHandleListPublicTracking_StatusPlanToWatchMapsToWantToWatch(t *testing.
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	repo.AssertExpectations(t)
+}
+
+func TestHandler_InternalSummariesPost_ReturnsBatchSummaries(t *testing.T) {
+	previousRepo := trackingRepo
+	previousUseCase := getSummaryUseCase
+	previousSeriesClient := seriesCatalogClient
+	previousMovieClient := movieCatalogClient
+	defer func() {
+		trackingRepo = previousRepo
+		getSummaryUseCase = previousUseCase
+		seriesCatalogClient = previousSeriesClient
+		movieCatalogClient = previousMovieClient
+	}()
+
+	repo := new(mockTrackingRepository)
+	seriesClient := new(mockCatalogClient)
+	trackingRepo = repo
+	seriesCatalogClient = seriesClient
+	movieCatalogClient = nil
+	getSummaryUseCase = application.NewGetSummaryUseCase(repo, seriesClient, nil)
+
+	user1Media := makeTrackedMedia(t, "track-1", "user-1", "series-1", domain.TrackingStatusWatching)
+	user2Media := makeTrackedMedia(t, "track-2", "user-2", "series-2", domain.TrackingStatusCompleted)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user1Media}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-2"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user2Media}, nil)
+	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"series-1": {Title: "Series One", Genres: []string{"Drama"}},
+	}, nil)
+	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("series-2")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"series-2": {Title: "Series Two", Genres: []string{"Comedy"}},
+	}, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":["user-1","","  ","user-2"]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"summaries":{"user-1"`)
+	assert.Contains(t, resp.Body, `"title":"Series One"`)
+	assert.Contains(t, resp.Body, `"user-2"`)
+	assert.Contains(t, resp.Body, `"title":"Series Two"`)
+	repo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+}
+
+func TestHandler_InternalSummariesPost_InvalidJSONReturnsValidationError(t *testing.T) {
+	previousUseCase := getSummaryUseCase
+	defer func() { getSummaryUseCase = previousUseCase }()
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"VALIDATION_ERROR"`)
+	assert.Contains(t, resp.Body, `"message":"Invalid request body"`)
+}
+
+func TestHandler_InternalSummariesGet_DoesNotUseInternalBatchRoute(t *testing.T) {
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodGet, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }

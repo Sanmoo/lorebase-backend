@@ -129,6 +129,10 @@ func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	path = strings.TrimPrefix(path, "/tracking")
 	path = strings.TrimPrefix(path, "/")
 
+	if path == "internal/summaries" && method == http.MethodPost {
+		return handleGetSummaries(ctx, request)
+	}
+
 	if strings.HasPrefix(path, "internal/summary/") {
 		targetUserId := strings.TrimPrefix(path, "internal/summary/")
 		return handleGetSummary(ctx, targetUserId)
@@ -507,6 +511,36 @@ func handleGetSummary(ctx context.Context, userId string) (events.APIGatewayV2HT
 	}
 
 	return successResponse(output)
+}
+
+func handleGetSummaries(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	var body struct {
+		UserIds []string `json:"userIds"`
+	}
+
+	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body"), nil
+	}
+
+	if getSummaryUseCase == nil {
+		return sharedhttp.ErrorResponseV2(http.StatusServiceUnavailable, "SERVICE_UNAVAILABLE", "summary not available"), nil
+	}
+
+	userIDs := make([]valueobject.UserId, 0, len(body.UserIds))
+	for _, userID := range body.UserIds {
+		userID = strings.TrimSpace(userID)
+		if userID == "" {
+			continue
+		}
+		userIDs = append(userIDs, valueobject.NewUserId(userID))
+	}
+
+	output, err := getSummaryUseCase.ExecuteBatch(ctx, userIDs)
+	if err != nil {
+		return mapErrorToResponse(err), nil
+	}
+
+	return successResponse(map[string]interface{}{"summaries": output})
 }
 
 func mapErrorToResponse(err error) events.APIGatewayV2HTTPResponse {
