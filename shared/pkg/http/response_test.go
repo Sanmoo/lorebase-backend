@@ -272,6 +272,18 @@ func TestServiceErrorResponseV2_GatewayTimeoutDomainError(t *testing.T) {
 	assert.True(t, log.logged)
 }
 
+func TestServiceErrorResponseV2_NonTimeoutServerDomainErrorIsMasked(t *testing.T) {
+	log := &mockLogger{}
+	de := &errors.DomainError{Code: "LAMBDA_ERROR", StatusCode: http.StatusBadGateway, Message: "raw upstream body"}
+
+	resp := ServiceErrorResponseV2(log, "test", de)
+
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	assert.JSONEq(t, `{"error":{"code":"INTERNAL_ERROR","message":"Internal server error"}}`, resp.Body)
+	assert.NotContains(t, resp.Body, "raw upstream body")
+	assert.True(t, log.logged)
+}
+
 func TestServiceErrorResponseV2_PlainError(t *testing.T) {
 	log := &mockLogger{}
 	resp := ServiceErrorResponseV2(log, "test", fmt.Errorf("some error"))
