@@ -68,10 +68,7 @@ func (c *UserTrackingClient) GetSummaries(ctx context.Context, userIds []valueob
 	for i, userId := range userIds {
 		request.UserIds[i] = userId.String()
 	}
-	requestBody, err := json.Marshal(request)
-	if err != nil {
-		return nil, fmt.Errorf("failed to encode summaries request: %w", err)
-	}
+	requestBody, _ := json.Marshal(request)
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/internal/summaries", nil, requestBody, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user summaries: %w", err)
