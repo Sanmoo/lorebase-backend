@@ -166,6 +166,70 @@ func TestDiscoverUsersUseCase_UsesBatchSummariesForCandidates(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_ChunksCandidateSummaryBatches(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	profiles := make([]*aggregate.UserProfile, 0, 56)
+	profiles = append(profiles, aggregate.NewUserProfile(requestorId, "Self", "avatar-self", true))
+	for i := 0; i < 55; i++ {
+		id := valueobject.NewUserId(fmt.Sprintf("user-%02d", i))
+		profiles = append(profiles, aggregate.NewUserProfile(id, fmt.Sprintf("User %02d", i), "avatar", true))
+	}
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return profiles, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	var batchSizes []int
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			if userId.String() != "requestor" {
+				t.Fatalf("expected GetSummary only for requestor, got %s", userId.String())
+			}
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+		getSummariesFn: func(_ context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+			batchSizes = append(batchSizes, len(userIds))
+			if len(userIds) > 50 {
+				t.Fatalf("expected chunk size <= 50, got %d", len(userIds))
+			}
+			summaries := make(map[string]*ports.GenreSummary, len(userIds))
+			for _, userId := range userIds {
+				summaries[userId.String()] = &ports.GenreSummary{
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				}
+			}
+			return summaries, nil
+		},
+	}
+
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 60})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(batchSizes) != 2 {
+		t.Fatalf("expected GetSummaries called twice, got %d calls with sizes %v", len(batchSizes), batchSizes)
+	}
+	if batchSizes[0] != 50 || batchSizes[1] != 5 {
+		t.Fatalf("expected batch sizes [50 5], got %v", batchSizes)
+	}
+	if len(result.Items) != 55 {
+		t.Fatalf("expected 55 items, got %d", len(result.Items))
+	}
+}
+
 func TestDiscoverUsersUseCase_TrackingClientError(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 

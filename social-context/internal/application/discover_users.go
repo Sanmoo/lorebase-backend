@@ -36,6 +36,8 @@ func (a *summaryAdapter) TotalTracked() int {
 // Ensure summaryAdapter implements service.SummaryProvider.
 var _ service.SummaryProvider = (*summaryAdapter)(nil)
 
+const discoverSummaryBatchSize = 50
+
 // ---------------------------------------------------------------------------
 
 type DiscoverUsersInput struct {
@@ -108,9 +110,20 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		candidateIds = append(candidateIds, profile.UserId)
 	}
 
-	candidateSummaries, err := uc.trackingClient.GetSummaries(ctx, candidateIds)
-	if err != nil {
-		return nil, fmt.Errorf("discover users: %w", err)
+	candidateSummaries := make(map[string]*ports.GenreSummary, len(candidateIds))
+	for start := 0; start < len(candidateIds); start += discoverSummaryBatchSize {
+		end := start + discoverSummaryBatchSize
+		if end > len(candidateIds) {
+			end = len(candidateIds)
+		}
+
+		chunkSummaries, err := uc.trackingClient.GetSummaries(ctx, candidateIds[start:end])
+		if err != nil {
+			return nil, fmt.Errorf("discover users: %w", err)
+		}
+		for userId, summary := range chunkSummaries {
+			candidateSummaries[userId] = summary
+		}
 	}
 
 	var candidates []DiscoverItem
