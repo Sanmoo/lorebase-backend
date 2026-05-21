@@ -42,6 +42,25 @@ type SummaryResponse struct {
 	TotalTracked int                `json:"totalTracked"`
 }
 
+// ExecuteBatch fetches summaries for multiple users, skipping empty user IDs
+// and individual user failures.
+func (uc *GetSummaryUseCase) ExecuteBatch(ctx context.Context, userIds []valueobject.UserId) (map[string]*SummaryResponse, error) {
+	results := make(map[string]*SummaryResponse)
+	for _, userId := range userIds {
+		if userId.String() == "" {
+			continue
+		}
+
+		summary, err := uc.Execute(ctx, userId)
+		if err != nil {
+			continue
+		}
+		results[userId.String()] = summary
+	}
+
+	return results, nil
+}
+
 // Execute fetches all tracking for a user, aggregates genre counts, and returns
 // a summary with the top 10 rated recent media items.
 func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.UserId) (*SummaryResponse, error) {

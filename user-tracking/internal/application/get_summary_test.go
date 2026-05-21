@@ -105,6 +105,64 @@ func TestGetSummaryUseCase_Execute_Success(t *testing.T) {
 	mockMovieClient.AssertExpectations(t)
 }
 
+func TestGetSummaryUseCase_ExecuteBatch_Success(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	user1 := valueobject.NewUserId("user-1")
+	user2 := valueobject.NewUserId("user-2")
+
+	user1Series := makeTrackedMediaPtr("track-1", "user-1", "series-1", domain.TrackingStatusCompleted)
+	user1Series.MediaType = valueobject.MediaTypeSeries
+	user1Movie := makeTrackedMediaPtr("track-2", "user-1", "movie-1", domain.TrackingStatusCompleted)
+	user1Movie.MediaType = valueobject.MediaTypeMovie
+
+	user2Series := makeTrackedMediaPtr("track-3", "user-2", "series-2", domain.TrackingStatusWatching)
+	user2Series.MediaType = valueobject.MediaTypeSeries
+	user2Movie := makeTrackedMediaPtr("track-4", "user-2", "movie-2", domain.TrackingStatusWantToWatch)
+	user2Movie.MediaType = valueobject.MediaTypeMovie
+
+	mockRepo.On("ListByUser", ctx, user1, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{user1Series, user1Movie}, nil)
+	mockRepo.On("ListByUser", ctx, user2, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{user2Series, user2Movie}, nil)
+
+	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
+		Return(map[string]ports.CatalogDTO{
+			"series-1": {Title: "Series One", Genres: []string{"Drama"}},
+		}, nil)
+	mockMovieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").
+		Return(map[string]ports.CatalogDTO{
+			"movie-1": {Title: "Movie One", Genres: []string{"Action"}},
+		}, nil)
+	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-2")}, valueobject.MediaTypeSeries, "pt-BR").
+		Return(map[string]ports.CatalogDTO{
+			"series-2": {Title: "Series Two", Genres: []string{"Comedy"}},
+		}, nil)
+	mockMovieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-2")}, valueobject.MediaTypeMovie, "pt-BR").
+		Return(map[string]ports.CatalogDTO{
+			"movie-2": {Title: "Movie Two", Genres: []string{"Drama"}},
+		}, nil)
+
+	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{user1, user2})
+
+	require.NoError(t, err)
+	require.Len(t, output, 2)
+	require.Contains(t, output, user1.String())
+	require.Contains(t, output, user2.String())
+	assert.Equal(t, 2, output[user1.String()].TotalTracked)
+	assert.Equal(t, map[string]int{"Drama": 1, "Action": 1}, output[user1.String()].Genres)
+	assert.Equal(t, 2, output[user2.String()].TotalTracked)
+	assert.Equal(t, map[string]int{"Comedy": 1, "Drama": 1}, output[user2.String()].Genres)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+	mockMovieClient.AssertExpectations(t)
+}
+
 func TestGetSummaryUseCase_Execute_NoTracking(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
