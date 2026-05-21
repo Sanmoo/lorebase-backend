@@ -261,6 +261,17 @@ func TestServiceErrorResponseV2_DomainError(t *testing.T) {
 	assert.Contains(t, resp.Body, `"code":"NOT_FOUND"`)
 }
 
+func TestServiceErrorResponseV2_GatewayTimeoutDomainError(t *testing.T) {
+	log := &mockLogger{}
+	de := &errors.DomainError{Code: "GATEWAY_TIMEOUT", StatusCode: http.StatusGatewayTimeout, Message: "upstream request timed out"}
+
+	resp := ServiceErrorResponseV2(log, "test", de)
+
+	assert.Equal(t, http.StatusGatewayTimeout, resp.StatusCode)
+	assert.JSONEq(t, `{"error":{"code":"GATEWAY_TIMEOUT","message":"upstream request timed out"}}`, resp.Body)
+	assert.True(t, log.logged)
+}
+
 func TestServiceErrorResponseV2_PlainError(t *testing.T) {
 	log := &mockLogger{}
 	resp := ServiceErrorResponseV2(log, "test", fmt.Errorf("some error"))

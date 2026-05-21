@@ -134,7 +134,10 @@ func mustMarshalError(code, message string) []byte {
 }
 
 func ServiceErrorResponseV2(logger Logger, msg string, err error) events.APIGatewayV2HTTPResponse {
-	if de := findDomainError(err); de != nil && de.StatusCode >= 400 && de.StatusCode < 500 {
+	if de := findDomainError(err); de != nil && de.StatusCode >= 400 && de.StatusCode < 600 {
+		if de.StatusCode >= 500 {
+			logger.Error(msg, err, nil)
+		}
 		return events.APIGatewayV2HTTPResponse{
 			StatusCode: de.StatusCode,
 			Body:       string(mustMarshalError(de.Code, messageForStatus(de.StatusCode, de.Message))),
