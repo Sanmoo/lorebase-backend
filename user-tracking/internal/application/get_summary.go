@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"sort"
 
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
@@ -44,18 +45,21 @@ type SummaryResponse struct {
 
 // ExecuteBatch fetches summaries for multiple users, skipping empty user IDs
 // and individual user failures.
-func (uc *GetSummaryUseCase) ExecuteBatch(ctx context.Context, userIds []valueobject.UserId) (map[string]*SummaryResponse, error) {
+func (uc *GetSummaryUseCase) ExecuteBatch(ctx context.Context, userIDs []valueobject.UserId) (map[string]*SummaryResponse, error) {
 	results := make(map[string]*SummaryResponse)
-	for _, userId := range userIds {
-		if userId.String() == "" {
+	for _, userID := range userIDs {
+		if userID.String() == "" {
 			continue
 		}
 
-		summary, err := uc.Execute(ctx, userId)
+		summary, err := uc.Execute(ctx, userID)
 		if err != nil {
+			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+				return nil, err
+			}
 			continue
 		}
-		results[userId.String()] = summary
+		results[userID.String()] = summary
 	}
 
 	return results, nil
