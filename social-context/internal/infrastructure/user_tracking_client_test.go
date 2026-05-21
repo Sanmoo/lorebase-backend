@@ -207,6 +207,44 @@ func TestUserTrackingClient_GetSummaries_Success(t *testing.T) {
 	}
 }
 
+func TestUserTrackingClient_GetSummaries_EmptyUserIdsDoesNotMakeRequest(t *testing.T) {
+	requestCount := 0
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requestCount++
+		t.Fatalf("expected no HTTP request for empty userIds, got %s %s", r.Method, r.URL.Path)
+	}))
+	defer ts.Close()
+
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	summaries, err := client.GetSummaries(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(summaries) != 0 {
+		t.Fatalf("expected empty summaries, got %#v", summaries)
+	}
+	if requestCount != 0 {
+		t.Fatalf("expected no HTTP requests, got %d", requestCount)
+	}
+}
+
+func TestUserTrackingClient_GetSummaries_InvokeError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+		_, _ = w.Write([]byte(`{"error":"downstream unavailable"}`))
+	}))
+	defer ts.Close()
+
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	_, err := client.GetSummaries(t.Context(), []valueobject.UserId{valueobject.NewUserId("user1")})
+	if err == nil {
+		t.Fatal("expected invoke error, got nil")
+	}
+	if !strings.Contains(err.Error(), "failed to get user summaries") {
+		t.Fatalf("expected summaries invoke error, got %v", err)
+	}
+}
+
 func TestUserTrackingClient_GetSummaries_MalformedJSON(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")

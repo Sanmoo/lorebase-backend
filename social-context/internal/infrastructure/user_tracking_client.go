@@ -58,6 +58,10 @@ func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.
 }
 
 func (c *UserTrackingClient) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+	if len(userIds) == 0 {
+		return map[string]*ports.GenreSummary{}, nil
+	}
+
 	request := struct {
 		UserIds []string `json:"userIds"`
 	}{UserIds: make([]string, len(userIds))}

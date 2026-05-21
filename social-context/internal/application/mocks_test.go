@@ -89,11 +89,27 @@ var _ ports.SocialRepository = (*mockSocialRepository)(nil)
 // ---------------------------------------------------------------------------
 
 type mockUserTrackingClient struct {
-	getSummaryFn func(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error)
+	getSummaryFn   func(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error)
+	getSummariesFn func(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error)
 }
 
 func (m *mockUserTrackingClient) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
 	return m.getSummaryFn(ctx, userId)
+}
+
+func (m *mockUserTrackingClient) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+	if m.getSummariesFn != nil {
+		return m.getSummariesFn(ctx, userIds)
+	}
+	summaries := make(map[string]*ports.GenreSummary, len(userIds))
+	for _, userId := range userIds {
+		summary, err := m.getSummaryFn(ctx, userId)
+		if err != nil {
+			return nil, err
+		}
+		summaries[userId.String()] = summary
+	}
+	return summaries, nil
 }
 
 // Compile-time check that mockUserTrackingClient implements ports.UserTrackingSummaryClient.
