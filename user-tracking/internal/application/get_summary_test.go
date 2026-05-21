@@ -163,6 +163,58 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceeded(t *testing.T) {
 	mockMovieClient.AssertNotCalled(t, "GetMediaByIDs")
 }
 
+func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceededWhenSeriesCatalogDeadline(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userID := valueobject.NewUserId("user-timeout")
+	series := makeTrackedMediaPtr("track-1", "user-timeout", "series-1", domain.TrackingStatusCompleted)
+	series.MediaType = valueobject.MediaTypeSeries
+
+	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{series}, nil)
+	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
+		Return(nil, context.DeadlineExceeded)
+
+	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{userID})
+
+	require.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.Nil(t, output)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertExpectations(t)
+	mockMovieClient.AssertNotCalled(t, "GetMediaByIDs")
+}
+
+func TestGetSummaryUseCase_ExecuteBatch_ReturnsCanceledWhenMovieCatalogCanceled(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockSeriesClient := new(MockSummaryCatalogClient)
+	mockMovieClient := new(MockSummaryCatalogClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+
+	ctx := context.Background()
+	userID := valueobject.NewUserId("user-canceled")
+	movie := makeTrackedMediaPtr("track-1", "user-canceled", "movie-1", domain.TrackingStatusCompleted)
+	movie.MediaType = valueobject.MediaTypeMovie
+
+	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{movie}, nil)
+	mockMovieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").
+		Return(nil, context.Canceled)
+
+	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{userID})
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Nil(t, output)
+
+	mockRepo.AssertExpectations(t)
+	mockSeriesClient.AssertNotCalled(t, "GetMediaByIDs")
+	mockMovieClient.AssertExpectations(t)
+}
+
 func TestGetSummaryUseCase_ExecuteBatch_Success(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)

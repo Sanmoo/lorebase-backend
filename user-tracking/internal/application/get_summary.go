@@ -92,6 +92,9 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 
 	if len(seriesIDs) > 0 && uc.seriesCatalogClient != nil {
 		result, err := uc.seriesCatalogClient.GetMediaByIDs(ctx, seriesIDs, valueobject.MediaTypeSeries, "pt-BR")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
 		if err == nil {
 			for k, v := range result {
 				mediaInfo[k] = v
@@ -104,6 +107,9 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 
 	if len(movieIDs) > 0 && uc.movieCatalogClient != nil {
 		result, err := uc.movieCatalogClient.GetMediaByIDs(ctx, movieIDs, valueobject.MediaTypeMovie, "pt-BR")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
 		if err == nil {
 			for k, v := range result {
 				mediaInfo[k] = v
