@@ -21,34 +21,68 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 	return &UserTrackingClient{lambdaClient: lambdaClient, serviceURL: serviceURL}
 }
 
+type userTrackingSummaryDTO struct {
+	Genres      map[string]int `json:"genres"`
+	RecentMedia []struct {
+		MediaId   string `json:"mediaId"`
+		MediaType string `json:"mediaType"`
+		Title     string `json:"title"`
+		Rating    *int   `json:"rating"`
+	} `json:"recentMedia"`
+	TotalTracked int `json:"totalTracked"`
+}
+
+func (d userTrackingSummaryDTO) toPortSummary() *ports.GenreSummary {
+	recentMedia := make([]ports.MediaSummary, len(d.RecentMedia))
+	for i, m := range d.RecentMedia {
+		recentMedia[i] = ports.MediaSummary{MediaId: m.MediaId, MediaType: m.MediaType, Title: m.Title, Rating: m.Rating}
+	}
+	return &ports.GenreSummary{
+		Genres:      valueobject.GenreVector(d.Genres),
+		RecentMedia: recentMedia,
+		Total:       d.TotalTracked,
+	}
+}
+
 func (c *UserTrackingClient) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
 	path := fmt.Sprintf("/internal/summary/%s", userId.String())
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, path, nil, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get user summary: %w", err)
 	}
-	var response struct {
-		Genres      map[string]int `json:"genres"`
-		RecentMedia []struct {
-			MediaId   string `json:"mediaId"`
-			MediaType string `json:"mediaType"`
-			Title     string `json:"title"`
-			Rating    *int   `json:"rating"`
-		} `json:"recentMedia"`
-		TotalTracked int `json:"totalTracked"`
-	}
+	var response userTrackingSummaryDTO
 	if err := json.Unmarshal(responseBody, &response); err != nil {
 		return nil, fmt.Errorf("failed to parse summary: %w", err)
 	}
-	recentMedia := make([]ports.MediaSummary, len(response.RecentMedia))
-	for i, m := range response.RecentMedia {
-		recentMedia[i] = ports.MediaSummary{MediaId: m.MediaId, MediaType: m.MediaType, Title: m.Title, Rating: m.Rating}
+	return response.toPortSummary(), nil
+}
+
+func (c *UserTrackingClient) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+	request := struct {
+		UserIds []string `json:"userIds"`
+	}{UserIds: make([]string, len(userIds))}
+	for i, userId := range userIds {
+		request.UserIds[i] = userId.String()
 	}
-	return &ports.GenreSummary{
-		Genres:      valueobject.GenreVector(response.Genres),
-		RecentMedia: recentMedia,
-		Total:       response.TotalTracked,
-	}, nil
+	requestBody, err := json.Marshal(request)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode summaries request: %w", err)
+	}
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPost, "/internal/summaries", nil, requestBody, nil)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get user summaries: %w", err)
+	}
+	var response struct {
+		Summaries map[string]userTrackingSummaryDTO `json:"summaries"`
+	}
+	if err := json.Unmarshal(responseBody, &response); err != nil {
+		return nil, fmt.Errorf("failed to parse summaries: %w", err)
+	}
+	summaries := make(map[string]*ports.GenreSummary, len(response.Summaries))
+	for userId, summary := range response.Summaries {
+		summaries[userId] = summary.toPortSummary()
+	}
+	return summaries, nil
 }
 
 func (c *UserTrackingClient) ListPublicTracking(ctx context.Context, input ports.PublicTrackingListInput) (*ports.PublicTrackingListOutput, error) {

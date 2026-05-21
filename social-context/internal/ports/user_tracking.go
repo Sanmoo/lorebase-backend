@@ -48,6 +48,7 @@ type PublicTrackingListOutput struct {
 
 type UserTrackingSummaryClient interface {
 	GetSummary(ctx context.Context, userId valueobject.UserId) (*GenreSummary, error)
+	GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*GenreSummary, error)
 }
 
 type UserTrackingPublicListClient interface {

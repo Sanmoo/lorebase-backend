@@ -3,8 +3,10 @@ package infrastructure
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
@@ -156,6 +158,69 @@ func TestUserTrackingClient_GetSummary_MalformedJSON(t *testing.T) {
 	_, err := client.GetSummary(t.Context(), valueobject.NewUserId("user1"))
 	if err == nil {
 		t.Fatal("expected error for malformed JSON, got nil")
+	}
+}
+
+func TestUserTrackingClient_GetSummaries_Success(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", r.Method)
+		}
+		if r.URL.Path != "/internal/summaries" {
+			t.Errorf("expected path /internal/summaries, got %s", r.URL.Path)
+		}
+		body, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Fatalf("failed to read body: %v", err)
+		}
+		var request struct {
+			UserIds []string `json:"userIds"`
+		}
+		if err := json.Unmarshal(body, &request); err != nil {
+			t.Fatalf("request body is not JSON: %v", err)
+		}
+		if len(request.UserIds) != 2 || request.UserIds[0] != "user123" || request.UserIds[1] != "user456" {
+			t.Fatalf("unexpected userIds body: %s", string(body))
+		}
+
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"summaries":{"user123":{"genres":{"Action":5},"recentMedia":[{"mediaId":"media1","mediaType":"MOVIE","title":"Test Movie","rating":8}],"totalTracked":10},"user456":{"genres":{"Drama":3},"recentMedia":[],"totalTracked":4}}}`))
+	}))
+	defer ts.Close()
+
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	summaries, err := client.GetSummaries(t.Context(), []valueobject.UserId{valueobject.NewUserId("user123"), valueobject.NewUserId("user456")})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(summaries) != 2 {
+		t.Fatalf("expected 2 summaries, got %d", len(summaries))
+	}
+	if summaries["user123"].Total != 10 || summaries["user123"].Genres["Action"] != 5 {
+		t.Fatalf("unexpected user123 summary: %#v", summaries["user123"])
+	}
+	if len(summaries["user123"].RecentMedia) != 1 || summaries["user123"].RecentMedia[0].MediaId != "media1" || summaries["user123"].RecentMedia[0].Rating == nil || *summaries["user123"].RecentMedia[0].Rating != 8 {
+		t.Fatalf("unexpected user123 recent media: %#v", summaries["user123"].RecentMedia)
+	}
+	if summaries["user456"].Total != 4 || summaries["user456"].Genres["Drama"] != 3 || len(summaries["user456"].RecentMedia) != 0 {
+		t.Fatalf("unexpected user456 summary: %#v", summaries["user456"])
+	}
+}
+
+func TestUserTrackingClient_GetSummaries_MalformedJSON(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{invalid json`))
+	}))
+	defer ts.Close()
+
+	client := NewUserTrackingClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+	_, err := client.GetSummaries(t.Context(), []valueobject.UserId{valueobject.NewUserId("user1")})
+	if err == nil {
+		t.Fatal("expected error for malformed JSON, got nil")
+	}
+	if !strings.Contains(err.Error(), "failed to parse summaries") {
+		t.Fatalf("expected parse error, got %v", err)
 	}
 }
 
