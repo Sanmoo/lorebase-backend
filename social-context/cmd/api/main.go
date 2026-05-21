@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	stderrors "errors"
 	"fmt"
 	"net/http"
@@ -837,7 +838,8 @@ func successResponse(data interface{}) events.APIGatewayV2HTTPResponse {
 }
 
 func mapErrorResponse(err error) events.APIGatewayV2HTTPResponse {
-	if de, ok := err.(*sharperrors.DomainError); ok {
+	var de *sharperrors.DomainError
+	if errors.As(err, &de) {
 		switch de.Code {
 		case "NOT_FOUND":
 			return httputil.ErrorResponseV2(http.StatusNotFound, de.Code, de.Message)

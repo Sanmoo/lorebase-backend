@@ -2,10 +2,12 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/aws/aws-lambda-go/events"
+	sharperrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 func authorizedRequest(path, method string) events.APIGatewayV2HTTPRequest {
@@ -66,6 +68,16 @@ func TestRouting_UnknownPath_Returns404(t *testing.T) {
 	resp := handleHTTP(context.Background(), req)
 	if resp.StatusCode != http.StatusNotFound {
 		t.Errorf("expected 404 for unknown path, got %d", resp.StatusCode)
+	}
+}
+
+func TestMapErrorResponse_WrappedDomainError_ReturnsClientStatus(t *testing.T) {
+	err := fmt.Errorf("get profile: %w", &sharperrors.DomainError{Code: "NOT_FOUND", Message: "profile not found", StatusCode: http.StatusNotFound})
+
+	resp := mapErrorResponse(err)
+
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("expected 404 for wrapped domain error, got %d with body %s", resp.StatusCode, resp.Body)
 	}
 }
 
