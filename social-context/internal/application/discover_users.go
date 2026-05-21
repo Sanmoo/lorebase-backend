@@ -6,6 +6,7 @@ import (
 	"sort"
 	"time"
 
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/service"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
@@ -96,16 +97,27 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		limit = 20
 	}
 
-	// 3. For each candidate: get summary → compute affinity → add to candidates
-	var candidates []DiscoverItem
+	// 3. Batch-load candidate summaries, then compute affinity for candidates with summaries.
+	candidateProfiles := make([]*aggregate.UserProfile, 0, len(profiles))
+	candidateIds := make([]valueobject.UserId, 0, len(profiles))
 	for _, profile := range profiles {
 		if profile.UserId.String() == input.UserId.String() {
 			continue // skip self
 		}
+		candidateProfiles = append(candidateProfiles, profile)
+		candidateIds = append(candidateIds, profile.UserId)
+	}
 
-		candidateSummary, err := uc.trackingClient.GetSummary(ctx, profile.UserId)
-		if err != nil {
-			continue // skip users we can't get summary for
+	candidateSummaries, err := uc.trackingClient.GetSummaries(ctx, candidateIds)
+	if err != nil {
+		return nil, fmt.Errorf("discover users: %w", err)
+	}
+
+	var candidates []DiscoverItem
+	for _, profile := range candidateProfiles {
+		candidateSummary := candidateSummaries[profile.UserId.String()]
+		if candidateSummary == nil {
+			continue // skip users without summaries
 		}
 		candidateAdapter := &summaryAdapter{summary: candidateSummary}
 

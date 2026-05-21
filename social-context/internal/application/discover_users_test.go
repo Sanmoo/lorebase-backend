@@ -90,6 +90,82 @@ func TestDiscoverUsersUseCase(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_UsesBatchSummariesForCandidates(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	bobId := valueobject.NewUserId("bob")
+
+	selfProfile := aggregate.NewUserProfile(requestorId, "Self", "avatar-self", true)
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+	bobProfile := aggregate.NewUserProfile(bobId, "Bob", "avatar-bob", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{selfProfile, aliceProfile, bobProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+			return []*entity.FollowRelationship{}, nil
+		},
+	}
+
+	getSummaryCalls := make([]string, 0)
+	var batchCalls [][]string
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			getSummaryCalls = append(getSummaryCalls, userId.String())
+			if userId.String() != "requestor" {
+				t.Fatalf("expected GetSummary only for requestor, got %s", userId.String())
+			}
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5, "Drama": 3},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+		getSummariesFn: func(_ context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+			ids := make([]string, len(userIds))
+			for i, id := range userIds {
+				ids[i] = id.String()
+			}
+			batchCalls = append(batchCalls, ids)
+			return map[string]*ports.GenreSummary{
+				"alice": {
+					Genres:      valueobject.GenreVector{"Sci-Fi": 5, "Drama": 3},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+					Total:       1,
+				},
+				"bob": {
+					Genres:      valueobject.GenreVector{"Comedy": 5},
+					RecentMedia: []ports.MediaSummary{{MediaId: "tt2", Title: "Movie 2"}},
+					Total:       1,
+				},
+			}, nil
+		},
+	}
+
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if len(getSummaryCalls) != 1 || getSummaryCalls[0] != "requestor" {
+		t.Fatalf("expected GetSummary once for requestor, got %v", getSummaryCalls)
+	}
+	if len(batchCalls) != 1 {
+		t.Fatalf("expected GetSummaries called once, got %d calls", len(batchCalls))
+	}
+	if got := batchCalls[0]; len(got) != 2 || got[0] != "alice" || got[1] != "bob" {
+		t.Fatalf("expected batch candidate ids [alice bob], got %v", got)
+	}
+	if len(result.Items) != 2 {
+		t.Fatalf("expected 2 items, got %d", len(result.Items))
+	}
+	if result.Items[0].UserId.String() != "alice" || result.Items[1].UserId.String() != "bob" {
+		t.Fatalf("expected alice and bob in output, got %s and %s", result.Items[0].UserId.String(), result.Items[1].UserId.String())
+	}
+}
+
 func TestDiscoverUsersUseCase_TrackingClientError(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 
@@ -186,12 +262,9 @@ func TestDiscoverUsersUseCase_CandidateTrackingError(t *testing.T) {
 	discoverySvc := service.NewDiscoveryService()
 	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, discoverySvc)
 
-	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
-	if err != nil {
-		t.Fatalf("unexpected error: %v", err)
-	}
-	if len(result.Items) != 0 {
-		t.Errorf("expected 0 items (candidate skipped due to tracking error), got %d", len(result.Items))
+	_, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err == nil {
+		t.Fatal("expected error when candidate batch summaries fail, got nil")
 	}
 }
 
@@ -481,31 +554,29 @@ func TestDiscoverUsersUseCase_CandidateErrorInMiddle(t *testing.T) {
 
 	mockTracking := &mockUserTrackingClient{
 		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
-			switch userId.String() {
-			case "requestor":
-				return &ports.GenreSummary{
-					Genres:      valueobject.GenreVector{"Sci-Fi": 5},
-					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
-					Total:       1,
-				}, nil
-			case "alice":
-				return &ports.GenreSummary{
+			if userId.String() != "requestor" {
+				return nil, fmt.Errorf("unexpected single summary request for %s", userId.String())
+			}
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+		getSummariesFn: func(_ context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+			return map[string]*ports.GenreSummary{
+				"alice": {
 					Genres:      valueobject.GenreVector{"Sci-Fi": 3},
 					RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
 					Total:       1,
-				}, nil
-			case "bob":
-				// Bob's tracking fails — should be skipped, but continue→break would lose Carol
-				return nil, fmt.Errorf("tracking error")
-			case "carol":
-				return &ports.GenreSummary{
+				},
+				// Bob is omitted to verify missing candidate summaries are skipped.
+				"carol": {
 					Genres:      valueobject.GenreVector{"Drama": 5},
 					RecentMedia: []ports.MediaSummary{{MediaId: "tt3", Title: "Movie 3"}},
 					Total:       1,
-				}, nil
-			default:
-				return nil, fmt.Errorf("unknown user")
-			}
+				},
+			}, nil
 		},
 	}
 
