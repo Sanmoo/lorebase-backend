@@ -65,8 +65,19 @@ func (r *handlerRepo) ListActivityByUser(ctx context.Context, userId valueobject
 
 type handlerTrackingClient struct{}
 
-func (handlerTrackingClient) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+func (c handlerTrackingClient) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
 	return &ports.GenreSummary{Genres: valueobject.GenreVector{"Drama": 3}, RecentMedia: []ports.MediaSummary{{MediaId: "m1", MediaType: "MOVIE", Title: "Movie"}}, Total: 1}, nil
+}
+func (c handlerTrackingClient) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.GenreSummary, error) {
+	summaries := make(map[string]*ports.GenreSummary, len(userIds))
+	for _, userId := range userIds {
+		summary, err := c.GetSummary(ctx, userId)
+		if err != nil {
+			return nil, err
+		}
+		summaries[userId.String()] = summary
+	}
+	return summaries, nil
 }
 func (handlerTrackingClient) ListPublicTracking(ctx context.Context, input ports.PublicTrackingListInput) (*ports.PublicTrackingListOutput, error) {
 	return &ports.PublicTrackingListOutput{Items: []ports.PublicTrackingItem{{MediaId: "m1", MediaType: "MOVIE", Status: "COMPLETED", Title: "Movie"}}}, nil
