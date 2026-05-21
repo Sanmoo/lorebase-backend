@@ -9,9 +9,11 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
+	domainerrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -79,6 +81,24 @@ func TestLambdaClient_Invoke_ErrorResponse(t *testing.T) {
 	_, err := client.Invoke(t.Context(), ts.URL, "GET", "/missing", nil, nil, nil)
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "not found")
+}
+
+func TestLambdaClient_Invoke_TimeoutReturnsGatewayTimeoutDomainError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(25 * time.Millisecond)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(&http.Client{Timeout: 5 * time.Millisecond}, false)
+	_, err := client.Invoke(t.Context(), ts.URL, "GET", "/slow", nil, nil, nil)
+	require.Error(t, err)
+
+	var domainErr *domainerrors.DomainError
+	require.ErrorAs(t, err, &domainErr)
+	assert.Equal(t, "GATEWAY_TIMEOUT", domainErr.Code)
+	assert.Equal(t, http.StatusGatewayTimeout, domainErr.StatusCode)
+	assert.Contains(t, domainErr.Message, "upstream request timed out")
 }
 
 func TestLambdaClient_Invoke_InvalidURL(t *testing.T) {

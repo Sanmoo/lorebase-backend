@@ -5,8 +5,10 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	stderrors "errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -15,7 +17,7 @@ import (
 
 	"github.com/aws/aws-sdk-go-v2/aws"
 	v4 "github.com/aws/aws-sdk-go-v2/aws/signer/v4"
-	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	domainerrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 type LambdaClient struct {
@@ -99,6 +101,13 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
+		if isTimeoutError(err) {
+			return nil, &domainerrors.DomainError{
+				Code:       "GATEWAY_TIMEOUT",
+				Message:    "upstream request timed out",
+				StatusCode: http.StatusGatewayTimeout,
+			}
+		}
 		return nil, fmt.Errorf("failed to send request: %w", err)
 	}
 	defer resp.Body.Close()
@@ -112,7 +121,7 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 
 	if resp.StatusCode >= 400 {
 		fmt.Printf("[lambda_client] ERROR body: %s\n", string(responseBody))
-		return nil, &errors.DomainError{
+		return nil, &domainerrors.DomainError{
 			Code:       "LAMBDA_ERROR",
 			Message:    string(responseBody),
 			StatusCode: resp.StatusCode,
@@ -130,6 +139,15 @@ func NewLambdaClientWithHTTP(httpClient *http.Client, useSigV4 bool) *LambdaClie
 		creds:      aws.AnonymousCredentials{},
 		useSigV4:   useSigV4,
 	}
+}
+
+func isTimeoutError(err error) bool {
+	if stderrors.Is(err, context.DeadlineExceeded) {
+		return true
+	}
+
+	var netErr net.Error
+	return stderrors.As(err, &netErr) && netErr.Timeout()
 }
 
 func sha256Hex(data []byte) string {
