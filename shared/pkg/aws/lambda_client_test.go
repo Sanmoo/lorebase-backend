@@ -92,13 +92,36 @@ func TestLambdaClient_Invoke_TimeoutReturnsGatewayTimeoutDomainError(t *testing.
 
 	client := NewLambdaClientWithHTTP(&http.Client{Timeout: 5 * time.Millisecond}, false)
 	_, err := client.Invoke(t.Context(), ts.URL, "GET", "/slow", nil, nil, nil)
+	requireGatewayTimeoutDomainError(t, err)
+}
+
+func TestLambdaClient_Invoke_ReadTimeoutReturnsGatewayTimeoutDomainError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"status":`))
+		if flusher, ok := w.(http.Flusher); ok {
+			flusher.Flush()
+		}
+		time.Sleep(25 * time.Millisecond)
+		_, _ = w.Write([]byte(`"ok"}`))
+	}))
+	defer ts.Close()
+
+	client := NewLambdaClientWithHTTP(&http.Client{Timeout: 5 * time.Millisecond}, false)
+	_, err := client.Invoke(t.Context(), ts.URL, "GET", "/slow-body", nil, nil, nil)
+	requireGatewayTimeoutDomainError(t, err)
+}
+
+func requireGatewayTimeoutDomainError(t *testing.T, err error) {
+	t.Helper()
 	require.Error(t, err)
 
 	var domainErr *domainerrors.DomainError
 	require.ErrorAs(t, err, &domainErr)
 	assert.Equal(t, "GATEWAY_TIMEOUT", domainErr.Code)
 	assert.Equal(t, http.StatusGatewayTimeout, domainErr.StatusCode)
-	assert.Contains(t, domainErr.Message, "upstream request timed out")
+	assert.Equal(t, "upstream request timed out", domainErr.Message)
 }
 
 func TestLambdaClient_Invoke_InvalidURL(t *testing.T) {
@@ -157,8 +180,8 @@ func TestLambdaClient_Invoke_SigV4_SignsRequest(t *testing.T) {
 	client.signer = v4.NewSigner()
 	client.creds = aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
 		return aws.Credentials{
-			AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-			SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+			AccessKeyID:     "TESTACCESSKEYID",
+			SecretAccessKey: "test-secret-access-key",
 		}, nil
 	})
 	client.region = "us-east-1"
@@ -244,8 +267,8 @@ func TestLambdaClient_Invoke_SigV4_PreservesBearerToken(t *testing.T) {
 	client.signer = v4.NewSigner()
 	client.creds = aws.CredentialsProviderFunc(func(ctx context.Context) (aws.Credentials, error) {
 		return aws.Credentials{
-			AccessKeyID:     "AKIAIOSFODNN7EXAMPLE",
-			SecretAccessKey: "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY",
+			AccessKeyID:     "TESTACCESSKEYID",
+			SecretAccessKey: "test-secret-access-key",
 		}, nil
 	})
 	client.region = "us-east-1"

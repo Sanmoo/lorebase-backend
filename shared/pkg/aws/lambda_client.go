@@ -114,6 +114,13 @@ func (c *LambdaClient) Invoke(ctx context.Context, serviceURL string, method str
 
 	responseBody, err := io.ReadAll(resp.Body)
 	if err != nil {
+		if isTimeoutError(err) {
+			return nil, &domainerrors.DomainError{
+				Code:       "GATEWAY_TIMEOUT",
+				Message:    "upstream request timed out",
+				StatusCode: http.StatusGatewayTimeout,
+			}
+		}
 		return nil, fmt.Errorf("failed to read response: %w", err)
 	}
 
