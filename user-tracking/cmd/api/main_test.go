@@ -4,6 +4,8 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"strconv"
+	"strings"
 	"testing"
 
 	"github.com/aws/aws-lambda-go/events"
@@ -271,6 +273,99 @@ func TestHandler_InternalSummariesPost_ReturnsBatchSummaries(t *testing.T) {
 	assert.Contains(t, resp.Body, `"title":"Series Two"`)
 	repo.AssertExpectations(t)
 	seriesClient.AssertExpectations(t)
+}
+
+func TestHandler_InternalSummariesPost_RejectsEmptyEffectiveUserIds(t *testing.T) {
+	previousUseCase := getSummaryUseCase
+	defer func() { getSummaryUseCase = previousUseCase }()
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":["","  "]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"VALIDATION_ERROR"`)
+	assert.Contains(t, resp.Body, `"message":"userIds must not be empty"`)
+}
+
+func TestHandler_InternalSummariesPost_RejectsOversizedBatch(t *testing.T) {
+	previousUseCase := getSummaryUseCase
+	defer func() { getSummaryUseCase = previousUseCase }()
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+
+	userIDs := make([]string, maxSummaryBatchSize+1)
+	for i := range userIDs {
+		userIDs[i] = `"user-` + strconv.Itoa(i) + `"`
+	}
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":[` + strings.Join(userIDs, ",") + `]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"VALIDATION_ERROR"`)
+	assert.Contains(t, resp.Body, `"message":"too many userIds"`)
+}
+
+func TestHandler_InternalSummariesPost_DeduplicatesUserIds(t *testing.T) {
+	previousRepo := trackingRepo
+	previousUseCase := getSummaryUseCase
+	defer func() {
+		trackingRepo = previousRepo
+		getSummaryUseCase = previousUseCase
+	}()
+
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil).Once()
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":[" user-1 ","user-1"]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	repo.AssertNumberOfCalls(t, "ListByUser", 1)
+	repo.AssertExpectations(t)
+}
+
+func TestHandler_InternalSummariesPost_RejectsTooLongUserId(t *testing.T) {
+	previousUseCase := getSummaryUseCase
+	defer func() { getSummaryUseCase = previousUseCase }()
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":["` + strings.Repeat("a", 129) + `"]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"code":"VALIDATION_ERROR"`)
+	assert.Contains(t, resp.Body, `"message":"invalid userId"`)
 }
 
 func TestHandler_InternalSummariesPost_InvalidJSONReturnsValidationError(t *testing.T) {

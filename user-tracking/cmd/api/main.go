@@ -30,6 +30,8 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
 
+const maxSummaryBatchSize = 50
+
 var (
 	updateProgressUseCase     *application.UpdateProgressUseCase
 	listTrackingUseCase       *application.ListTrackingUseCase
@@ -527,12 +529,27 @@ func handleGetSummaries(ctx context.Context, request events.APIGatewayV2HTTPRequ
 	}
 
 	userIDs := make([]valueobject.UserId, 0, len(body.UserIds))
+	seenUserIDs := make(map[string]struct{}, len(body.UserIds))
 	for _, userID := range body.UserIds {
 		userID = strings.TrimSpace(userID)
 		if userID == "" {
 			continue
 		}
+		if len(userID) > 128 {
+			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid userId"), nil
+		}
+		if _, seen := seenUserIDs[userID]; seen {
+			continue
+		}
+		seenUserIDs[userID] = struct{}{}
 		userIDs = append(userIDs, valueobject.NewUserId(userID))
+	}
+
+	if len(userIDs) == 0 {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "userIds must not be empty"), nil
+	}
+	if len(userIDs) > maxSummaryBatchSize {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "too many userIds"), nil
 	}
 
 	output, err := getSummaryUseCase.ExecuteBatch(ctx, userIDs)
