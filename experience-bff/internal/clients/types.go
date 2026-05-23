@@ -1,16 +1,21 @@
 package clients
 
 type Movie struct {
-	MovieId      string `json:"movieId"`
-	TmdbID       int    `json:"tmdbId"`
-	Title        string `json:"title"`
-	Overview     string `json:"overview,omitempty"`
-	PosterPath   string `json:"posterPath,omitempty"`
-	BackdropPath string `json:"backdropPath,omitempty"`
-	Genre        string `json:"genre,omitempty"`
-	Runtime      int    `json:"runtime"`
-	ReleaseDate  string `json:"releaseDate,omitempty"`
-	Language     string `json:"language,omitempty"`
+	MovieId       string   `json:"movieId"`
+	TmdbID        int      `json:"tmdbId"`
+	Title         string   `json:"title"`
+	Overview      string   `json:"overview,omitempty"`
+	PosterPath    string   `json:"posterPath,omitempty"`
+	BackdropPath  string   `json:"backdropPath,omitempty"`
+	Genre         string   `json:"genre,omitempty"`
+	Runtime       int      `json:"runtime"`
+	ReleaseDate   string   `json:"releaseDate,omitempty"`
+	Language      string   `json:"language,omitempty"`
+	VoteAverage   float64  `json:"voteAverage,omitempty"`
+	VoteCount     int      `json:"voteCount,omitempty"`
+	Popularity    float64  `json:"popularity,omitempty"`
+	OriginCountry []string `json:"originCountry,omitempty"`
+	Status        string   `json:"status,omitempty"`
 }
 
 type TrackedMedia struct {

@@ -92,9 +92,14 @@ func TestMovieCatalogClient_Get(t *testing.T) {
 		assert.Equal(t, "/movie-1", r.URL.Path)
 
 		resp := Movie{
-			MovieId: "movie-1",
-			Title:   "Test Movie",
-			TmdbID:  123,
+			MovieId:       "movie-1",
+			Title:         "Test Movie",
+			TmdbID:        123,
+			VoteAverage:   8.4,
+			VoteCount:     35000,
+			Popularity:    85.0,
+			OriginCountry: []string{"US", "UK"},
+			Status:        "Released",
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
@@ -108,6 +113,11 @@ func TestMovieCatalogClient_Get(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "Test Movie", result.Title)
+	assert.InDelta(t, 8.4, result.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, result.VoteCount)
+	assert.InDelta(t, 85.0, result.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "UK"}, result.OriginCountry)
+	assert.Equal(t, "Released", result.Status)
 }
 
 func TestMovieCatalogClient_Get_ErrorResponse(t *testing.T) {
