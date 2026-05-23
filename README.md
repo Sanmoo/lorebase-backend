@@ -794,6 +794,30 @@ Equivalente paralelo:
 make deploy-qa-parallel
 ```
 
+### Testes E2E contra QA
+
+Após o deploy de QA e a criação dos usuários de teste no Cognito, execute a suíte end-to-end a partir da raiz do repositório:
+
+```bash
+export E2E_COGNITO_POOL_ID=<qa-user-pool-id>
+export E2E_COGNITO_CLIENT_ID=<qa-app-client-id>
+export E2E_COGNITO_USERNAME=<usuario-teste-1>
+export E2E_COGNITO_PASSWORD=<senha-usuario-teste-1>
+export E2E_COGNITO_USERNAME_2=<usuario-teste-2>
+export E2E_COGNITO_PASSWORD_2=<senha-usuario-teste-2>
+
+make test-e2e-qa
+```
+
+O alvo carrega `scripts/e2e-qa-env.sh`, define `TF_WORKSPACE=qa`, lê os outputs do Terraform para descobrir a URL do BFF e os nomes das tabelas DynamoDB, e então executa `go test -v -count=1 ./...` no módulo `e2e`. Rode com credenciais AWS válidas para acessar o remote state do Terraform e as tabelas DynamoDB de QA.
+
+Para executar um cenário específico contra QA:
+
+```bash
+cd e2e
+ENV=qa SCENARIO='Nome_do_cenário' make test-e2e-scenario
+```
+
 ### Post-Deploy: Configure Cognito (First Time Only)
 
 ```bash
@@ -905,8 +929,8 @@ This executes the complete pipeline in order:
 3. **AWS Credentials**: Set up fake credentials for local testing:
 
    ```bash
-   export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-   export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+   export AWS_ACCESS_KEY_ID=local-test-access-key
+   export AWS_SECRET_ACCESS_KEY=local-test-secret-key
    export AWS_DEFAULT_REGION=us-east-1
    ```
 
@@ -946,8 +970,8 @@ Each service runs on a different port. Start them in separate terminals:
 
 ```bash
 cd series-catalog
-export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+export AWS_ACCESS_KEY_ID=local-test-access-key
+export AWS_SECRET_ACCESS_KEY=local-test-secret-key
 sam local start-api --env-vars env.json --port 3000
 ```
 
@@ -955,8 +979,8 @@ sam local start-api --env-vars env.json --port 3000
 
 ```bash
 cd user-tracking
-export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+export AWS_ACCESS_KEY_ID=local-test-access-key
+export AWS_SECRET_ACCESS_KEY=local-test-secret-key
 sam local start-api --env-vars env.json --port 3001
 ```
 
@@ -964,8 +988,8 @@ sam local start-api --env-vars env.json --port 3001
 
 ```bash
 cd recommendation
-export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+export AWS_ACCESS_KEY_ID=local-test-access-key
+export AWS_SECRET_ACCESS_KEY=local-test-secret-key
 sam local start-api --env-vars env.json --port 3002
 ```
 
@@ -973,8 +997,8 @@ sam local start-api --env-vars env.json --port 3002
 
 ```bash
 cd experience-bff
-export AWS_ACCESS_KEY_ID=AKIAIOSFODNN7EXAMPLE
-export AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY
+export AWS_ACCESS_KEY_ID=local-test-access-key
+export AWS_SECRET_ACCESS_KEY=local-test-secret-key
 sam local start-api --env-vars env.json --port 3003
 ```
 
