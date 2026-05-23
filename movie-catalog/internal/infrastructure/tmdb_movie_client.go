@@ -63,6 +63,7 @@ type tmdbMovieDetails struct {
 	VoteCount     int         `json:"vote_count"`
 	Popularity    float64     `json:"popularity"`
 	OriginCountry []string    `json:"origin_country"`
+	Status        string      `json:"status"`
 }
 
 type tmdbGenre struct {
@@ -185,6 +186,7 @@ func (c *TmdbMovieClient) GetMovieDetails(ctx context.Context, tmdbId int, local
 	}
 
 	movie.Language = locale
+	movie.UpdateTmdbMetrics(details.VoteAverage, details.VoteCount, details.Popularity, details.OriginCountry, details.Status)
 
 	return movie, nil
 }
