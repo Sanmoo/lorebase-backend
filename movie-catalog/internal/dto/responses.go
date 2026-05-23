@@ -65,7 +65,7 @@ func FromDomain(m *domain.Movie) *MovieResponse {
 		VoteAverage:   m.VoteAverage,
 		VoteCount:     m.VoteCount,
 		Popularity:    m.Popularity,
-		OriginCountry: m.OriginCountry,
+		OriginCountry: append([]string(nil), m.OriginCountry...),
 		Status:        m.Status,
 	}
 }

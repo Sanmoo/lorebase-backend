@@ -6,6 +6,7 @@ import (
 
 	"github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestFromDomain_FullData(t *testing.T) {
@@ -30,6 +31,7 @@ func TestFromDomain_FullData(t *testing.T) {
 
 	resp := FromDomain(m)
 
+	require.NotNil(t, resp)
 	assert.Equal(t, "27205", resp.MovieId)
 	assert.Equal(t, 27205, resp.TmdbID)
 	assert.Equal(t, "Inception", resp.Title)
@@ -45,6 +47,21 @@ func TestFromDomain_FullData(t *testing.T) {
 	assert.InDelta(t, 85.0, resp.Popularity, 0.0001)
 	assert.Equal(t, []string{"US", "UK"}, resp.OriginCountry)
 	assert.Equal(t, "Released", resp.Status)
+}
+
+func TestFromDomain_DefensivelyCopiesOriginCountry(t *testing.T) {
+	m := &domain.Movie{
+		MovieId:       domain.NewMovieId("27205"),
+		Title:         "Inception",
+		OriginCountry: []string{"US", "UK"},
+	}
+
+	resp := FromDomain(m)
+	require.NotNil(t, resp)
+	resp.OriginCountry[0] = "CA"
+
+	assert.Equal(t, []string{"US", "UK"}, m.OriginCountry)
+	assert.Equal(t, []string{"CA", "UK"}, resp.OriginCountry)
 }
 
 func TestFromDomain_NilMovie(t *testing.T) {

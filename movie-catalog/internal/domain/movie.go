@@ -46,6 +46,15 @@ func NewMovie(id MovieId, title, overview string, genre Genre, runtime int, rele
 	}, nil
 }
 
+func (m *Movie) UpdateTmdbMetrics(voteAverage float64, voteCount int, popularity float64, originCountry []string, status string) {
+	m.VoteAverage = voteAverage
+	m.VoteCount = voteCount
+	m.Popularity = popularity
+	m.OriginCountry = append([]string(nil), originCountry...)
+	m.Status = status
+	m.LastUpdated = time.Now().UTC()
+}
+
 func (m *Movie) UpdateMetadata(title, overview string, genre Genre, runtime int, releaseDate, posterUrl, backdropUrl string) error {
 	m.Title = title
 	m.Overview = overview
