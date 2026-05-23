@@ -318,11 +318,8 @@ resource "aws_appautoscaling_policy" "user_tracking_gsi2_write" {
   }
 }
 
-# IAM Role for Lambda execution
-resource "aws_iam_role" "lambda_execution" {
-  name = "user-tracking-lambda-execution-role-${terraform.workspace}"
-
-  assume_role_policy = jsonencode({
+locals {
+  lambda_assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
       {
@@ -334,6 +331,18 @@ resource "aws_iam_role" "lambda_execution" {
       }
     ]
   })
+}
+
+# IAM Role for API Lambda execution
+resource "aws_iam_role" "lambda_execution" {
+  name               = "user-tracking-lambda-execution-role-${terraform.workspace}"
+  assume_role_policy = local.lambda_assume_role_policy
+}
+
+# IAM Role for summary worker Lambda execution
+resource "aws_iam_role" "summary_worker_execution" {
+  name               = "user-tracking-summary-worker-role-${terraform.workspace}"
+  assume_role_policy = local.lambda_assume_role_policy
 }
 
 # IAM Policy for DynamoDB access
@@ -363,15 +372,25 @@ resource "aws_iam_policy" "dynamodb_access" {
   })
 }
 
-# Attach DynamoDB policy to Lambda role
+# Attach DynamoDB policy to Lambda roles
 resource "aws_iam_role_policy_attachment" "dynamodb_access" {
   role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.dynamodb_access.arn
+}
+
+resource "aws_iam_role_policy_attachment" "summary_worker_dynamodb_access" {
+  role       = aws_iam_role.summary_worker_execution.name
   policy_arn = aws_iam_policy.dynamodb_access.arn
 }
 
 # Attach basic Lambda execution policy (CloudWatch logs)
 resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   role       = aws_iam_role.lambda_execution.name
+  policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
+}
+
+resource "aws_iam_role_policy_attachment" "summary_worker_lambda_basic_execution" {
+  role       = aws_iam_role.summary_worker_execution.name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"
 }
 
@@ -395,9 +414,14 @@ resource "aws_iam_policy" "series_catalog_invoke" {
   })
 }
 
-# Attach policy to Lambda role
+# Attach policy to Lambda roles
 resource "aws_iam_role_policy_attachment" "series_catalog_invoke" {
   role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.series_catalog_invoke.arn
+}
+
+resource "aws_iam_role_policy_attachment" "summary_worker_series_catalog_invoke" {
+  role       = aws_iam_role.summary_worker_execution.name
   policy_arn = aws_iam_policy.series_catalog_invoke.arn
 }
 
@@ -426,9 +450,14 @@ resource "aws_iam_policy" "movie_catalog_invoke" {
   })
 }
 
-# Attach policy to Lambda role
+# Attach policy to Lambda roles
 resource "aws_iam_role_policy_attachment" "movie_catalog_invoke" {
   role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.movie_catalog_invoke.arn
+}
+
+resource "aws_iam_role_policy_attachment" "summary_worker_movie_catalog_invoke" {
+  role       = aws_iam_role.summary_worker_execution.name
   policy_arn = aws_iam_policy.movie_catalog_invoke.arn
 }
 
@@ -436,6 +465,81 @@ resource "aws_iam_role_policy_attachment" "movie_catalog_invoke" {
 resource "aws_cloudwatch_log_group" "user_tracking" {
   name              = "/aws/lambda/user-tracking-api-${terraform.workspace}"
   retention_in_days = 1
+}
+
+resource "aws_sqs_queue" "summary_refresh_dlq" {
+  name                      = "user-tracking-summary-refresh-dlq-${terraform.workspace}"
+  message_retention_seconds = 1209600
+  sqs_managed_sse_enabled   = true
+
+  tags = {
+    Name        = "user-tracking-summary-refresh-dlq-${terraform.workspace}"
+    Environment = terraform.workspace
+    Project     = "lorebase"
+  }
+}
+
+resource "aws_sqs_queue" "summary_refresh" {
+  name                       = "user-tracking-summary-refresh-${terraform.workspace}"
+  visibility_timeout_seconds = 1080
+  message_retention_seconds  = 1209600
+  sqs_managed_sse_enabled    = true
+  redrive_policy = jsonencode({
+    deadLetterTargetArn = aws_sqs_queue.summary_refresh_dlq.arn
+    maxReceiveCount     = 5
+  })
+
+  tags = {
+    Name        = "user-tracking-summary-refresh-${terraform.workspace}"
+    Environment = terraform.workspace
+    Project     = "lorebase"
+  }
+}
+
+resource "aws_iam_policy" "summary_refresh_queue_send" {
+  name        = "user-tracking-summary-refresh-send-${terraform.workspace}"
+  description = "Allow user-tracking API lambda to enqueue summary refresh messages"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect   = "Allow"
+        Action   = ["sqs:SendMessage"]
+        Resource = aws_sqs_queue.summary_refresh.arn
+      }
+    ]
+  })
+}
+
+resource "aws_iam_policy" "summary_refresh_queue_consume" {
+  name        = "user-tracking-summary-refresh-consume-${terraform.workspace}"
+  description = "Allow summary worker lambda to consume summary refresh messages"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "sqs:ReceiveMessage",
+          "sqs:DeleteMessage",
+          "sqs:GetQueueAttributes"
+        ]
+        Resource = aws_sqs_queue.summary_refresh.arn
+      }
+    ]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "summary_refresh_queue_send" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.summary_refresh_queue_send.arn
+}
+
+resource "aws_iam_role_policy_attachment" "summary_refresh_queue_consume" {
+  role       = aws_iam_role.summary_worker_execution.name
+  policy_arn = aws_iam_policy.summary_refresh_queue_consume.arn
 }
 
 # Lambda Function
@@ -451,17 +555,24 @@ resource "aws_lambda_function" "user_tracking_api" {
 
   environment {
     variables = {
-      TABLE_NAME           = aws_dynamodb_table.user_tracking.name
-      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
-      MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
-      SOCIAL_CONTEXT_URL   = data.terraform_remote_state.social_context.outputs.lambda_function_url
-      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
+      TABLE_NAME                     = aws_dynamodb_table.user_tracking.name
+      SERIES_CATALOG_URL             = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      MOVIE_CATALOG_URL              = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
+      SOCIAL_CONTEXT_URL             = data.terraform_remote_state.social_context.outputs.lambda_function_url
+      COGNITO_USER_POOL_ID           = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID              = var.frontend_cognito_client_id
+      SUMMARY_REFRESH_QUEUE_URL      = aws_sqs_queue.summary_refresh.url
+      SUMMARY_DEBOUNCE_SECONDS       = "30"
+      SUMMARY_RECOMPUTE_LOCK_SECONDS = "120"
     }
   }
 
   depends_on = [
     aws_iam_role_policy_attachment.lambda_basic_execution,
+    aws_iam_role_policy_attachment.dynamodb_access,
+    aws_iam_role_policy_attachment.series_catalog_invoke,
+    aws_iam_role_policy_attachment.movie_catalog_invoke,
+    aws_iam_role_policy_attachment.summary_refresh_queue_send,
     aws_cloudwatch_log_group.user_tracking
   ]
 
@@ -470,6 +581,55 @@ resource "aws_lambda_function" "user_tracking_api" {
     Environment = terraform.workspace
     Project     = "lorebase"
   }
+}
+
+resource "aws_cloudwatch_log_group" "summary_worker" {
+  name              = "/aws/lambda/user-tracking-summary-worker-${terraform.workspace}"
+  retention_in_days = 14
+}
+
+resource "aws_lambda_function" "summary_worker" {
+  function_name    = "user-tracking-summary-worker-${terraform.workspace}"
+  role             = aws_iam_role.summary_worker_execution.arn
+  handler          = "bootstrap"
+  runtime          = "provided.al2"
+  timeout          = 180
+  memory_size      = 512
+  filename         = "${path.module}/../bin/summary-worker.zip"
+  source_code_hash = filebase64sha256("${path.module}/../bin/summary-worker.zip")
+
+  environment {
+    variables = {
+      TABLE_NAME                     = aws_dynamodb_table.user_tracking.name
+      SERIES_CATALOG_URL             = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      MOVIE_CATALOG_URL              = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
+      SUMMARY_REFRESH_QUEUE_URL      = aws_sqs_queue.summary_refresh.url
+      SUMMARY_DEBOUNCE_SECONDS       = "30"
+      SUMMARY_RECOMPUTE_LOCK_SECONDS = "120"
+    }
+  }
+
+  depends_on = [
+    aws_iam_role_policy_attachment.summary_worker_lambda_basic_execution,
+    aws_iam_role_policy_attachment.summary_worker_dynamodb_access,
+    aws_iam_role_policy_attachment.summary_worker_series_catalog_invoke,
+    aws_iam_role_policy_attachment.summary_worker_movie_catalog_invoke,
+    aws_iam_role_policy_attachment.summary_refresh_queue_consume,
+    aws_cloudwatch_log_group.summary_worker
+  ]
+
+  tags = {
+    Name        = "user-tracking-summary-worker-${terraform.workspace}"
+    Environment = terraform.workspace
+    Project     = "lorebase"
+  }
+}
+
+resource "aws_lambda_event_source_mapping" "summary_worker_sqs" {
+  event_source_arn = aws_sqs_queue.summary_refresh.arn
+  function_name    = aws_lambda_function.summary_worker.arn
+  batch_size       = 1
+  enabled          = true
 }
 
 # Lambda Function URL with IAM authentication
