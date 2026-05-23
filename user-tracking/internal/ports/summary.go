@@ -2,10 +2,13 @@ package ports
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
+
+var ErrSummaryDirtySinceChanged = errors.New("summary dirtySince changed")
 
 // PersistedSummary is a precomputed tracking summary stored outside the request path.
 type PersistedSummary struct {
@@ -37,6 +40,7 @@ type SummaryRepository interface {
 	SaveComputedSummary(ctx context.Context, summary *PersistedSummary, observedDirtySince *time.Time) error
 	MarkDirty(ctx context.Context, userId valueobject.UserId, now time.Time, recomputeAfter time.Time) error
 	TryAcquireRecomputeLock(ctx context.Context, userId valueobject.UserId, now time.Time, lockUntil time.Time) (bool, *PersistedSummary, error)
+	ClearRecomputeLock(ctx context.Context, userId valueobject.UserId, observedDirtySince *time.Time) error
 }
 
 // SummaryRefreshQueue schedules asynchronous summary recomputation.

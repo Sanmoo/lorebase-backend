@@ -9,6 +9,8 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
+var marshalSummaryRefreshMessage = json.Marshal
+
 // SQSAPI is the subset of the SQS client used by SQSSummaryRefreshQueue.
 type SQSAPI interface {
 	SendMessage(ctx context.Context, params *sqs.SendMessageInput, optFns ...func(*sqs.Options)) (*sqs.SendMessageOutput, error)
@@ -25,7 +27,7 @@ func NewSQSSummaryRefreshQueue(client SQSAPI, queueURL string) *SQSSummaryRefres
 }
 
 func (q *SQSSummaryRefreshQueue) EnqueueSummaryRefresh(ctx context.Context, userId valueobject.UserId, delaySeconds int32) error {
-	body, err := json.Marshal(map[string]string{"userId": userId.String()})
+	body, err := marshalSummaryRefreshMessage(map[string]string{"userId": userId.String()})
 	if err != nil {
 		return err
 	}

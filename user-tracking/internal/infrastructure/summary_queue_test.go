@@ -27,3 +27,25 @@ func TestSummaryRefreshQueue_EnqueueSummaryRefresh(t *testing.T) {
 	require.NoError(t, q.EnqueueSummaryRefresh(context.Background(), valueobject.NewUserId("u1"), 30))
 	mc.AssertExpectations(t)
 }
+
+func TestSummaryRefreshQueue_EnqueueSummaryRefreshReturnsSendError(t *testing.T) {
+	mc := new(mockSQSClient)
+	q := NewSQSSummaryRefreshQueue(mc, "queue-url")
+	mc.On("SendMessage", mock.Anything, mock.Anything).Return(&sqs.SendMessageOutput{}, assert.AnError).Once()
+	require.ErrorIs(t, q.EnqueueSummaryRefresh(context.Background(), valueobject.NewUserId("u1"), 30), assert.AnError)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryRefreshQueue_EnqueueSummaryRefreshReturnsMarshalError(t *testing.T) {
+	originalMarshal := marshalSummaryRefreshMessage
+	marshalSummaryRefreshMessage = func(v any) ([]byte, error) {
+		return nil, assert.AnError
+	}
+	t.Cleanup(func() { marshalSummaryRefreshMessage = originalMarshal })
+
+	mc := new(mockSQSClient)
+	q := NewSQSSummaryRefreshQueue(mc, "queue-url")
+
+	require.ErrorIs(t, q.EnqueueSummaryRefresh(context.Background(), valueobject.NewUserId("u1"), 30), assert.AnError)
+	mc.AssertNotCalled(t, "SendMessage", mock.Anything, mock.Anything)
+}

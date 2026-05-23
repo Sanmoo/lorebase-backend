@@ -134,7 +134,7 @@ func init() {
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
-	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, summaryRepo, summaryQueue)
+	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, summaryRepo, summaryQueue, summaryDebounceSeconds)
 }
 
 func envInt(name string, fallback int) int {

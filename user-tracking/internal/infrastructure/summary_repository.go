@@ -25,6 +25,8 @@ type SummaryDynamoRepository struct {
 	tableName string
 }
 
+var marshalSummaryRecord = attributevalue.MarshalMap
+
 func NewSummaryDynamoRepository(client sharedaws.DynamoDBClient, tableName string) *SummaryDynamoRepository {
 	return &SummaryDynamoRepository{client: client, tableName: tableName}
 }
@@ -161,20 +163,59 @@ func (r *SummaryDynamoRepository) GetSummary(ctx context.Context, userId valueob
 
 func (r *SummaryDynamoRepository) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.PersistedSummary, error) {
 	result := make(map[string]*ports.PersistedSummary, len(userIds))
-	for _, id := range userIds {
-		summary, err := r.GetSummary(ctx, id)
-		if err != nil {
-			return nil, err
+	if len(userIds) == 0 {
+		return result, nil
+	}
+
+	const (
+		maxBatchGetKeys = 100
+		maxBatchRetries = 3
+	)
+	for start := 0; start < len(userIds); start += maxBatchGetKeys {
+		end := start + maxBatchGetKeys
+		if end > len(userIds) {
+			end = len(userIds)
 		}
-		if summary != nil {
-			result[id.String()] = summary
+		keys := make([]map[string]types.AttributeValue, 0, end-start)
+		for _, id := range userIds[start:end] {
+			keys = append(keys, summaryKey(id))
+		}
+
+		requestItems := map[string]types.KeysAndAttributes{
+			r.tableName: {Keys: keys},
+		}
+		for attempt := 0; ; attempt++ {
+			out, err := r.client.BatchGetItem(ctx, &dynamodb.BatchGetItemInput{RequestItems: requestItems})
+			if err != nil {
+				return nil, err
+			}
+			for _, item := range out.Responses[r.tableName] {
+				var rec summaryRecord
+				if err := attributevalue.UnmarshalMap(item, &rec); err != nil {
+					return nil, err
+				}
+				summary, err := rec.toPersisted()
+				if err != nil {
+					return nil, err
+				}
+				result[summary.UserId.String()] = summary
+			}
+
+			unprocessed := out.UnprocessedKeys[r.tableName]
+			if len(unprocessed.Keys) == 0 {
+				break
+			}
+			if attempt >= maxBatchRetries {
+				return nil, fmt.Errorf("batch get summaries still has %d unprocessed keys after %d retries", len(unprocessed.Keys), maxBatchRetries)
+			}
+			requestItems = out.UnprocessedKeys
 		}
 	}
 	return result, nil
 }
 
 func (r *SummaryDynamoRepository) SaveComputedSummary(ctx context.Context, summary *ports.PersistedSummary, observedDirtySince *time.Time) error {
-	item, err := attributevalue.MarshalMap(recordFromPersisted(summary))
+	item, err := marshalSummaryRecord(recordFromPersisted(summary))
 	if err != nil {
 		return err
 	}
@@ -186,6 +227,34 @@ func (r *SummaryDynamoRepository) SaveComputedSummary(ctx context.Context, summa
 		}
 	}
 	_, err = r.client.PutItem(ctx, input)
+	if err != nil && observedDirtySince != nil {
+		var conditional *types.ConditionalCheckFailedException
+		if errors.As(err, &conditional) {
+			return ports.ErrSummaryDirtySinceChanged
+		}
+	}
+	return err
+}
+
+func (r *SummaryDynamoRepository) ClearRecomputeLock(ctx context.Context, userId valueobject.UserId, observedDirtySince *time.Time) error {
+	input := &dynamodb.UpdateItemInput{
+		TableName:        aws.String(r.tableName),
+		Key:              summaryKey(userId),
+		UpdateExpression: aws.String("REMOVE recomputeInFlightUntil"),
+	}
+	if observedDirtySince != nil {
+		input.ConditionExpression = aws.String("dirtySince = :observedDirtySince")
+		input.ExpressionAttributeValues = map[string]types.AttributeValue{
+			":observedDirtySince": &types.AttributeValueMemberS{Value: formatSummaryTime(*observedDirtySince)},
+		}
+	}
+	_, err := r.client.UpdateItem(ctx, input)
+	if err != nil && observedDirtySince != nil {
+		var conditional *types.ConditionalCheckFailedException
+		if errors.As(err, &conditional) {
+			return nil
+		}
+	}
 	return err
 }
 

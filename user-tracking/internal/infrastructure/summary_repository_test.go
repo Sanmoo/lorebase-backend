@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -82,20 +83,66 @@ func TestSummaryDynamoRepository_GetSummaryInvalidComputedAtReturnsError(t *test
 	mc.AssertExpectations(t)
 }
 
+func TestSummaryDynamoRepository_GetSummariesEmptyInputReturnsEmpty(t *testing.T) {
+	repo := NewSummaryDynamoRepository(new(MockDynamoDBClient), "table")
+	got, err := repo.GetSummaries(context.Background(), nil)
+	require.NoError(t, err)
+	assert.Empty(t, got)
+}
+
 func TestSummaryDynamoRepository_GetSummariesSkipsMissing(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewSummaryDynamoRepository(mc, "table")
 	now := time.Unix(100, 123).UTC()
-	mc.On("GetItem", mock.Anything, mock.Anything).Return(&dynamodb.GetItemOutput{Item: map[string]types.AttributeValue{
-		"userId":     &types.AttributeValueMemberS{Value: "u1"},
-		"computedAt": &types.AttributeValueMemberS{Value: formatSummaryTime(now)},
-		"updatedAt":  &types.AttributeValueMemberS{Value: formatSummaryTime(now)},
+	mc.On("BatchGetItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.BatchGetItemInput) bool {
+		return len(in.RequestItems["table"].Keys) == 2
+	})).Return(&dynamodb.BatchGetItemOutput{Responses: map[string][]map[string]types.AttributeValue{
+		"table": {{
+			"userId":     &types.AttributeValueMemberS{Value: "u1"},
+			"computedAt": &types.AttributeValueMemberS{Value: formatSummaryTime(now)},
+			"updatedAt":  &types.AttributeValueMemberS{Value: formatSummaryTime(now)},
+		}},
 	}}, nil).Once()
-	mc.On("GetItem", mock.Anything, mock.Anything).Return(&dynamodb.GetItemOutput{}, nil).Once()
 	got, err := repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1"), valueobject.NewUserId("u2")})
 	require.NoError(t, err)
 	assert.Contains(t, got, "u1")
 	assert.NotContains(t, got, "u2")
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_GetSummariesRetriesUnprocessedKeys(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	now := time.Unix(100, 0).UTC()
+	key := summaryKey(valueobject.NewUserId("u1"))
+	mc.On("BatchGetItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.BatchGetItemInput) bool {
+		return len(in.RequestItems["table"].Keys) == 1
+	})).Return(&dynamodb.BatchGetItemOutput{UnprocessedKeys: map[string]types.KeysAndAttributes{
+		"table": {Keys: []map[string]types.AttributeValue{key}},
+	}}, nil).Once()
+	mc.On("BatchGetItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.BatchGetItemInput) bool {
+		return len(in.RequestItems["table"].Keys) == 1
+	})).Return(&dynamodb.BatchGetItemOutput{Responses: map[string][]map[string]types.AttributeValue{
+		"table": {{"userId": &types.AttributeValueMemberS{Value: "u1"}, "computedAt": &types.AttributeValueMemberS{Value: formatSummaryTime(now)}, "updatedAt": &types.AttributeValueMemberS{Value: formatSummaryTime(now)}}},
+	}}, nil).Once()
+
+	got, err := repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.NoError(t, err)
+	assert.Contains(t, got, "u1")
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_GetSummariesReturnsErrorAfterUnprocessedRetries(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	key := summaryKey(valueobject.NewUserId("u1"))
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{UnprocessedKeys: map[string]types.KeysAndAttributes{
+		"table": {Keys: []map[string]types.AttributeValue{key}},
+	}}, nil).Times(4)
+
+	got, err := repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.Error(t, err)
+	assert.Nil(t, got)
 	mc.AssertExpectations(t)
 }
 
@@ -108,6 +155,51 @@ func TestSummaryDynamoRepository_SaveComputedSummaryConditionsOnObservedDirtySin
 		return *in.ConditionExpression == "dirtySince = :observedDirtySince" && in.ExpressionAttributeValues[":observedDirtySince"].(*types.AttributeValueMemberS).Value == formatSummaryTime(dirty)
 	})).Return(&dynamodb.PutItemOutput{}, nil).Once()
 	require.NoError(t, repo.SaveComputedSummary(context.Background(), &ports.PersistedSummary{UserId: valueobject.NewUserId("u1"), ComputedAt: now, UpdatedAt: now}, &dirty))
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_SaveComputedSummaryDirtyChangedSentinel(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	now := time.Unix(100, 0).UTC()
+	dirty := now.Add(-time.Minute)
+	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, &types.ConditionalCheckFailedException{}).Once()
+
+	err := repo.SaveComputedSummary(context.Background(), &ports.PersistedSummary{UserId: valueobject.NewUserId("u1"), ComputedAt: now, UpdatedAt: now}, &dirty)
+
+	require.ErrorIs(t, err, ports.ErrSummaryDirtySinceChanged)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_ClearRecomputeLock(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	dirty := time.Unix(100, 0).UTC()
+	mc.On("UpdateItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.UpdateItemInput) bool {
+		return *in.UpdateExpression == "REMOVE recomputeInFlightUntil" &&
+			*in.ConditionExpression == "dirtySince = :observedDirtySince" &&
+			in.ExpressionAttributeValues[":observedDirtySince"].(*types.AttributeValueMemberS).Value == formatSummaryTime(dirty)
+	})).Return(&dynamodb.UpdateItemOutput{}, nil).Once()
+
+	require.NoError(t, repo.ClearRecomputeLock(context.Background(), valueobject.NewUserId("u1"), &dirty))
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_ClearRecomputeLockConditionalChangedIsNil(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	dirty := time.Unix(100, 0).UTC()
+	mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, &types.ConditionalCheckFailedException{}).Once()
+	require.NoError(t, repo.ClearRecomputeLock(context.Background(), valueobject.NewUserId("u1"), &dirty))
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_ClearRecomputeLockReturnsErrors(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	errBoom := errors.New("boom")
+	mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, errBoom).Once()
+	require.ErrorIs(t, repo.ClearRecomputeLock(context.Background(), valueobject.NewUserId("u1"), nil), errBoom)
 	mc.AssertExpectations(t)
 }
 
@@ -196,5 +288,178 @@ func TestSummaryDynamoRepository_TryAcquireLockConditionalFailure(t *testing.T) 
 	require.NoError(t, err)
 	assert.False(t, acquired)
 	assert.Nil(t, summary)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryRecordRoundTripWithOptionalTimesAndZeroTime(t *testing.T) {
+	zero := time.Time{}
+	now := time.Unix(100, 123).UTC()
+	after := now.Add(time.Second)
+	lock := now.Add(2 * time.Second)
+	s := &ports.PersistedSummary{UserId: valueobject.NewUserId("u1"), Genres: map[string]int{"g": 1}, TotalTracked: 1, ComputedAt: zero, DirtySince: &now, RecomputeAfter: &after, RecomputeInFlightUntil: &lock, UpdatedAt: now}
+	rec := recordFromPersisted(s)
+	assert.Empty(t, rec.ComputedAt)
+	assert.Equal(t, formatSummaryTime(now), rec.DirtySince)
+	got, err := rec.toPersisted()
+	require.NoError(t, err)
+	assert.True(t, got.ComputedAt.IsZero())
+	require.NotNil(t, got.DirtySince)
+	assert.Equal(t, now, *got.DirtySince)
+	require.NotNil(t, got.RecomputeAfter)
+	assert.Equal(t, after, *got.RecomputeAfter)
+	require.NotNil(t, got.RecomputeInFlightUntil)
+	assert.Equal(t, lock, *got.RecomputeInFlightUntil)
+	assert.Empty(t, formatSummaryTime(time.Time{}))
+	ptr, err := parseSummaryTimePtr("")
+	require.NoError(t, err)
+	assert.Nil(t, ptr)
+}
+
+func TestSummaryRecordToPersistedInvalidOptionalTimes(t *testing.T) {
+	base := summaryRecord{UserId: "u1", ComputedAt: formatSummaryTime(time.Unix(1, 0).UTC()), UpdatedAt: formatSummaryTime(time.Unix(2, 0).UTC())}
+	for name, mutate := range map[string]func(*summaryRecord){
+		"dirtySince":             func(r *summaryRecord) { r.DirtySince = "bad" },
+		"recomputeAfter":         func(r *summaryRecord) { r.RecomputeAfter = "bad" },
+		"recomputeInFlightUntil": func(r *summaryRecord) { r.RecomputeInFlightUntil = "bad" },
+		"updatedAt":              func(r *summaryRecord) { r.UpdatedAt = "bad" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			rec := base
+			mutate(&rec)
+			got, err := rec.toPersisted()
+			require.Error(t, err)
+			assert.Nil(t, got)
+		})
+	}
+}
+
+func TestSummaryDynamoRepository_GetSummaryReturnsClientAndUnmarshalErrors(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	mc.On("GetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+	got, err := repo.GetSummary(context.Background(), valueobject.NewUserId("u1"))
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, got)
+	mc.On("GetItem", mock.Anything, mock.Anything).Return(&dynamodb.GetItemOutput{Item: map[string]types.AttributeValue{"totalTracked": &types.AttributeValueMemberS{Value: "not-a-number"}}}, nil).Once()
+	got, err = repo.GetSummary(context.Background(), valueobject.NewUserId("u1"))
+	require.Error(t, err)
+	assert.Nil(t, got)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_GetSummariesReturnsUnmarshalAndPersistedErrors(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{Responses: map[string][]map[string]types.AttributeValue{
+		"table": {{"totalTracked": &types.AttributeValueMemberS{Value: "not-a-number"}}},
+	}}, nil).Once()
+	got, err := repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.Error(t, err)
+	assert.Nil(t, got)
+
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(&dynamodb.BatchGetItemOutput{Responses: map[string][]map[string]types.AttributeValue{
+		"table": {{"userId": &types.AttributeValueMemberS{Value: "u1"}, "computedAt": &types.AttributeValueMemberS{Value: "not-a-time"}}},
+	}}, nil).Once()
+	got, err = repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.Error(t, err)
+	assert.Nil(t, got)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_GetSummariesReturnsError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	mc.On("BatchGetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+	got, err := repo.GetSummaries(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, got)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_SaveComputedSummaryReturnsMarshalError(t *testing.T) {
+	expectedErr := errors.New("marshal summary")
+	original := marshalSummaryRecord
+	marshalSummaryRecord = func(any) (map[string]types.AttributeValue, error) {
+		return nil, expectedErr
+	}
+	t.Cleanup(func() { marshalSummaryRecord = original })
+
+	repo := NewSummaryDynamoRepository(new(MockDynamoDBClient), "table")
+	err := repo.SaveComputedSummary(context.Background(), &ports.PersistedSummary{UserId: valueobject.NewUserId("u1")}, nil)
+	require.ErrorIs(t, err, expectedErr)
+}
+
+func TestSummaryDynamoRepository_SaveComputedSummaryReturnsPutError(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	mc.On("PutItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+	err := repo.SaveComputedSummary(context.Background(), &ports.PersistedSummary{UserId: valueobject.NewUserId("u1")}, nil)
+	require.ErrorIs(t, err, assert.AnError)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_MarkDirtyReturnsNonConditionalErrors(t *testing.T) {
+	now := time.Unix(100, 0).UTC()
+	after := now.Add(time.Second)
+	for name, setup := range map[string]func(*MockDynamoDBClient){
+		"first": func(mc *MockDynamoDBClient) {
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+		},
+		"second": func(mc *MockDynamoDBClient) {
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, &types.ConditionalCheckFailedException{}).Once()
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+		},
+		"third": func(mc *MockDynamoDBClient) {
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, &types.ConditionalCheckFailedException{}).Twice()
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mc := new(MockDynamoDBClient)
+			setup(mc)
+			repo := NewSummaryDynamoRepository(mc, "table")
+			require.ErrorIs(t, repo.MarkDirty(context.Background(), valueobject.NewUserId("u1"), now, after), assert.AnError)
+			mc.AssertExpectations(t)
+		})
+	}
+}
+
+func TestSummaryDynamoRepository_TryAcquireLockReturnsErrors(t *testing.T) {
+	now := time.Unix(100, 0).UTC()
+	lockUntil := now.Add(time.Minute)
+	for name, output := range map[string]*dynamodb.UpdateItemOutput{
+		"unmarshal": {Attributes: map[string]types.AttributeValue{"totalTracked": &types.AttributeValueMemberS{Value: "bad"}}},
+		"persisted": {Attributes: map[string]types.AttributeValue{"userId": &types.AttributeValueMemberS{Value: "u1"}, "computedAt": &types.AttributeValueMemberS{Value: "bad"}}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			mc := new(MockDynamoDBClient)
+			repo := NewSummaryDynamoRepository(mc, "table")
+			mc.On("UpdateItem", mock.Anything, mock.Anything).Return(output, nil).Once()
+			acquired, summary, err := repo.TryAcquireRecomputeLock(context.Background(), valueobject.NewUserId("u1"), now, lockUntil)
+			require.Error(t, err)
+			assert.False(t, acquired)
+			assert.Nil(t, summary)
+			mc.AssertExpectations(t)
+		})
+	}
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	mc.On("UpdateItem", mock.Anything, mock.Anything).Return(nil, assert.AnError).Once()
+	acquired, summary, err := repo.TryAcquireRecomputeLock(context.Background(), valueobject.NewUserId("u1"), now, lockUntil)
+	require.ErrorIs(t, err, assert.AnError)
+	assert.False(t, acquired)
+	assert.Nil(t, summary)
+	mc.AssertExpectations(t)
+}
+
+func TestSummaryDynamoRepository_MarkDirtyCreatesWhenNoDirtySince(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewSummaryDynamoRepository(mc, "table")
+	now := time.Unix(100, 0).UTC()
+	after := now.Add(time.Second)
+	mc.On("UpdateItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.UpdateItemInput) bool {
+		return *in.ConditionExpression == "attribute_not_exists(dirtySince)"
+	})).Return(&dynamodb.UpdateItemOutput{}, nil).Once()
+	require.NoError(t, repo.MarkDirty(context.Background(), valueobject.NewUserId("u1"), now, after))
 	mc.AssertExpectations(t)
 }

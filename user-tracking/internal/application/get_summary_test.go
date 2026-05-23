@@ -493,10 +493,14 @@ func intPtr(n int) *int {
 }
 
 type fakeSummaryRepo struct {
-	items        map[string]*ports.PersistedSummary
-	markedDirty  []string
-	requestedIDs []string
-	acquire      *bool
+	items           map[string]*ports.PersistedSummary
+	markedDirty     []string
+	recomputeAfters []time.Time
+	requestedIDs    []string
+	acquire         *bool
+	saveErr         error
+	clearErr        error
+	clearedLocks    []string
 }
 
 func (f *fakeSummaryRepo) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.PersistedSummary, error) {
@@ -515,6 +519,9 @@ func (f *fakeSummaryRepo) GetSummaries(ctx context.Context, userIds []valueobjec
 }
 
 func (f *fakeSummaryRepo) SaveComputedSummary(ctx context.Context, summary *ports.PersistedSummary, observedDirtySince *time.Time) error {
+	if f.saveErr != nil {
+		return f.saveErr
+	}
 	if f.items == nil {
 		f.items = map[string]*ports.PersistedSummary{}
 	}
@@ -524,6 +531,18 @@ func (f *fakeSummaryRepo) SaveComputedSummary(ctx context.Context, summary *port
 
 func (f *fakeSummaryRepo) MarkDirty(ctx context.Context, userId valueobject.UserId, now time.Time, recomputeAfter time.Time) error {
 	f.markedDirty = append(f.markedDirty, userId.String())
+	f.recomputeAfters = append(f.recomputeAfters, recomputeAfter)
+	return nil
+}
+
+func (f *fakeSummaryRepo) ClearRecomputeLock(ctx context.Context, userId valueobject.UserId, observedDirtySince *time.Time) error {
+	f.clearedLocks = append(f.clearedLocks, userId.String())
+	if f.clearErr != nil {
+		return f.clearErr
+	}
+	if item := f.items[userId.String()]; item != nil {
+		item.RecomputeInFlightUntil = nil
+	}
 	return nil
 }
 
@@ -653,8 +672,83 @@ func TestGetSummaryUseCase_ExecuteBatch_UsesPersistedAndEnqueuesMissing(t *testi
 	assert.Equal(t, []string{"user-1", "user-2"}, repo.requestedIDs)
 	assert.Equal(t, []string{"user-2"}, repo.markedDirty)
 	assert.Equal(t, []string{"user-2"}, queue.enqueued)
+	assert.Equal(t, []int32{30}, queue.delays)
 	require.NotNil(t, out["user-1"].RecentMedia[0].Rating)
 	assert.Equal(t, 8, *out["user-1"].RecentMedia[0].Rating)
 	assert.NotSame(t, &rating, out["user-1"].RecentMedia[0].Rating)
 	trackingRepo.AssertNotCalled(t, "ListByUser")
+}
+
+func TestSummaryFromPersisted_NilAndDeepCopy(t *testing.T) {
+	assert.Nil(t, summaryFromPersisted(nil))
+	rating := 5
+	persisted := &ports.PersistedSummary{Genres: map[string]int{"Drama": 1}, RecentMedia: []ports.MediaSummary{{MediaId: "m1", Genres: []string{"Drama"}, Rating: &rating}}, TotalTracked: 1}
+	got := summaryFromPersisted(persisted)
+	require.NotNil(t, got)
+	got.Genres["Drama"] = 9
+	got.RecentMedia[0].Genres[0] = "Changed"
+	*got.RecentMedia[0].Rating = 10
+	assert.Equal(t, 1, persisted.Genres["Drama"])
+	assert.Equal(t, "Drama", persisted.RecentMedia[0].Genres[0])
+	assert.Equal(t, 5, *persisted.RecentMedia[0].Rating)
+}
+
+func TestGetSummaryUseCase_Execute_ReturnsSummaryRepositoryError(t *testing.T) {
+	repo := &fakeSummaryRepoWithErrors{getErr: assert.AnError}
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo)
+	got, err := uc.Execute(context.Background(), valueobject.NewUserId("u1"))
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, got)
+}
+
+func TestGetSummaryUseCase_ExecuteBatch_ReturnsSummaryRepositoryError(t *testing.T) {
+	repo := &fakeSummaryRepoWithErrors{batchErr: assert.AnError}
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo)
+	got, err := uc.ExecuteBatch(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Nil(t, got)
+}
+
+func TestGetSummaryUseCase_EnqueueMissing_UsesCustomDebounce(t *testing.T) {
+	repo := &fakeSummaryRepo{}
+	queue := &fakeSummaryQueue{}
+	now := time.Unix(100, 0)
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo, queue, 45)
+
+	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), now)
+
+	assert.Equal(t, []string{"u1"}, repo.markedDirty)
+	assert.Equal(t, []time.Time{now.Add(45 * time.Second)}, repo.recomputeAfters)
+	assert.Equal(t, []string{"u1"}, queue.enqueued)
+	assert.Equal(t, []int32{45}, queue.delays)
+}
+
+func TestGetSummaryUseCase_EnqueueMissing_NoopsWithoutDependenciesOrWhenMarkDirtyFails(t *testing.T) {
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil)
+	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), time.Unix(1, 0))
+
+	repo := &fakeSummaryRepoWithErrors{markErr: assert.AnError}
+	queue := &fakeSummaryQueue{}
+	uc = NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo, queue)
+	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), time.Unix(1, 0))
+	assert.Empty(t, queue.enqueued)
+}
+
+type fakeSummaryRepoWithErrors struct {
+	fakeSummaryRepo
+	getErr   error
+	batchErr error
+	markErr  error
+}
+
+func (f *fakeSummaryRepoWithErrors) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.PersistedSummary, error) {
+	return nil, f.getErr
+}
+
+func (f *fakeSummaryRepoWithErrors) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.PersistedSummary, error) {
+	return nil, f.batchErr
+}
+
+func (f *fakeSummaryRepoWithErrors) MarkDirty(ctx context.Context, userId valueobject.UserId, now time.Time, recomputeAfter time.Time) error {
+	return f.markErr
 }

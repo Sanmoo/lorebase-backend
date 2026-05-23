@@ -13,21 +13,23 @@ import (
 
 // GetSummaryUseCase aggregates genre counts and recent media for a user's tracking summary.
 type GetSummaryUseCase struct {
-	repository          ports.TrackingRepository
-	seriesCatalogClient ports.CatalogClient
-	movieCatalogClient  ports.CatalogClient
-	summaryRepository   ports.SummaryRepository
-	summaryQueue        ports.SummaryRefreshQueue
-	now                 func() time.Time
+	repository             ports.TrackingRepository
+	seriesCatalogClient    ports.CatalogClient
+	movieCatalogClient     ports.CatalogClient
+	summaryRepository      ports.SummaryRepository
+	summaryQueue           ports.SummaryRefreshQueue
+	summaryDebounceSeconds int
+	now                    func() time.Time
 }
 
 // NewGetSummaryUseCase creates a new GetSummaryUseCase.
 func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClient, movieCatalogClient ports.CatalogClient, optionalDeps ...interface{}) *GetSummaryUseCase {
 	uc := &GetSummaryUseCase{
-		repository:          repository,
-		seriesCatalogClient: seriesCatalogClient,
-		movieCatalogClient:  movieCatalogClient,
-		now:                 time.Now,
+		repository:             repository,
+		seriesCatalogClient:    seriesCatalogClient,
+		movieCatalogClient:     movieCatalogClient,
+		summaryDebounceSeconds: 30,
+		now:                    time.Now,
 	}
 	for _, dep := range optionalDeps {
 		switch v := dep.(type) {
@@ -37,6 +39,10 @@ func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClie
 			uc.summaryQueue = v
 		case func() time.Time:
 			uc.now = v
+		case int:
+			if v > 0 {
+				uc.summaryDebounceSeconds = v
+			}
 		}
 	}
 	return uc
@@ -142,11 +148,11 @@ func (uc *GetSummaryUseCase) enqueueMissing(ctx context.Context, userID valueobj
 	if uc.summaryRepository == nil || uc.summaryQueue == nil {
 		return
 	}
-	recomputeAfter := now.Add(30 * time.Second)
+	recomputeAfter := now.Add(time.Duration(uc.summaryDebounceSeconds) * time.Second)
 	if err := uc.summaryRepository.MarkDirty(ctx, userID, now, recomputeAfter); err != nil {
 		return
 	}
-	_ = uc.summaryQueue.EnqueueSummaryRefresh(ctx, userID, 30)
+	_ = uc.summaryQueue.EnqueueSummaryRefresh(ctx, userID, int32(uc.summaryDebounceSeconds))
 }
 
 // Execute returns a persisted summary when available, otherwise computes one.

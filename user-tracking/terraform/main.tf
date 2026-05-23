@@ -524,7 +524,8 @@ resource "aws_iam_policy" "summary_refresh_queue_consume" {
         Action = [
           "sqs:ReceiveMessage",
           "sqs:DeleteMessage",
-          "sqs:GetQueueAttributes"
+          "sqs:GetQueueAttributes",
+          "sqs:SendMessage"
         ]
         Resource = aws_sqs_queue.summary_refresh.arn
       }
