@@ -28,23 +28,28 @@ func NewMovieDynamoRepository(client sharedaws.DynamoDBClient, tableName string)
 }
 
 type movieRecord struct {
-	PK          string    `dynamodbav:"PK"`
-	SK          string    `dynamodbav:"SK"`
-	MovieId     string    `dynamodbav:"movieId"`
-	Title       string    `dynamodbav:"title"`
-	Overview    string    `dynamodbav:"overview"`
-	Genre       string    `dynamodbav:"genre"`
-	Runtime     int       `dynamodbav:"runtime"`
-	ReleaseDate string    `dynamodbav:"releaseDate"`
-	PosterUrl   string    `dynamodbav:"posterUrl"`
-	BackdropUrl string    `dynamodbav:"backdropUrl"`
-	TmdbId      string    `dynamodbav:"tmdbId"`
-	Language    string    `dynamodbav:"language"`
-	LastUpdated time.Time `dynamodbav:"lastUpdated"`
-	GSI1PK      string    `dynamodbav:"GSI1PK"`
-	GSI1SK      string    `dynamodbav:"GSI1SK"`
-	GSI2PK      string    `dynamodbav:"GSI2PK"`
-	GSI2SK      string    `dynamodbav:"GSI2SK"`
+	PK            string    `dynamodbav:"PK"`
+	SK            string    `dynamodbav:"SK"`
+	MovieId       string    `dynamodbav:"movieId"`
+	Title         string    `dynamodbav:"title"`
+	Overview      string    `dynamodbav:"overview"`
+	Genre         string    `dynamodbav:"genre"`
+	Runtime       int       `dynamodbav:"runtime"`
+	ReleaseDate   string    `dynamodbav:"releaseDate"`
+	PosterUrl     string    `dynamodbav:"posterUrl"`
+	BackdropUrl   string    `dynamodbav:"backdropUrl"`
+	TmdbId        string    `dynamodbav:"tmdbId"`
+	Language      string    `dynamodbav:"language"`
+	VoteAverage   float64   `dynamodbav:"voteAverage"`
+	VoteCount     int       `dynamodbav:"voteCount"`
+	Popularity    float64   `dynamodbav:"popularity"`
+	OriginCountry []string  `dynamodbav:"originCountry"`
+	Status        string    `dynamodbav:"status"`
+	LastUpdated   time.Time `dynamodbav:"lastUpdated"`
+	GSI1PK        string    `dynamodbav:"GSI1PK"`
+	GSI1SK        string    `dynamodbav:"GSI1SK"`
+	GSI2PK        string    `dynamodbav:"GSI2PK"`
+	GSI2SK        string    `dynamodbav:"GSI2SK"`
 }
 
 func (r *MovieDynamoRepository) GetById(ctx context.Context, id domain.MovieId) (*domain.Movie, error) {
@@ -192,39 +197,49 @@ func (r *MovieDynamoRepository) Delete(ctx context.Context, id domain.MovieId) e
 
 func movieToRecord(m *domain.Movie) movieRecord {
 	return movieRecord{
-		PK:          fmt.Sprintf("MOVIE#%s", m.MovieId.String()),
-		SK:          fmt.Sprintf("META#%s", m.MovieId.String()),
-		MovieId:     m.MovieId.String(),
-		Title:       m.Title,
-		Overview:    m.Overview,
-		Genre:       string(m.Genre),
-		Runtime:     m.Runtime,
-		ReleaseDate: m.ReleaseDate,
-		PosterUrl:   m.PosterUrl,
-		BackdropUrl: m.BackdropUrl,
-		TmdbId:      m.TmdbId,
-		Language:    m.Language,
-		LastUpdated: m.LastUpdated,
-		GSI1PK:      fmt.Sprintf("GENRE#%s", m.Genre),
-		GSI1SK:      fmt.Sprintf("TITLE#%s", strings.ToLower(m.Title)),
-		GSI2PK:      fmt.Sprintf("TITLE_PREFIX#%s", titlePrefix(m.Title)),
-		GSI2SK:      fmt.Sprintf("TITLE#%s", strings.ToLower(m.Title)),
+		PK:            fmt.Sprintf("MOVIE#%s", m.MovieId.String()),
+		SK:            fmt.Sprintf("META#%s", m.MovieId.String()),
+		MovieId:       m.MovieId.String(),
+		Title:         m.Title,
+		Overview:      m.Overview,
+		Genre:         string(m.Genre),
+		Runtime:       m.Runtime,
+		ReleaseDate:   m.ReleaseDate,
+		PosterUrl:     m.PosterUrl,
+		BackdropUrl:   m.BackdropUrl,
+		TmdbId:        m.TmdbId,
+		Language:      m.Language,
+		VoteAverage:   m.VoteAverage,
+		VoteCount:     m.VoteCount,
+		Popularity:    m.Popularity,
+		OriginCountry: append([]string(nil), m.OriginCountry...),
+		Status:        m.Status,
+		LastUpdated:   m.LastUpdated,
+		GSI1PK:        fmt.Sprintf("GENRE#%s", m.Genre),
+		GSI1SK:        fmt.Sprintf("TITLE#%s", strings.ToLower(m.Title)),
+		GSI2PK:        fmt.Sprintf("TITLE_PREFIX#%s", titlePrefix(m.Title)),
+		GSI2SK:        fmt.Sprintf("TITLE#%s", strings.ToLower(m.Title)),
 	}
 }
 
 func recordToMovie(record movieRecord) *domain.Movie {
 	return &domain.Movie{
-		MovieId:     domain.NewMovieId(record.MovieId),
-		Title:       record.Title,
-		Overview:    record.Overview,
-		Genre:       domain.Genre(record.Genre),
-		Runtime:     record.Runtime,
-		ReleaseDate: record.ReleaseDate,
-		PosterUrl:   record.PosterUrl,
-		BackdropUrl: record.BackdropUrl,
-		TmdbId:      record.TmdbId,
-		Language:    record.Language,
-		LastUpdated: record.LastUpdated,
+		MovieId:       domain.NewMovieId(record.MovieId),
+		Title:         record.Title,
+		Overview:      record.Overview,
+		Genre:         domain.Genre(record.Genre),
+		Runtime:       record.Runtime,
+		ReleaseDate:   record.ReleaseDate,
+		PosterUrl:     record.PosterUrl,
+		BackdropUrl:   record.BackdropUrl,
+		TmdbId:        record.TmdbId,
+		Language:      record.Language,
+		VoteAverage:   record.VoteAverage,
+		VoteCount:     record.VoteCount,
+		Popularity:    record.Popularity,
+		OriginCountry: append([]string(nil), record.OriginCountry...),
+		Status:        record.Status,
+		LastUpdated:   record.LastUpdated,
 	}
 }
 
