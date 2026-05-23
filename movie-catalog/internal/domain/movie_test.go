@@ -92,6 +92,34 @@ func TestNewMovie_ZeroRuntime(t *testing.T) {
 	assert.Contains(t, de.Message, "must be positive")
 }
 
+func TestMovie_UpdateTmdbMetrics(t *testing.T) {
+	m, _ := NewMovie(
+		NewMovieId("mv_123"),
+		"Inception",
+		"A thief who steals corporate secrets through dream-sharing technology",
+		GenreSciFi,
+		148,
+		"2010-07-16",
+		"/inception.jpg",
+		"/inception_bg.jpg",
+		"27205",
+	)
+	previouslyUpdated := m.LastUpdated
+	originCountry := []string{"US", "GB"}
+
+	time.Sleep(time.Millisecond)
+	m.UpdateTmdbMetrics(8.4, 35000, 85.5, originCountry, "Released")
+	originCountry[0] = "CA"
+
+	assert.InDelta(t, 8.4, m.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, m.VoteCount)
+	assert.InDelta(t, 85.5, m.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "GB"}, m.OriginCountry)
+	assert.Equal(t, "Released", m.Status)
+	assert.True(t, m.LastUpdated.After(previouslyUpdated))
+	assert.WithinDuration(t, time.Now().UTC(), m.LastUpdated, time.Second)
+}
+
 func TestMovie_UpdateMetadata(t *testing.T) {
 	m, _ := NewMovie(
 		NewMovieId("mv_123"),

@@ -133,17 +133,18 @@ func TestTmdbMovieClient_GetMovieDetails_Success(t *testing.T) {
 		assert.Equal(t, "en-US", r.URL.Query().Get("language"))
 
 		resp := tmdbMovieDetails{
-			Id:           27205,
-			Title:        "Inception",
-			Overview:     "A mind-bending thriller",
-			Runtime:      148,
-			ReleaseDate:  "2010-07-16",
-			PosterPath:   "/inception.jpg",
-			BackdropPath: "/inception_bg.jpg",
-			VoteAverage:  8.4,
-			VoteCount:    35000,
-			Popularity:   85.0,
+			Id:            27205,
+			Title:         "Inception",
+			Overview:      "A mind-bending thriller",
+			Runtime:       148,
+			ReleaseDate:   "2010-07-16",
+			PosterPath:    "/inception.jpg",
+			BackdropPath:  "/inception_bg.jpg",
+			VoteAverage:   8.4,
+			VoteCount:     35000,
+			Popularity:    85.0,
 			OriginCountry: []string{"US", "UK"},
+			Status:        "Released",
 			Genres: []tmdbGenre{
 				{Id: 28, Name: "Action"},
 				{Id: 878, Name: "Sci-Fi"},
@@ -172,6 +173,11 @@ func TestTmdbMovieClient_GetMovieDetails_Success(t *testing.T) {
 	assert.Equal(t, "https://image.tmdb.org/t/p/w500/inception_bg.jpg", movie.BackdropUrl)
 	assert.Equal(t, "27205", movie.TmdbId)
 	assert.Equal(t, "en-US", movie.Language)
+	assert.InDelta(t, 8.4, movie.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, movie.VoteCount)
+	assert.InDelta(t, 85.0, movie.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "UK"}, movie.OriginCountry)
+	assert.Equal(t, "Released", movie.Status)
 }
 
 func TestTmdbMovieClient_GetMovieDetails_Non200(t *testing.T) {

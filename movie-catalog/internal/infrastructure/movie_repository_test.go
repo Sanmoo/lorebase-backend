@@ -12,17 +12,22 @@ func TestMovieToRecord(t *testing.T) {
 	now := time.Now().UTC()
 
 	m := &domain.Movie{
-		MovieId:     domain.NewMovieId("27205"),
-		Title:       "Inception",
-		Overview:    "A mind-bending thriller",
-		Genre:       domain.GenreSciFi,
-		Runtime:     148,
-		ReleaseDate: "2010-07-16",
-		PosterUrl:   "/inception.jpg",
-		BackdropUrl: "/inception_bg.jpg",
-		TmdbId:      "27205",
-		Language:    "en-US",
-		LastUpdated: now,
+		MovieId:       domain.NewMovieId("27205"),
+		Title:         "Inception",
+		Overview:      "A mind-bending thriller",
+		Genre:         domain.GenreSciFi,
+		Runtime:       148,
+		ReleaseDate:   "2010-07-16",
+		PosterUrl:     "/inception.jpg",
+		BackdropUrl:   "/inception_bg.jpg",
+		TmdbId:        "27205",
+		Language:      "en-US",
+		VoteAverage:   8.4,
+		VoteCount:     35000,
+		Popularity:    85.5,
+		OriginCountry: []string{"US", "GB"},
+		Status:        "Released",
+		LastUpdated:   now,
 	}
 
 	record := movieToRecord(m)
@@ -39,6 +44,11 @@ func TestMovieToRecord(t *testing.T) {
 	assert.Equal(t, "/inception_bg.jpg", record.BackdropUrl)
 	assert.Equal(t, "27205", record.TmdbId)
 	assert.Equal(t, "en-US", record.Language)
+	assert.InDelta(t, 8.4, record.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, record.VoteCount)
+	assert.InDelta(t, 85.5, record.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "GB"}, record.OriginCountry)
+	assert.Equal(t, "Released", record.Status)
 	assert.WithinDuration(t, now, record.LastUpdated, time.Second)
 	assert.Equal(t, "GENRE#Sci-Fi", record.GSI1PK)
 	assert.Equal(t, "TITLE#inception", record.GSI1SK)
@@ -70,19 +80,24 @@ func TestRecordToMovie(t *testing.T) {
 	now := time.Now().UTC()
 
 	record := movieRecord{
-		PK:          "MOVIE#27205",
-		SK:          "META#27205",
-		MovieId:     "27205",
-		Title:       "Inception",
-		Overview:    "A mind-bending thriller",
-		Genre:       "Sci-Fi",
-		Runtime:     148,
-		ReleaseDate: "2010-07-16",
-		PosterUrl:   "/inception.jpg",
-		BackdropUrl: "/inception_bg.jpg",
-		TmdbId:      "27205",
-		Language:    "en-US",
-		LastUpdated: now,
+		PK:            "MOVIE#27205",
+		SK:            "META#27205",
+		MovieId:       "27205",
+		Title:         "Inception",
+		Overview:      "A mind-bending thriller",
+		Genre:         "Sci-Fi",
+		Runtime:       148,
+		ReleaseDate:   "2010-07-16",
+		PosterUrl:     "/inception.jpg",
+		BackdropUrl:   "/inception_bg.jpg",
+		TmdbId:        "27205",
+		Language:      "en-US",
+		VoteAverage:   8.4,
+		VoteCount:     35000,
+		Popularity:    85.5,
+		OriginCountry: []string{"US", "GB"},
+		Status:        "Released",
+		LastUpdated:   now,
 	}
 
 	m := recordToMovie(record)
@@ -97,6 +112,11 @@ func TestRecordToMovie(t *testing.T) {
 	assert.Equal(t, "/inception_bg.jpg", m.BackdropUrl)
 	assert.Equal(t, "27205", m.TmdbId)
 	assert.Equal(t, "en-US", m.Language)
+	assert.InDelta(t, 8.4, m.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, m.VoteCount)
+	assert.InDelta(t, 85.5, m.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "GB"}, m.OriginCountry)
+	assert.Equal(t, "Released", m.Status)
 	assert.WithinDuration(t, now, m.LastUpdated, time.Second)
 }
 

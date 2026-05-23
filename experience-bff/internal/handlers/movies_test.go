@@ -70,7 +70,14 @@ func TestMovieHandler_HandleSearch_ClientError(t *testing.T) {
 func TestMovieHandler_HandleGet_Success(t *testing.T) {
 	mockClient := new(MockMovieGetter)
 	mockClient.On("Get", mock.Anything, "m-1", "en-US").Return(&clients.Movie{
-		MovieId: "m-1", Title: "Test Movie",
+		MovieId:       "m-1",
+		Title:         "Test Movie",
+		TmdbID:        27205,
+		VoteAverage:   8.4,
+		VoteCount:     35000,
+		Popularity:    85.0,
+		OriginCountry: []string{"US", "UK"},
+		Status:        "Released",
 	}, nil)
 
 	h := &MovieHandler{client: mockClient, log: &mockLogger{}}
@@ -81,6 +88,11 @@ func TestMovieHandler_HandleGet_Success(t *testing.T) {
 	resp, err := h.HandleGet(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"voteAverage":8.4`)
+	assert.Contains(t, resp.Body, `"voteCount":35000`)
+	assert.Contains(t, resp.Body, `"popularity":85`)
+	assert.Contains(t, resp.Body, `"originCountry":["US","UK"]`)
+	assert.Contains(t, resp.Body, `"status":"Released"`)
 }
 
 func TestMovieHandler_HandleGet_MissingID(t *testing.T) {

@@ -7,17 +7,22 @@ import (
 )
 
 type Movie struct {
-	MovieId     MovieId
-	Title       string
-	Overview    string
-	Genre       Genre
-	Runtime     int
-	ReleaseDate string
-	PosterUrl   string
-	BackdropUrl string
-	TmdbId      string
-	Language    string
-	LastUpdated time.Time
+	MovieId       MovieId
+	Title         string
+	Overview      string
+	Genre         Genre
+	Runtime       int
+	ReleaseDate   string
+	PosterUrl     string
+	BackdropUrl   string
+	TmdbId        string
+	Language      string
+	VoteAverage   float64
+	VoteCount     int
+	Popularity    float64
+	OriginCountry []string
+	Status        string
+	LastUpdated   time.Time
 }
 
 func NewMovie(id MovieId, title, overview string, genre Genre, runtime int, releaseDate, posterUrl, backdropUrl, tmdbId string) (*Movie, error) {
@@ -39,6 +44,15 @@ func NewMovie(id MovieId, title, overview string, genre Genre, runtime int, rele
 		TmdbId:      tmdbId,
 		LastUpdated: time.Now().UTC(),
 	}, nil
+}
+
+func (m *Movie) UpdateTmdbMetrics(voteAverage float64, voteCount int, popularity float64, originCountry []string, status string) {
+	m.VoteAverage = voteAverage
+	m.VoteCount = voteCount
+	m.Popularity = popularity
+	m.OriginCountry = append([]string(nil), originCountry...)
+	m.Status = status
+	m.LastUpdated = time.Now().UTC()
 }
 
 func (m *Movie) UpdateMetadata(title, overview string, genre Genre, runtime int, releaseDate, posterUrl, backdropUrl string) error {

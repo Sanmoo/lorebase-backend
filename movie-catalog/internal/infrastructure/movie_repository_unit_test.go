@@ -18,24 +18,58 @@ import (
 func makeMovieItem(movieId, title, genre string) map[string]types.AttributeValue {
 	now := time.Now().UTC().Format(time.RFC3339)
 	return map[string]types.AttributeValue{
-		"PK":          &types.AttributeValueMemberS{Value: "MOVIE#" + movieId},
-		"SK":          &types.AttributeValueMemberS{Value: "META#" + movieId},
-		"movieId":     &types.AttributeValueMemberS{Value: movieId},
-		"title":       &types.AttributeValueMemberS{Value: title},
-		"overview":    &types.AttributeValueMemberS{Value: "desc"},
-		"genre":       &types.AttributeValueMemberS{Value: genre},
-		"runtime":     &types.AttributeValueMemberN{Value: "120"},
-		"releaseDate": &types.AttributeValueMemberS{Value: "2020-01-01"},
-		"posterUrl":   &types.AttributeValueMemberS{Value: "/p.jpg"},
-		"backdropUrl": &types.AttributeValueMemberS{Value: "/b.jpg"},
-		"tmdbId":      &types.AttributeValueMemberS{Value: movieId},
-		"language":    &types.AttributeValueMemberS{Value: "en"},
-		"lastUpdated": &types.AttributeValueMemberS{Value: now},
-		"GSI1PK":      &types.AttributeValueMemberS{Value: "GENRE#" + genre},
-		"GSI1SK":      &types.AttributeValueMemberS{Value: title},
-		"GSI2PK":      &types.AttributeValueMemberS{Value: "TITLE_PREFIX#" + title[:min(len(title), 3)]},
-		"GSI2SK":      &types.AttributeValueMemberS{Value: title},
+		"PK":            &types.AttributeValueMemberS{Value: "MOVIE#" + movieId},
+		"SK":            &types.AttributeValueMemberS{Value: "META#" + movieId},
+		"movieId":       &types.AttributeValueMemberS{Value: movieId},
+		"title":         &types.AttributeValueMemberS{Value: title},
+		"overview":      &types.AttributeValueMemberS{Value: "desc"},
+		"genre":         &types.AttributeValueMemberS{Value: genre},
+		"runtime":       &types.AttributeValueMemberN{Value: "120"},
+		"releaseDate":   &types.AttributeValueMemberS{Value: "2020-01-01"},
+		"posterUrl":     &types.AttributeValueMemberS{Value: "/p.jpg"},
+		"backdropUrl":   &types.AttributeValueMemberS{Value: "/b.jpg"},
+		"tmdbId":        &types.AttributeValueMemberS{Value: movieId},
+		"language":      &types.AttributeValueMemberS{Value: "en"},
+		"voteAverage":   &types.AttributeValueMemberN{Value: "8.4"},
+		"voteCount":     &types.AttributeValueMemberN{Value: "35000"},
+		"popularity":    &types.AttributeValueMemberN{Value: "85.5"},
+		"originCountry": &types.AttributeValueMemberL{Value: []types.AttributeValue{&types.AttributeValueMemberS{Value: "US"}, &types.AttributeValueMemberS{Value: "GB"}}},
+		"status":        &types.AttributeValueMemberS{Value: "Released"},
+		"lastUpdated":   &types.AttributeValueMemberS{Value: now},
+		"GSI1PK":        &types.AttributeValueMemberS{Value: "GENRE#" + genre},
+		"GSI1SK":        &types.AttributeValueMemberS{Value: title},
+		"GSI2PK":        &types.AttributeValueMemberS{Value: "TITLE_PREFIX#" + title[:min(len(title), 3)]},
+		"GSI2SK":        &types.AttributeValueMemberS{Value: title},
 	}
+}
+
+func assertNumberAttribute(t *testing.T, item map[string]types.AttributeValue, name, want string) bool {
+	t.Helper()
+	attr, ok := item[name].(*types.AttributeValueMemberN)
+	return assert.True(t, ok, "expected %s to be a number attribute", name) && assert.Equal(t, want, attr.Value)
+}
+
+func assertStringAttribute(t *testing.T, item map[string]types.AttributeValue, name, want string) bool {
+	t.Helper()
+	attr, ok := item[name].(*types.AttributeValueMemberS)
+	return assert.True(t, ok, "expected %s to be a string attribute", name) && assert.Equal(t, want, attr.Value)
+}
+
+func assertStringListAttribute(t *testing.T, item map[string]types.AttributeValue, name string, want []string) bool {
+	t.Helper()
+	attr, ok := item[name].(*types.AttributeValueMemberL)
+	if !assert.True(t, ok, "expected %s to be a list attribute", name) {
+		return false
+	}
+	got := make([]string, 0, len(attr.Value))
+	for _, value := range attr.Value {
+		stringValue, ok := value.(*types.AttributeValueMemberS)
+		if !assert.True(t, ok, "expected %s item to be a string attribute", name) {
+			return false
+		}
+		got = append(got, stringValue.Value)
+	}
+	return assert.Equal(t, want, got)
 }
 
 func TestNewMovieDynamoRepository(t *testing.T) {
@@ -57,6 +91,11 @@ func TestMovieRepository_GetById_Success(t *testing.T) {
 	m, err := repo.GetById(context.Background(), domain.NewMovieId("1"))
 	require.NoError(t, err)
 	assert.Equal(t, "Inception", m.Title)
+	assert.InDelta(t, 8.4, m.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, m.VoteCount)
+	assert.InDelta(t, 85.5, m.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "GB"}, m.OriginCountry)
+	assert.Equal(t, "Released", m.Status)
 }
 
 func TestMovieRepository_GetById_NotFound(t *testing.T) {
@@ -176,8 +215,14 @@ func TestMovieRepository_Save_Success(t *testing.T) {
 	repo := NewMovieDynamoRepository(mc, "t")
 
 	movie, _ := domain.NewMovie(domain.NewMovieId("1"), "Inception", "desc", domain.GenreSciFi, 148, "2010-07-16", "/p.jpg", "/b.jpg", "1")
+	movie.UpdateTmdbMetrics(8.4, 35000, 85.5, []string{"US", "GB"}, "Released")
 	mc.On("PutItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.PutItemInput) bool {
-		return in.TableName != nil && *in.TableName == "t"
+		return in.TableName != nil && *in.TableName == "t" &&
+			assertNumberAttribute(t, in.Item, "voteAverage", "8.4") &&
+			assertNumberAttribute(t, in.Item, "voteCount", "35000") &&
+			assertNumberAttribute(t, in.Item, "popularity", "85.5") &&
+			assertStringAttribute(t, in.Item, "status", "Released") &&
+			assertStringListAttribute(t, in.Item, "originCountry", []string{"US", "GB"})
 	})).Return(&dynamodb.PutItemOutput{}, nil)
 
 	assert.NoError(t, repo.Save(context.Background(), movie))
