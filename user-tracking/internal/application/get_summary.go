@@ -157,13 +157,17 @@ func (uc *GetSummaryUseCase) enqueueMissing(ctx context.Context, userID valueobj
 
 // Execute returns a persisted summary when available, otherwise computes one.
 func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.UserId) (*SummaryResponse, error) {
+	var observedDirtySince *time.Time
 	if uc.summaryRepository != nil {
 		persisted, err := uc.summaryRepository.GetSummary(ctx, userId)
 		if err != nil {
 			return nil, err
 		}
-		if persisted != nil && !persisted.ComputedAt.IsZero() {
+		if persisted != nil && !persisted.ComputedAt.IsZero() && persisted.DirtySince == nil {
 			return summaryFromPersisted(persisted), nil
+		}
+		if persisted != nil {
+			observedDirtySince = persisted.DirtySince
 		}
 	}
 
@@ -172,7 +176,7 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 		return nil, err
 	}
 	if uc.summaryRepository != nil {
-		_ = uc.summaryRepository.SaveComputedSummary(ctx, persistedFromSummary(userId, fresh, uc.now()), nil)
+		_ = uc.summaryRepository.SaveComputedSummary(ctx, persistedFromSummary(userId, fresh, uc.now()), observedDirtySince)
 	}
 	return fresh, nil
 }

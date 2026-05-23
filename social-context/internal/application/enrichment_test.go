@@ -6,10 +6,10 @@ import (
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
 )
 
-func TestMapMediaDetailsFallsBackToProvidedTitles(t *testing.T) {
+func TestMapMediaDetailsFallsBackToProvidedTitlesAndPosters(t *testing.T) {
 	refs := []ports.MediaReference{
-		{MediaId: "series-1", MediaType: "series", FallbackTitle: "Fallback Series"},
-		{MediaId: "movie-1", MediaType: "movie", FallbackTitle: "Fallback Movie"},
+		{MediaId: "series-1", MediaType: "series", FallbackTitle: "Fallback Series", FallbackPosterUrl: "https://example.test/fallback-series.jpg"},
+		{MediaId: "movie-1", MediaType: "movie", FallbackTitle: "Fallback Movie", FallbackPosterUrl: "https://example.test/fallback-movie.jpg"},
 	}
 	found := map[string]ports.MediaDetails{
 		ports.MediaKey("series", "series-1"): {MediaId: "series-1", MediaType: "series", Title: "", PosterUrl: "https://example.test/poster.jpg"},
@@ -29,8 +29,8 @@ func TestMapMediaDetailsFallsBackToProvidedTitles(t *testing.T) {
 	if movie.Title != "Fallback Movie" {
 		t.Fatalf("expected fallback title, got %q", movie.Title)
 	}
-	if movie.PosterUrl != "" {
-		t.Fatalf("expected empty fallback poster URL, got %q", movie.PosterUrl)
+	if movie.PosterUrl != "https://example.test/fallback-movie.jpg" {
+		t.Fatalf("expected fallback poster URL, got %q", movie.PosterUrl)
 	}
 }
 
@@ -57,9 +57,9 @@ func TestCommonMediaDetailsReturnsIdsAndTypedRefs(t *testing.T) {
 		{MediaId: "same-id", MediaType: "series", Title: "Series With Shared ID"},
 	}
 	candidateMedia := []ports.MediaSummary{
-		{MediaId: "shared-movie", MediaType: "movie", Title: "Candidate Movie"},
+		{MediaId: "shared-movie", MediaType: "movie", Title: "Candidate Movie", Poster: "movie-poster"},
 		{MediaId: "candidate-only", MediaType: "series", Title: "Candidate Only"},
-		{MediaId: "shared-series", MediaType: "series", Title: "Candidate Series"},
+		{MediaId: "shared-series", MediaType: "series", Title: "Candidate Series", Poster: "series-poster"},
 		{MediaId: "same-id", MediaType: "movie", Title: "Movie With Shared ID"},
 	}
 
@@ -76,8 +76,8 @@ func TestCommonMediaDetailsReturnsIdsAndTypedRefs(t *testing.T) {
 	}
 
 	wantRefs := []ports.MediaReference{
-		{MediaId: "shared-movie", MediaType: "movie", FallbackTitle: "Candidate Movie"},
-		{MediaId: "shared-series", MediaType: "series", FallbackTitle: "Candidate Series"},
+		{MediaId: "shared-movie", MediaType: "movie", FallbackTitle: "Candidate Movie", FallbackPosterUrl: "movie-poster"},
+		{MediaId: "shared-series", MediaType: "series", FallbackTitle: "Candidate Series", FallbackPosterUrl: "series-poster"},
 	}
 	if len(refs) != len(wantRefs) {
 		t.Fatalf("expected %d refs, got %d", len(wantRefs), len(refs))

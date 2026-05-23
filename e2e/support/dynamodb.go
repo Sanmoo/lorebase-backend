@@ -86,6 +86,26 @@ type TrackingSeedRecord struct {
 	LastUpdated   time.Time            `dynamodbav:"lastUpdated"`
 }
 
+type SummarySeedRecord struct {
+	PK           string                   `dynamodbav:"PK"`
+	SK           string                   `dynamodbav:"SK"`
+	UserId       string                   `dynamodbav:"userId"`
+	Genres       map[string]int           `dynamodbav:"genres"`
+	RecentMedia  []SummaryMediaSeedRecord `dynamodbav:"recentMedia"`
+	TotalTracked int                      `dynamodbav:"totalTracked"`
+	ComputedAt   string                   `dynamodbav:"computedAt"`
+	UpdatedAt    string                   `dynamodbav:"updatedAt"`
+}
+
+type SummaryMediaSeedRecord struct {
+	MediaId   string   `dynamodbav:"MediaId"`
+	MediaType string   `dynamodbav:"MediaType"`
+	Title     string   `dynamodbav:"Title"`
+	Poster    string   `dynamodbav:"Poster"`
+	Genres    []string `dynamodbav:"Genres"`
+	Rating    *int     `dynamodbav:"Rating"`
+}
+
 type MovieSeedRecord struct {
 	PK          string    `dynamodbav:"PK"`
 	SK          string    `dynamodbav:"SK"`
@@ -315,6 +335,36 @@ func (d *DynamoHelper) ClearMovieCatalog(ctx context.Context) error {
 		lastKey = out.LastEvaluatedKey
 	}
 
+	return nil
+}
+
+func (d *DynamoHelper) SeedTrackingSummary(ctx context.Context, userId, mediaId, mediaType, title, posterUrl, genre string) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	now := time.Now().UTC().Format("2006-01-02T15:04:05.000000000Z")
+	record := SummarySeedRecord{
+		PK:           "USER#" + userId,
+		SK:           "SUMMARY",
+		UserId:       userId,
+		Genres:       map[string]int{genre: 1},
+		RecentMedia:  []SummaryMediaSeedRecord{{MediaId: mediaId, MediaType: mediaType, Title: title, Poster: posterUrl, Genres: []string{genre}}},
+		TotalTracked: 1,
+		ComputedAt:   now,
+		UpdatedAt:    now,
+	}
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal summary record: %w", err)
+	}
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.TrackingTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed tracking summary: %w", err)
+	}
 	return nil
 }
 

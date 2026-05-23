@@ -23,6 +23,14 @@ provider "aws" {
 
 data "aws_caller_identity" "current" {}
 
+locals {
+  # QA E2E runs generate short write bursts that outpace target-tracking
+  # autoscaling from 1 WCU. Keep non-QA workspaces unchanged.
+  user_tracking_min_capacity = terraform.workspace == "qa" ? 5 : 1
+  user_tracking_max_capacity = terraform.workspace == "qa" ? 20 : 5
+  summary_debounce_seconds   = terraform.workspace == "qa" ? 1 : 30
+}
+
 data "terraform_remote_state" "series_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
@@ -160,16 +168,16 @@ resource "aws_appautoscaling_target" "user_tracking_table_read" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
   scalable_dimension = "dynamodb:table:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 resource "aws_appautoscaling_target" "user_tracking_table_write" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}"
   scalable_dimension = "dynamodb:table:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 # ── Auto Scaling: user-tracking GSIs ──
@@ -178,32 +186,48 @@ resource "aws_appautoscaling_target" "user_tracking_gsi1_read" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
   scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 resource "aws_appautoscaling_target" "user_tracking_gsi1_write" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/series-index"
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 resource "aws_appautoscaling_target" "user_tracking_gsi2_read" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
   scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 resource "aws_appautoscaling_target" "user_tracking_gsi2_write" {
   service_namespace  = "dynamodb"
   resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/status-index"
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
+}
+
+resource "aws_appautoscaling_target" "user_tracking_gsi3_read" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/public-user-updated-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
+}
+
+resource "aws_appautoscaling_target" "user_tracking_gsi3_write" {
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/public-user-updated-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  min_capacity       = local.user_tracking_min_capacity
+  max_capacity       = local.user_tracking_max_capacity
 }
 
 # ── Scaling policies: user-tracking table ──
@@ -307,6 +331,42 @@ resource "aws_appautoscaling_policy" "user_tracking_gsi2_write" {
   scalable_dimension = "dynamodb:index:WriteCapacityUnits"
   policy_type        = "TargetTrackingScaling"
   depends_on         = [aws_appautoscaling_target.user_tracking_gsi2_write]
+
+  target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
+    }
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi3_read" {
+  name               = "user-tracking-gsi3-read-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/public-user-updated-index"
+  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.user_tracking_gsi3_read]
+
+  target_tracking_scaling_policy_configuration {
+    predefined_metric_specification {
+      predefined_metric_type = "DynamoDBReadCapacityUtilization"
+    }
+    target_value       = 70
+    scale_in_cooldown  = 60
+    scale_out_cooldown = 60
+  }
+}
+
+resource "aws_appautoscaling_policy" "user_tracking_gsi3_write" {
+  name               = "user-tracking-gsi3-write-autoscaling"
+  service_namespace  = "dynamodb"
+  resource_id        = "table/${aws_dynamodb_table.user_tracking.name}/index/public-user-updated-index"
+  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
+  policy_type        = "TargetTrackingScaling"
+  depends_on         = [aws_appautoscaling_target.user_tracking_gsi3_write]
 
   target_tracking_scaling_policy_configuration {
     predefined_metric_specification {
@@ -564,7 +624,7 @@ resource "aws_lambda_function" "user_tracking_api" {
       COGNITO_USER_POOL_ID           = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID              = var.frontend_cognito_client_id
       SUMMARY_REFRESH_QUEUE_URL      = aws_sqs_queue.summary_refresh.url
-      SUMMARY_DEBOUNCE_SECONDS       = "30"
+      SUMMARY_DEBOUNCE_SECONDS       = tostring(local.summary_debounce_seconds)
       SUMMARY_RECOMPUTE_LOCK_SECONDS = "120"
     }
   }
@@ -587,7 +647,7 @@ resource "aws_lambda_function" "user_tracking_api" {
 
 resource "aws_cloudwatch_log_group" "summary_worker" {
   name              = "/aws/lambda/user-tracking-summary-worker-${terraform.workspace}"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 
 resource "aws_lambda_function" "summary_worker" {
@@ -606,7 +666,7 @@ resource "aws_lambda_function" "summary_worker" {
       SERIES_CATALOG_URL             = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       MOVIE_CATALOG_URL              = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       SUMMARY_REFRESH_QUEUE_URL      = aws_sqs_queue.summary_refresh.url
-      SUMMARY_DEBOUNCE_SECONDS       = "30"
+      SUMMARY_DEBOUNCE_SECONDS       = tostring(local.summary_debounce_seconds)
       SUMMARY_RECOMPUTE_LOCK_SECONDS = "120"
     }
   }

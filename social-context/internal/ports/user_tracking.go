@@ -16,6 +16,7 @@ type MediaSummary struct {
 	MediaId   string
 	MediaType string
 	Title     string
+	Poster    string
 	Rating    *int
 }
 

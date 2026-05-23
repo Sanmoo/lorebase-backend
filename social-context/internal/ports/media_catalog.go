@@ -3,9 +3,10 @@ package ports
 import "context"
 
 type MediaReference struct {
-	MediaId       string
-	MediaType     string
-	FallbackTitle string
+	MediaId           string
+	MediaType         string
+	FallbackTitle     string
+	FallbackPosterUrl string
 }
 
 type MediaDetails struct {

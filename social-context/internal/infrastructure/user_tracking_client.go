@@ -27,6 +27,7 @@ type userTrackingSummaryDTO struct {
 		MediaId   string `json:"mediaId"`
 		MediaType string `json:"mediaType"`
 		Title     string `json:"title"`
+		Poster    string `json:"poster"`
 		Rating    *int   `json:"rating"`
 	} `json:"recentMedia"`
 	TotalTracked int `json:"totalTracked"`
@@ -35,7 +36,7 @@ type userTrackingSummaryDTO struct {
 func (d userTrackingSummaryDTO) toPortSummary() *ports.GenreSummary {
 	recentMedia := make([]ports.MediaSummary, len(d.RecentMedia))
 	for i, m := range d.RecentMedia {
-		recentMedia[i] = ports.MediaSummary{MediaId: m.MediaId, MediaType: m.MediaType, Title: m.Title, Rating: m.Rating}
+		recentMedia[i] = ports.MediaSummary{MediaId: m.MediaId, MediaType: m.MediaType, Title: m.Title, Poster: m.Poster, Rating: m.Rating}
 	}
 	return &ports.GenreSummary{
 		Genres:      valueobject.GenreVector(d.Genres),

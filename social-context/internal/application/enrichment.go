@@ -13,10 +13,13 @@ func mediaDetailsWithFallback(refs []ports.MediaReference, found map[string]port
 		key := ports.MediaKey(ref.MediaType, ref.MediaId)
 		detail, ok := found[key]
 		if !ok {
-			detail = ports.MediaDetails{MediaId: ref.MediaId, MediaType: ref.MediaType, Title: ref.FallbackTitle, PosterUrl: ""}
+			detail = ports.MediaDetails{MediaId: ref.MediaId, MediaType: ref.MediaType, Title: ref.FallbackTitle, PosterUrl: ref.FallbackPosterUrl}
 		}
 		if detail.Title == "" {
 			detail.Title = ref.FallbackTitle
+		}
+		if detail.PosterUrl == "" {
+			detail.PosterUrl = ref.FallbackPosterUrl
 		}
 		out[key] = detail
 	}
@@ -48,7 +51,7 @@ func commonMediaDetails(viewerMedia, candidateMedia []ports.MediaSummary) ([]str
 			continue
 		}
 		ids = append(ids, media.MediaId)
-		refs = append(refs, ports.MediaReference{MediaId: media.MediaId, MediaType: media.MediaType, FallbackTitle: media.Title})
+		refs = append(refs, ports.MediaReference{MediaId: media.MediaId, MediaType: media.MediaType, FallbackTitle: media.Title, FallbackPosterUrl: media.Poster})
 	}
 	return ids, refs
 }

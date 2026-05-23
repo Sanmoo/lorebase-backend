@@ -123,6 +123,10 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 				return fmt.Errorf("failed to seed candidate tracking %d: %w", i, err)
 			}
 			state.TrackCleanup("tracking", "USER#"+candidateID, "TRACKING#"+s.SeriesID)
+			if err := dynamo.SeedTrackingSummary(ctx, candidateID, s.SeriesID, "SERIES", s.Title, s.PosterUrl, s.Genre); err != nil {
+				return fmt.Errorf("failed to seed candidate summary %d: %w", i, err)
+			}
+			state.TrackCleanup("tracking", "USER#"+candidateID, "SUMMARY")
 		}
 		return nil
 	})

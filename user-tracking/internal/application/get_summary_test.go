@@ -598,6 +598,46 @@ func TestGetSummaryUseCase_Execute_ReturnsPersistedSummary(t *testing.T) {
 	trackingRepo.AssertNotCalled(t, "ListByUser")
 }
 
+func TestGetSummaryUseCase_Execute_DirtyPersistedSummaryComputesFreshAndClearsDirty(t *testing.T) {
+	ctx := context.Background()
+	userID := valueobject.NewUserId("user-dirty")
+	dirtySince := time.Unix(1000, 0)
+	computedAt := time.Unix(2000, 0)
+	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{
+		userID.String(): {
+			UserId:       userID,
+			Genres:       map[string]int{},
+			RecentMedia:  []ports.MediaSummary{},
+			TotalTracked: 0,
+			ComputedAt:   time.Unix(900, 0),
+			DirtySince:   &dirtySince,
+		},
+	}}
+	trackingRepo := new(MockTrackingRepository)
+	seriesClient := new(MockSummaryCatalogClient)
+	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, nil, repo, func() time.Time { return computedAt })
+
+	series := makeTrackedMediaPtr("track-1", userID.String(), "series-1", domain.TrackingStatusCompleted)
+	series.MediaType = valueobject.MediaTypeSeries
+	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{series}, nil).Once()
+	seriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
+		Return(map[string]ports.CatalogDTO{"series-1": {Title: "Series One", PosterPath: "/series.jpg", Genres: []string{"Other"}}}, nil).Once()
+
+	out, err := uc.Execute(ctx, userID)
+
+	require.NoError(t, err)
+	assert.Equal(t, 1, out.TotalTracked)
+	assert.Equal(t, map[string]int{"Other": 1}, out.Genres)
+	saved := repo.items[userID.String()]
+	require.NotNil(t, saved)
+	assert.Nil(t, saved.DirtySince)
+	assert.Equal(t, computedAt, saved.ComputedAt)
+	assert.Equal(t, map[string]int{"Other": 1}, saved.Genres)
+	trackingRepo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+}
+
 func TestGetSummaryUseCase_Execute_CacheMissComputesFreshAndSaves(t *testing.T) {
 	ctx := context.Background()
 	userID := valueobject.NewUserId("user-cache-miss")
