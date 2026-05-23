@@ -149,7 +149,7 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "experience_bff" {
   name              = "/aws/lambda/experience-bff-api-${terraform.workspace}"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 
 # Lambda Function
@@ -234,7 +234,7 @@ resource "aws_apigatewayv2_stage" "experience_bff" {
 # CloudWatch Log Group for API Gateway
 resource "aws_cloudwatch_log_group" "api_gateway" {
   name              = "/aws/apigateway/experience-bff-api-${terraform.workspace}"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 
 # API Gateway Integration with Lambda

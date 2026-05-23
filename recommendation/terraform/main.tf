@@ -86,7 +86,7 @@ resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
 # CloudWatch Log Group for Lambda
 resource "aws_cloudwatch_log_group" "recommendation" {
   name              = "/aws/lambda/recommendation-api-${terraform.workspace}"
-  retention_in_days = 14
+  retention_in_days = 1
 }
 
 # Lambda Function
