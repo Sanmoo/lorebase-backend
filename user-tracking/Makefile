@@ -2,10 +2,14 @@
 
 # Build targets
 build:
-	@echo "Building user-tracking..."
+	@echo "Building user-tracking Lambda..."
+	mkdir -p bin/summary-worker
 	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
 	chmod +x bin/bootstrap
-	cd bin && zip bootstrap.zip bootstrap
+	cd bin && zip -q bootstrap.zip bootstrap
+	GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/summary-worker/bootstrap ./cmd/summary-worker
+	chmod +x bin/summary-worker/bootstrap
+	cd bin/summary-worker && zip -q ../summary-worker.zip bootstrap
 
 clean:
 	@echo "Cleaning build artifacts..."
@@ -52,8 +56,8 @@ watch: dev-deps
 	air
 
 # Testing
-COVERAGE_MIN = 100
-EXCLUDE_PKG = cmd/api\|cmd/migrate_schema
+export COVERAGE_MIN=100
+export EXCLUDE_PKG=cmd/api\|cmd/migrate_schema\|cmd/summary-worker
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
@@ -94,7 +98,7 @@ MUTATION_THRESHOLD := 0.70
 test-mutation:
 	@echo "Running mutation tests for user-tracking..."
 	@go-mutesting --config=.go-mutesting.yml ./internal/domain/... ./internal/application/... 2>&1 | tee /tmp/go-mutesting-user-tracking.out; \
-	SCORE=$$(grep -oP 'The mutation score is \K[0-9.]+' /tmp/go-mutesting-user-tracking.out); \
+	SCORE=$$(awk '/The mutation score is/ {print $$5}' /tmp/go-mutesting-user-tracking.out); \
 	if [ -z "$$SCORE" ]; then \
 		echo "FAIL: Could not extract mutation score"; exit 1; \
 	elif awk "BEGIN {exit !($$SCORE < $(MUTATION_THRESHOLD))}"; then \

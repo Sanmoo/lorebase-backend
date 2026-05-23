@@ -2,6 +2,7 @@ package application
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
@@ -495,6 +496,7 @@ type fakeSummaryRepo struct {
 	items        map[string]*ports.PersistedSummary
 	markedDirty  []string
 	requestedIDs []string
+	acquire      *bool
 }
 
 func (f *fakeSummaryRepo) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.PersistedSummary, error) {
@@ -526,15 +528,33 @@ func (f *fakeSummaryRepo) MarkDirty(ctx context.Context, userId valueobject.User
 }
 
 func (f *fakeSummaryRepo) TryAcquireRecomputeLock(ctx context.Context, userId valueobject.UserId, now time.Time, lockUntil time.Time) (bool, *ports.PersistedSummary, error) {
-	return false, nil, nil
+	item := f.items[userId.String()]
+	if item == nil || item.DirtySince == nil {
+		return false, nil, nil
+	}
+	if f.acquire != nil && !*f.acquire {
+		return false, item, nil
+	}
+	item.RecomputeInFlightUntil = &lockUntil
+	return true, item, nil
 }
 
-type fakeSummaryQueue struct{ enqueued []string }
+type fakeSummaryQueue struct {
+	enqueued []string
+	delays   []int32
+	err      error
+}
 
 func (f *fakeSummaryQueue) EnqueueSummaryRefresh(ctx context.Context, userId valueobject.UserId, delaySeconds int32) error {
+	if f.err != nil {
+		return f.err
+	}
 	f.enqueued = append(f.enqueued, userId.String())
+	f.delays = append(f.delays, delaySeconds)
 	return nil
 }
+
+var errFakeSummaryQueue = errors.New("queue unavailable")
 
 func TestGetSummaryUseCase_Execute_ReturnsPersistedSummary(t *testing.T) {
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{
