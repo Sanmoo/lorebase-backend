@@ -10,6 +10,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -17,6 +18,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/sqs"
 	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
@@ -38,6 +40,9 @@ var (
 	listPublicTrackingUseCase *application.ListPublicTrackingUseCase
 	getSummaryUseCase         *application.GetSummaryUseCase
 	trackingRepo              ports.TrackingRepository
+	summaryRepo               ports.SummaryRepository
+	summaryQueue              ports.SummaryRefreshQueue
+	summaryDebounceSeconds    int
 	seriesCatalogClient       ports.CatalogClient
 	movieCatalogClient        ports.CatalogClient
 	trackingCache             *infrastructure.TrackingCache
@@ -63,6 +68,9 @@ func init() {
 			config.WithEndpointResolverWithOptions(
 				aws.EndpointResolverWithOptionsFunc(
 					func(service, region string, options ...interface{}) (aws.Endpoint, error) {
+						if service != dynamodb.ServiceID {
+							return aws.Endpoint{}, &aws.EndpointNotFoundError{}
+						}
 						return aws.Endpoint{
 							URL:           dynamoEndpoint,
 							SigningRegion: awsRegion,
@@ -92,6 +100,11 @@ func init() {
 	}
 
 	trackingRepo = infrastructure.NewTrackingDynamoRepository(dynamoClient, tableName)
+	summaryDebounceSeconds = envSQSDelaySeconds("SUMMARY_DEBOUNCE_SECONDS", 30)
+	summaryRepo = infrastructure.NewSummaryDynamoRepository(dynamoClient, tableName)
+	if queueURL := os.Getenv("SUMMARY_REFRESH_QUEUE_URL"); queueURL != "" {
+		summaryQueue = infrastructure.NewSQSSummaryRefreshQueue(sqs.NewFromConfig(cfg), queueURL)
+	}
 
 	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
 	if err != nil {
@@ -121,7 +134,71 @@ func init() {
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
-	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient)
+	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, summaryRepo, summaryQueue)
+}
+
+func envInt(name string, fallback int) int {
+	if v, err := strconv.Atoi(os.Getenv(name)); err == nil && v > 0 {
+		return v
+	}
+	return fallback
+}
+
+func envSQSDelaySeconds(name string, fallback int) int {
+	return sqsDelaySecondsFromValue(name, os.Getenv(name), fallback)
+}
+
+func sqsDelaySecondsFromValue(name, raw string, fallback int) int {
+	const (
+		defaultFallback = 30
+		maxDelay        = 900
+	)
+	if fallback <= 0 {
+		fallback = defaultFallback
+	}
+	if fallback > maxDelay {
+		fallback = maxDelay
+	}
+	if raw == "" {
+		return fallback
+	}
+	value, err := strconv.Atoi(raw)
+	if err != nil || value <= 0 {
+		logInvalidSQSDelay(name, raw, fallback)
+		return fallback
+	}
+	if value > maxDelay {
+		logInvalidSQSDelay(name, raw, maxDelay)
+		return maxDelay
+	}
+	return value
+}
+
+func logInvalidSQSDelay(name, raw string, using int) {
+	if log == nil {
+		return
+	}
+	log.Info("invalid SQS delay seconds; using safe value", map[string]interface{}{
+		"name":  name,
+		"value": raw,
+		"using": using,
+	})
+}
+
+func scheduleSummaryRefresh(ctx context.Context, userId string) {
+	if summaryRepo == nil || summaryQueue == nil {
+		return
+	}
+	now := time.Now().UTC()
+	delay := sqsDelaySecondsFromValue("SUMMARY_DEBOUNCE_SECONDS", strconv.Itoa(summaryDebounceSeconds), 30)
+	userIdVo := valueobject.NewUserId(userId)
+	if err := summaryRepo.MarkDirty(ctx, userIdVo, now, now.Add(time.Duration(delay)*time.Second)); err != nil {
+		log.Error("failed to mark summary dirty", err, map[string]interface{}{"userId": userId})
+		return
+	}
+	if err := summaryQueue.EnqueueSummaryRefresh(ctx, userIdVo, int32(delay)); err != nil {
+		log.Error("failed to enqueue summary refresh", err, map[string]interface{}{"userId": userId})
+	}
 }
 
 func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
@@ -423,6 +500,7 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 	}
 
 	trackingCache.InvalidateByUser(userId)
+	scheduleSummaryRefresh(ctx, userId)
 	return successResponseWithStatus(trackingResponseDTO(output.Tracking), http.StatusCreated)
 }
 
@@ -480,6 +558,7 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 	}
 
 	trackingCache.InvalidateByUser(userId)
+	scheduleSummaryRefresh(ctx, userId)
 	return successResponse(trackingResponseDTO(output.Tracking))
 }
 
@@ -497,6 +576,7 @@ func handleDeleteTracking(ctx context.Context, userId string, mediaId string) (e
 	}
 
 	trackingCache.InvalidateByUser(userId)
+	scheduleSummaryRefresh(ctx, userId)
 	return successResponseWithStatus(map[string]string{"message": "deleted"}, http.StatusOK)
 }
 

@@ -400,3 +400,30 @@ func TestHandler_InternalSummariesGet_DoesNotUseInternalBatchRoute(t *testing.T)
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
+func TestEnvSQSDelaySeconds(t *testing.T) {
+	previousLog := log
+	log = nil
+	defer func() { log = previousLog }()
+
+	tests := []struct {
+		name     string
+		raw      string
+		fallback int
+		want     int
+	}{
+		{name: "empty uses fallback", raw: "", fallback: 30, want: 30},
+		{name: "zero uses fallback", raw: "0", fallback: 30, want: 30},
+		{name: "positive value", raw: "45", fallback: 30, want: 45},
+		{name: "negative uses fallback", raw: "-1", fallback: 30, want: 30},
+		{name: "non numeric uses fallback", raw: "soon", fallback: 30, want: 30},
+		{name: "over max clamps", raw: "901", fallback: 30, want: 900},
+		{name: "invalid fallback defaults positive", raw: "", fallback: 0, want: 30},
+		{name: "large fallback clamps", raw: "", fallback: 1200, want: 900},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, sqsDelaySecondsFromValue("SUMMARY_DEBOUNCE_SECONDS", tt.raw, tt.fallback))
+		})
+	}
+}
