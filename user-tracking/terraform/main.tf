@@ -357,6 +357,7 @@ resource "aws_iam_policy" "dynamodb_access" {
         Effect = "Allow"
         Action = [
           "dynamodb:GetItem",
+          "dynamodb:BatchGetItem",
           "dynamodb:PutItem",
           "dynamodb:Query",
           "dynamodb:Scan",
