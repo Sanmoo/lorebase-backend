@@ -7,16 +7,21 @@ import (
 )
 
 type MovieResponse struct {
-	MovieId      string `json:"movieId"`
-	TmdbID       int    `json:"tmdbId"`
-	Title        string `json:"title"`
-	Overview     string `json:"overview,omitempty"`
-	PosterPath   string `json:"posterPath,omitempty"`
-	BackdropPath string `json:"backdropPath,omitempty"`
-	Genre        string `json:"genre,omitempty"`
-	Runtime      int    `json:"runtime"`
-	ReleaseDate  string `json:"releaseDate,omitempty"`
-	Language     string `json:"language,omitempty"`
+	MovieId       string   `json:"movieId"`
+	TmdbID        int      `json:"tmdbId"`
+	Title         string   `json:"title"`
+	Overview      string   `json:"overview,omitempty"`
+	PosterPath    string   `json:"posterPath,omitempty"`
+	BackdropPath  string   `json:"backdropPath,omitempty"`
+	Genre         string   `json:"genre,omitempty"`
+	Runtime       int      `json:"runtime"`
+	ReleaseDate   string   `json:"releaseDate,omitempty"`
+	Language      string   `json:"language,omitempty"`
+	VoteAverage   float64  `json:"voteAverage,omitempty"`
+	VoteCount     int      `json:"voteCount,omitempty"`
+	Popularity    float64  `json:"popularity,omitempty"`
+	OriginCountry []string `json:"originCountry,omitempty"`
+	Status        string   `json:"status,omitempty"`
 }
 
 type SearchResultResponse struct {
@@ -44,18 +49,23 @@ func FromDomain(m *domain.Movie) *MovieResponse {
 		return nil
 	}
 	return &MovieResponse{
-		MovieId:      m.MovieId.String(),
+		MovieId: m.MovieId.String(),
 		TmdbID: func() int {
 			id, _ := strconv.Atoi(m.TmdbId)
 			return id
 		}(),
-		Title:        m.Title,
-		Overview:     m.Overview,
-		PosterPath:   m.PosterUrl,
-		BackdropPath: m.BackdropUrl,
-		Genre:        string(m.Genre),
-		Runtime:      m.Runtime,
-		ReleaseDate:  m.ReleaseDate,
-		Language:     m.Language,
+		Title:         m.Title,
+		Overview:      m.Overview,
+		PosterPath:    m.PosterUrl,
+		BackdropPath:  m.BackdropUrl,
+		Genre:         string(m.Genre),
+		Runtime:       m.Runtime,
+		ReleaseDate:   m.ReleaseDate,
+		Language:      m.Language,
+		VoteAverage:   m.VoteAverage,
+		VoteCount:     m.VoteCount,
+		Popularity:    m.Popularity,
+		OriginCountry: m.OriginCountry,
+		Status:        m.Status,
 	}
 }

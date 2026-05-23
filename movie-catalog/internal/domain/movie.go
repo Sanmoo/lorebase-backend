@@ -7,17 +7,22 @@ import (
 )
 
 type Movie struct {
-	MovieId     MovieId
-	Title       string
-	Overview    string
-	Genre       Genre
-	Runtime     int
-	ReleaseDate string
-	PosterUrl   string
-	BackdropUrl string
-	TmdbId      string
-	Language    string
-	LastUpdated time.Time
+	MovieId       MovieId
+	Title         string
+	Overview      string
+	Genre         Genre
+	Runtime       int
+	ReleaseDate   string
+	PosterUrl     string
+	BackdropUrl   string
+	TmdbId        string
+	Language      string
+	VoteAverage   float64
+	VoteCount     int
+	Popularity    float64
+	OriginCountry []string
+	Status        string
+	LastUpdated   time.Time
 }
 
 func NewMovie(id MovieId, title, overview string, genre Genre, runtime int, releaseDate, posterUrl, backdropUrl, tmdbId string) (*Movie, error) {

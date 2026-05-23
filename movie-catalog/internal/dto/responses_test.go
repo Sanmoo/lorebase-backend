@@ -10,17 +10,22 @@ import (
 
 func TestFromDomain_FullData(t *testing.T) {
 	m := &domain.Movie{
-		MovieId:     domain.NewMovieId("27205"),
-		TmdbId:      "27205",
-		Title:       "Inception",
-		Overview:    "A mind-bending thriller",
-		Genre:       domain.GenreSciFi,
-		Runtime:     148,
-		ReleaseDate: "2010-07-16",
-		PosterUrl:   "/inception.jpg",
-		BackdropUrl: "/inception_bg.jpg",
-		Language:    "en-US",
-		LastUpdated: time.Now().UTC(),
+		MovieId:       domain.NewMovieId("27205"),
+		TmdbId:        "27205",
+		Title:         "Inception",
+		Overview:      "A mind-bending thriller",
+		Genre:         domain.GenreSciFi,
+		Runtime:       148,
+		ReleaseDate:   "2010-07-16",
+		PosterUrl:     "/inception.jpg",
+		BackdropUrl:   "/inception_bg.jpg",
+		Language:      "en-US",
+		VoteAverage:   8.4,
+		VoteCount:     35000,
+		Popularity:    85.0,
+		OriginCountry: []string{"US", "UK"},
+		Status:        "Released",
+		LastUpdated:   time.Now().UTC(),
 	}
 
 	resp := FromDomain(m)
@@ -35,6 +40,11 @@ func TestFromDomain_FullData(t *testing.T) {
 	assert.Equal(t, 148, resp.Runtime)
 	assert.Equal(t, "2010-07-16", resp.ReleaseDate)
 	assert.Equal(t, "en-US", resp.Language)
+	assert.InDelta(t, 8.4, resp.VoteAverage, 0.0001)
+	assert.Equal(t, 35000, resp.VoteCount)
+	assert.InDelta(t, 85.0, resp.Popularity, 0.0001)
+	assert.Equal(t, []string{"US", "UK"}, resp.OriginCountry)
+	assert.Equal(t, "Released", resp.Status)
 }
 
 func TestFromDomain_NilMovie(t *testing.T) {
