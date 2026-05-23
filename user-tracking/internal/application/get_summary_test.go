@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -488,4 +489,152 @@ func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
 
 func intPtr(n int) *int {
 	return &n
+}
+
+type fakeSummaryRepo struct {
+	items        map[string]*ports.PersistedSummary
+	markedDirty  []string
+	requestedIDs []string
+}
+
+func (f *fakeSummaryRepo) GetSummary(ctx context.Context, userId valueobject.UserId) (*ports.PersistedSummary, error) {
+	return f.items[userId.String()], nil
+}
+
+func (f *fakeSummaryRepo) GetSummaries(ctx context.Context, userIds []valueobject.UserId) (map[string]*ports.PersistedSummary, error) {
+	out := map[string]*ports.PersistedSummary{}
+	for _, id := range userIds {
+		f.requestedIDs = append(f.requestedIDs, id.String())
+		if f.items[id.String()] != nil {
+			out[id.String()] = f.items[id.String()]
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeSummaryRepo) SaveComputedSummary(ctx context.Context, summary *ports.PersistedSummary, observedDirtySince *time.Time) error {
+	if f.items == nil {
+		f.items = map[string]*ports.PersistedSummary{}
+	}
+	f.items[summary.UserId.String()] = summary
+	return nil
+}
+
+func (f *fakeSummaryRepo) MarkDirty(ctx context.Context, userId valueobject.UserId, now time.Time, recomputeAfter time.Time) error {
+	f.markedDirty = append(f.markedDirty, userId.String())
+	return nil
+}
+
+func (f *fakeSummaryRepo) TryAcquireRecomputeLock(ctx context.Context, userId valueobject.UserId, now time.Time, lockUntil time.Time) (bool, *ports.PersistedSummary, error) {
+	return false, nil, nil
+}
+
+type fakeSummaryQueue struct{ enqueued []string }
+
+func (f *fakeSummaryQueue) EnqueueSummaryRefresh(ctx context.Context, userId valueobject.UserId, delaySeconds int32) error {
+	f.enqueued = append(f.enqueued, userId.String())
+	return nil
+}
+
+func TestGetSummaryUseCase_Execute_ReturnsPersistedSummary(t *testing.T) {
+	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{
+		"user-1": {
+			UserId:       valueobject.NewUserId("user-1"),
+			Genres:       map[string]int{"Action": 2},
+			RecentMedia:  []ports.MediaSummary{{MediaId: "m1", MediaType: "series", Title: "One"}},
+			TotalTracked: 3,
+			ComputedAt:   time.Now(),
+		},
+	}}
+	trackingRepo := new(MockTrackingRepository)
+	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, repo)
+
+	out, err := uc.Execute(context.Background(), valueobject.NewUserId("user-1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, 3, out.TotalTracked)
+	assert.Equal(t, 2, out.Genres["Action"])
+	require.Len(t, out.RecentMedia, 1)
+	assert.Equal(t, "One", out.RecentMedia[0].Title)
+	trackingRepo.AssertNotCalled(t, "ListByUser")
+}
+
+func TestGetSummaryUseCase_Execute_CacheMissComputesFreshAndSaves(t *testing.T) {
+	ctx := context.Background()
+	userID := valueobject.NewUserId("user-cache-miss")
+	computedAt := time.Unix(1234, 0)
+	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{}}
+	trackingRepo := new(MockTrackingRepository)
+	seriesClient := new(MockSummaryCatalogClient)
+	movieClient := new(MockSummaryCatalogClient)
+	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, movieClient, repo, func() time.Time { return computedAt })
+
+	series := makeTrackedMediaPtr("track-1", userID.String(), "series-1", domain.TrackingStatusCompleted)
+	series.Rating = intPtr(9)
+	series.MediaType = valueobject.MediaTypeSeries
+	movie := makeTrackedMediaPtr("track-2", userID.String(), "movie-1", domain.TrackingStatusWatching)
+	movie.Rating = intPtr(7)
+	movie.MediaType = valueobject.MediaTypeMovie
+
+	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
+		Return([]*entity.TrackedMedia{series, movie}, nil).Once()
+	seriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
+		Return(map[string]ports.CatalogDTO{"series-1": {Title: "Series One", PosterPath: "/series.jpg", Genres: []string{"Drama"}}}, nil).Once()
+	movieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").
+		Return(map[string]ports.CatalogDTO{"movie-1": {Title: "Movie One", PosterPath: "/movie.jpg", Genres: []string{"Drama", "Action"}}}, nil).Once()
+
+	out, err := uc.Execute(ctx, userID)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, out.TotalTracked)
+	assert.Equal(t, map[string]int{"Drama": 2, "Action": 1}, out.Genres)
+	require.Len(t, out.RecentMedia, 2)
+	assert.Equal(t, "series-1", out.RecentMedia[0].MediaId)
+	assert.Equal(t, "Series One", out.RecentMedia[0].Title)
+	assert.Equal(t, "movie-1", out.RecentMedia[1].MediaId)
+
+	saved := repo.items[userID.String()]
+	require.NotNil(t, saved)
+	assert.Equal(t, userID, saved.UserId)
+	assert.Equal(t, 2, saved.TotalTracked)
+	assert.Equal(t, map[string]int{"Drama": 2, "Action": 1}, saved.Genres)
+	assert.Equal(t, computedAt, saved.ComputedAt)
+	assert.Equal(t, computedAt, saved.UpdatedAt)
+	require.Len(t, saved.RecentMedia, 2)
+	assert.Equal(t, ports.MediaSummary{MediaId: "series-1", MediaType: string(valueobject.MediaTypeSeries), Title: "Series One", Poster: "/series.jpg", Genres: []string{"Drama"}, Rating: intPtr(9)}, saved.RecentMedia[0])
+	assert.Equal(t, ports.MediaSummary{MediaId: "movie-1", MediaType: string(valueobject.MediaTypeMovie), Title: "Movie One", Poster: "/movie.jpg", Genres: []string{"Drama", "Action"}, Rating: intPtr(7)}, saved.RecentMedia[1])
+	assert.NotSame(t, out.RecentMedia[0].Rating, saved.RecentMedia[0].Rating)
+	assert.NotSame(t, out.RecentMedia[1].Rating, saved.RecentMedia[1].Rating)
+	trackingRepo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+	movieClient.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ExecuteBatch_UsesPersistedAndEnqueuesMissing(t *testing.T) {
+	rating := 8
+	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{
+		"user-1": {
+			UserId:       valueobject.NewUserId("user-1"),
+			Genres:       map[string]int{"Drama": 1},
+			RecentMedia:  []ports.MediaSummary{{MediaId: "series-1", MediaType: "series", Title: "Series One", Rating: &rating}},
+			TotalTracked: 1,
+			ComputedAt:   time.Now(),
+		},
+	}}
+	queue := &fakeSummaryQueue{}
+	trackingRepo := new(MockTrackingRepository)
+	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, repo, queue, func() time.Time { return time.Unix(100, 0) })
+
+	out, err := uc.ExecuteBatch(context.Background(), []valueobject.UserId{valueobject.NewUserId(""), valueobject.NewUserId("user-1"), valueobject.NewUserId("user-2")})
+
+	require.NoError(t, err)
+	assert.Contains(t, out, "user-1")
+	assert.NotContains(t, out, "user-2")
+	assert.Equal(t, []string{"user-1", "user-2"}, repo.requestedIDs)
+	assert.Equal(t, []string{"user-2"}, repo.markedDirty)
+	assert.Equal(t, []string{"user-2"}, queue.enqueued)
+	require.NotNil(t, out["user-1"].RecentMedia[0].Rating)
+	assert.Equal(t, 8, *out["user-1"].RecentMedia[0].Rating)
+	assert.NotSame(t, &rating, out["user-1"].RecentMedia[0].Rating)
+	trackingRepo.AssertNotCalled(t, "ListByUser")
 }

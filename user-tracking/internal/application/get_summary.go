@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
@@ -15,15 +16,30 @@ type GetSummaryUseCase struct {
 	repository          ports.TrackingRepository
 	seriesCatalogClient ports.CatalogClient
 	movieCatalogClient  ports.CatalogClient
+	summaryRepository   ports.SummaryRepository
+	summaryQueue        ports.SummaryRefreshQueue
+	now                 func() time.Time
 }
 
 // NewGetSummaryUseCase creates a new GetSummaryUseCase.
-func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClient, movieCatalogClient ports.CatalogClient) *GetSummaryUseCase {
-	return &GetSummaryUseCase{
+func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClient, movieCatalogClient ports.CatalogClient, optionalDeps ...interface{}) *GetSummaryUseCase {
+	uc := &GetSummaryUseCase{
 		repository:          repository,
 		seriesCatalogClient: seriesCatalogClient,
 		movieCatalogClient:  movieCatalogClient,
+		now:                 time.Now,
 	}
+	for _, dep := range optionalDeps {
+		switch v := dep.(type) {
+		case ports.SummaryRepository:
+			uc.summaryRepository = v
+		case ports.SummaryRefreshQueue:
+			uc.summaryQueue = v
+		case func() time.Time:
+			uc.now = v
+		}
+	}
+	return uc
 }
 
 // SummaryMediaItem represents a media item in the summary response.
@@ -43,38 +59,126 @@ type SummaryResponse struct {
 	TotalTracked int                `json:"totalTracked"`
 }
 
+func cloneIntPtr(value *int) *int {
+	if value == nil {
+		return nil
+	}
+	cloned := *value
+	return &cloned
+}
+
+func summaryFromPersisted(p *ports.PersistedSummary) *SummaryResponse {
+	if p == nil {
+		return nil
+	}
+	recent := make([]SummaryMediaItem, len(p.RecentMedia))
+	for i, item := range p.RecentMedia {
+		recent[i] = SummaryMediaItem{MediaId: item.MediaId, MediaType: item.MediaType, Title: item.Title, Poster: item.Poster, Genres: append([]string(nil), item.Genres...), Rating: cloneIntPtr(item.Rating)}
+	}
+	genres := make(map[string]int, len(p.Genres))
+	for k, v := range p.Genres {
+		genres[k] = v
+	}
+	return &SummaryResponse{Genres: genres, RecentMedia: recent, TotalTracked: p.TotalTracked}
+}
+
+func persistedFromSummary(userId valueobject.UserId, response *SummaryResponse, computedAt time.Time) *ports.PersistedSummary {
+	recent := make([]ports.MediaSummary, len(response.RecentMedia))
+	for i, item := range response.RecentMedia {
+		recent[i] = ports.MediaSummary{MediaId: item.MediaId, MediaType: item.MediaType, Title: item.Title, Poster: item.Poster, Genres: append([]string(nil), item.Genres...), Rating: cloneIntPtr(item.Rating)}
+	}
+	genres := make(map[string]int, len(response.Genres))
+	for k, v := range response.Genres {
+		genres[k] = v
+	}
+	return &ports.PersistedSummary{UserId: userId, Genres: genres, RecentMedia: recent, TotalTracked: response.TotalTracked, ComputedAt: computedAt, UpdatedAt: computedAt}
+}
+
 // ExecuteBatch fetches summaries for multiple users, skipping empty user IDs
-// and individual user failures.
+// and individual user failures. When a summary repository is configured, it only
+// returns persisted summaries and schedules missing summaries for refresh.
 func (uc *GetSummaryUseCase) ExecuteBatch(ctx context.Context, userIDs []valueobject.UserId) (map[string]*SummaryResponse, error) {
 	results := make(map[string]*SummaryResponse)
-	for _, userID := range userIDs {
-		if userID.String() == "" {
-			continue
-		}
-
-		summary, err := uc.Execute(ctx, userID)
-		if err != nil {
-			if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
-				return nil, err
+	if uc.summaryRepository == nil {
+		for _, userID := range userIDs {
+			if userID.String() == "" {
+				continue
 			}
-			continue
+			summary, err := uc.ComputeFresh(ctx, userID)
+			if err != nil {
+				if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+					return nil, err
+				}
+				continue
+			}
+			results[userID.String()] = summary
 		}
-		results[userID.String()] = summary
+		return results, nil
 	}
 
+	nonEmptyUserIDs := make([]valueobject.UserId, 0, len(userIDs))
+	for _, userID := range userIDs {
+		if userID.String() != "" {
+			nonEmptyUserIDs = append(nonEmptyUserIDs, userID)
+		}
+	}
+
+	persisted, err := uc.summaryRepository.GetSummaries(ctx, nonEmptyUserIDs)
+	if err != nil {
+		return nil, err
+	}
+	now := uc.now()
+	for _, userID := range nonEmptyUserIDs {
+		if item := persisted[userID.String()]; item != nil && !item.ComputedAt.IsZero() {
+			results[userID.String()] = summaryFromPersisted(item)
+			continue
+		}
+		uc.enqueueMissing(ctx, userID, now)
+	}
 	return results, nil
 }
 
-// Execute fetches all tracking for a user, aggregates genre counts, and returns
-// a summary with the top 10 rated recent media items.
+func (uc *GetSummaryUseCase) enqueueMissing(ctx context.Context, userID valueobject.UserId, now time.Time) {
+	if uc.summaryRepository == nil || uc.summaryQueue == nil {
+		return
+	}
+	recomputeAfter := now.Add(30 * time.Second)
+	if err := uc.summaryRepository.MarkDirty(ctx, userID, now, recomputeAfter); err != nil {
+		return
+	}
+	_ = uc.summaryQueue.EnqueueSummaryRefresh(ctx, userID, 30)
+}
+
+// Execute returns a persisted summary when available, otherwise computes one.
 func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.UserId) (*SummaryResponse, error) {
-	// List all tracking for user (status="", limit=200)
+	if uc.summaryRepository != nil {
+		persisted, err := uc.summaryRepository.GetSummary(ctx, userId)
+		if err != nil {
+			return nil, err
+		}
+		if persisted != nil && !persisted.ComputedAt.IsZero() {
+			return summaryFromPersisted(persisted), nil
+		}
+	}
+
+	fresh, err := uc.ComputeFresh(ctx, userId)
+	if err != nil {
+		return nil, err
+	}
+	if uc.summaryRepository != nil {
+		_ = uc.summaryRepository.SaveComputedSummary(ctx, persistedFromSummary(userId, fresh, uc.now()), nil)
+	}
+	return fresh, nil
+}
+
+// ComputeFresh fetches all tracking for a user, aggregates genre counts, and returns
+// a summary with the top 10 rated recent media items.
+func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobject.UserId) (*SummaryResponse, error) {
 	trackings, err := uc.repository.ListByUser(ctx, userId, domain.TrackingStatus(""), nil, 200)
 	if err != nil {
 		return nil, err
 	}
 
-	// Group by mediaType
 	seriesIDs := make([]valueobject.MediaId, 0)
 	movieIDs := make([]valueobject.MediaId, 0)
 	for _, t := range trackings {
@@ -86,7 +190,6 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 		}
 	}
 
-	// Fetch media info from catalog clients
 	genreMap := make(map[string]int)
 	mediaInfo := make(map[string]ports.CatalogDTO)
 
@@ -120,14 +223,9 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 		}
 	}
 
-	// Build recent media list
 	recent := make([]SummaryMediaItem, 0, len(trackings))
 	for _, t := range trackings {
-		item := SummaryMediaItem{
-			MediaId:   t.MediaId.String(),
-			MediaType: string(t.MediaType),
-			Rating:    t.Rating,
-		}
+		item := SummaryMediaItem{MediaId: t.MediaId.String(), MediaType: string(t.MediaType), Rating: t.Rating}
 		if info, ok := mediaInfo[t.MediaId.String()]; ok {
 			item.Title = info.Title
 			item.Poster = info.PosterPath
@@ -136,7 +234,6 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 		recent = append(recent, item)
 	}
 
-	// Sort by rating DESC (nil ratings last)
 	sort.Slice(recent, func(i, j int) bool {
 		if recent[i].Rating == nil && recent[j].Rating == nil {
 			return false
@@ -150,14 +247,9 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 		return *recent[i].Rating > *recent[j].Rating
 	})
 
-	// Limit to 10
 	if len(recent) > 10 {
 		recent = recent[:10]
 	}
 
-	return &SummaryResponse{
-		Genres:       genreMap,
-		RecentMedia:  recent,
-		TotalTracked: len(trackings),
-	}, nil
+	return &SummaryResponse{Genres: genreMap, RecentMedia: recent, TotalTracked: len(trackings)}, nil
 }
