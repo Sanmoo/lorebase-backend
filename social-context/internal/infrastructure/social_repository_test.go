@@ -702,6 +702,80 @@ func TestSocialDynamoRepository_ListFollowing(t *testing.T) {
 	}
 }
 
+func TestSocialDynamoRepository_ListFollowing_ReturnsCursorPage(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			if params.Limit == nil || *params.Limit != 2 {
+				t.Fatalf("expected query limit 2 for page size 1, got %v", params.Limit)
+			}
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{
+				followTestItem("user1", "followed1"),
+				followTestItem("user1", "followed2"),
+			}}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	page, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 1, "")
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(page.Items) != 1 || !page.HasMore || page.NextCursor == "" {
+		t.Fatalf("unexpected page: %#v", page)
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers_RejectsInvalidCursor(t *testing.T) {
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, _ *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			t.Fatal("Query should not be called for invalid cursor")
+			return nil, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 1, "not base64!")
+	if err == nil || !strings.Contains(err.Error(), "invalid follow cursor") {
+		t.Fatalf("expected invalid follow cursor error, got %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowing_RejectsWrongUserCursor(t *testing.T) {
+	cursor := mustFollowCursor(t, followTestItem("other", "followed1"))
+	repo := &SocialDynamoRepository{client: &mockDynamoDB{}, tableName: "test-table"}
+
+	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 1, cursor)
+	if err == nil || !strings.Contains(err.Error(), "invalid follow cursor") {
+		t.Fatalf("expected invalid follow cursor error, got %v", err)
+	}
+}
+
+func TestSocialDynamoRepository_ListFollowers_AppliesDecodedCursor(t *testing.T) {
+	startKey := followTestItem("follower1", "user1")
+	cursor := mustFollowCursor(t, startKey)
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			for _, component := range []string{"PK", "SK", "GSI1PK", "GSI1SK"} {
+				got := params.ExclusiveStartKey[component].(*types.AttributeValueMemberS).Value
+				want := startKey[component].(*types.AttributeValueMemberS).Value
+				if got != want {
+					t.Fatalf("unexpected exclusive start key component %s: got %q want %q", component, got, want)
+				}
+			}
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{followTestItem("follower2", "user1")}}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	page, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 1, cursor)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(page.Items) != 1 || page.HasMore || page.NextCursor != "" {
+		t.Fatalf("unexpected page: %#v", page)
+	}
+}
+
 func TestSocialDynamoRepository_ListFollowers(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 	records := []followRelationshipRecord{
@@ -1072,8 +1146,8 @@ func TestSocialDynamoRepository_GetFeed_DynamoDBError(t *testing.T) {
 func TestSocialDynamoRepository_ListFollowing_DefaultLimit(t *testing.T) {
 	mock := &mockDynamoDB{
 		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
-			if params.Limit != nil && *params.Limit != 20 {
-				t.Errorf("expected default limit 20, got %d", *params.Limit)
+			if params.Limit != nil && *params.Limit != 21 {
+				t.Errorf("expected default query limit 21, got %d", *params.Limit)
 			}
 			return &dynamodb.QueryOutput{}, nil
 		},
@@ -1089,8 +1163,8 @@ func TestSocialDynamoRepository_ListFollowing_DefaultLimit(t *testing.T) {
 func TestSocialDynamoRepository_ListFollowers_DefaultLimit(t *testing.T) {
 	mock := &mockDynamoDB{
 		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
-			if params.Limit != nil && *params.Limit != 20 {
-				t.Errorf("expected default limit 20, got %d", *params.Limit)
+			if params.Limit != nil && *params.Limit != 21 {
+				t.Errorf("expected default query limit 21, got %d", *params.Limit)
 			}
 			return &dynamodb.QueryOutput{}, nil
 		},
@@ -1486,4 +1560,29 @@ func TestSocialDynamoRepository_ListActivityByUser(t *testing.T) {
 	if page.HasMore || page.NextCursor != "" || len(page.Items) != 0 {
 		t.Fatalf("unexpected final page: %#v", page)
 	}
+}
+
+func followTestItem(follower, followed string) map[string]types.AttributeValue {
+	return map[string]types.AttributeValue{
+		"PK":         &types.AttributeValueMemberS{Value: "USER#" + follower},
+		"SK":         &types.AttributeValueMemberS{Value: "FOLLOWING#" + followed},
+		"GSI1PK":     &types.AttributeValueMemberS{Value: "FOLLOWED#" + followed},
+		"GSI1SK":     &types.AttributeValueMemberS{Value: "FOLLOWED_AT#2026-05-24T00:00:00Z"},
+		"followerId": &types.AttributeValueMemberS{Value: follower},
+		"followedId": &types.AttributeValueMemberS{Value: followed},
+		"followedAt": &types.AttributeValueMemberS{Value: "2026-05-24T00:00:00Z"},
+	}
+}
+
+func mustFollowCursor(t *testing.T, key map[string]types.AttributeValue) string {
+	t.Helper()
+	plain := make(map[string]string, len(key))
+	for _, component := range []string{"PK", "SK", "GSI1PK", "GSI1SK"} {
+		plain[component] = key[component].(*types.AttributeValueMemberS).Value
+	}
+	b, err := json.Marshal(plain)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b)
 }

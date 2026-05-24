@@ -273,6 +273,10 @@ func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId value
 	if limit <= 0 {
 		limit = 20
 	}
+	exclusiveStartKey, err := decodeFollowCursor(cursor, "PK", fmt.Sprintf("USER#%s", userId.String()))
+	if err != nil {
+		return nil, err
+	}
 
 	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
 		TableName:              aws.String(r.tableName),
@@ -281,27 +285,24 @@ func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId value
 			":pk":       &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 			":skPrefix": &types.AttributeValueMemberS{Value: "FOLLOWING#"},
 		},
-		Limit: aws.Int32(int32(limit)),
+		Limit:             aws.Int32(int32(limit + 1)),
+		ExclusiveStartKey: exclusiveStartKey,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	var relationships []*entity.FollowRelationship
-	for _, item := range result.Items {
-		var record followRelationshipRecord
-		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
-			continue
-		}
-		relationships = append(relationships, record.toDomain())
-	}
-	return &ports.FollowPage{Items: relationships}, nil
+	return followPageFromItems(result.Items, limit)
 }
 
 // ListFollowers returns the list of users following the given user.
 func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 	if limit <= 0 {
 		limit = 20
+	}
+	exclusiveStartKey, err := decodeFollowCursor(cursor, "GSI1PK", fmt.Sprintf("FOLLOWED#%s", userId.String()))
+	if err != nil {
+		return nil, err
 	}
 
 	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
@@ -311,21 +312,83 @@ func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId value
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":gsi1pk": &types.AttributeValueMemberS{Value: fmt.Sprintf("FOLLOWED#%s", userId.String())},
 		},
-		Limit: aws.Int32(int32(limit)),
+		Limit:             aws.Int32(int32(limit + 1)),
+		ExclusiveStartKey: exclusiveStartKey,
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	var relationships []*entity.FollowRelationship
-	for _, item := range result.Items {
+	return followPageFromItems(result.Items, limit)
+}
+
+var followCursorKeyComponents = []string{"PK", "SK", "GSI1PK", "GSI1SK"}
+
+func followPageFromItems(rawItems []map[string]types.AttributeValue, limit int) (*ports.FollowPage, error) {
+	relationships := make([]*entity.FollowRelationship, 0, len(rawItems))
+	for _, item := range rawItems {
 		var record followRelationshipRecord
 		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
 			continue
 		}
 		relationships = append(relationships, record.toDomain())
 	}
-	return &ports.FollowPage{Items: relationships}, nil
+	hasMore := len(relationships) > limit
+	if hasMore {
+		relationships = relationships[:limit]
+	}
+	nextCursor := ""
+	if hasMore {
+		var err error
+		nextCursor, err = encodeFollowCursor(rawItems[limit-1])
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &ports.FollowPage{Items: relationships, NextCursor: nextCursor, HasMore: hasMore}, nil
+}
+
+func encodeFollowCursor(key map[string]types.AttributeValue) (string, error) {
+	plain := make(map[string]string, len(followCursorKeyComponents))
+	for _, component := range followCursorKeyComponents {
+		value, ok := key[component]
+		if !ok {
+			return "", fmt.Errorf("invalid follow cursor key: missing %s", component)
+		}
+		stringValue, ok := value.(*types.AttributeValueMemberS)
+		if !ok {
+			return "", fmt.Errorf("invalid follow cursor key: %s must be a string", component)
+		}
+		plain[component] = stringValue.Value
+	}
+	b, _ := json.Marshal(plain)
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func decodeFollowCursor(cursor, ownerComponent, expectedOwner string) (map[string]types.AttributeValue, error) {
+	if cursor == "" {
+		return nil, nil
+	}
+	b, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return nil, fmt.Errorf("invalid follow cursor: malformed base64")
+	}
+	var plain map[string]string
+	if err := json.Unmarshal(b, &plain); err != nil {
+		return nil, fmt.Errorf("invalid follow cursor: malformed JSON")
+	}
+	key := make(map[string]types.AttributeValue, len(followCursorKeyComponents))
+	for _, component := range followCursorKeyComponents {
+		value, ok := plain[component]
+		if !ok {
+			return nil, fmt.Errorf("invalid follow cursor: missing %s", component)
+		}
+		key[component] = &types.AttributeValueMemberS{Value: value}
+	}
+	if plain[ownerComponent] != expectedOwner {
+		return nil, fmt.Errorf("invalid follow cursor: cursor does not belong to requested user")
+	}
+	return key, nil
 }
 
 // CountFollowing returns the number of users that the given user follows.
