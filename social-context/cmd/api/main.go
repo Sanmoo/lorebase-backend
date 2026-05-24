@@ -497,6 +497,7 @@ func handleListFollowing(ctx context.Context, authenticatedUserID, targetUserID 
 	input := application.ListFollowingInput{
 		UserId: valueobject.NewUserId(targetUserID),
 		Limit:  limit,
+		Cursor: params["cursor"],
 	}
 
 	output, err := listFollowingUC.Execute(ctx, input)
@@ -506,14 +507,14 @@ func handleListFollowing(ctx context.Context, authenticatedUserID, targetUserID 
 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
-		items[i] = followRelationshipResponseDTO(rel)
-		items[i]["userId"] = rel.FollowedId.String()
+		items[i] = followListItemDTO(ctx, authenticatedUserID, rel.FollowedId)
 	}
 
-	hasMore := len(output.Items) >= limit
 	return successResponse(map[string]interface{}{
-		"items":   items,
-		"hasMore": hasMore,
+		"items":      items,
+		"nextCursor": output.NextCursor,
+		"hasMore":    output.HasMore,
+		"limit":      limit,
 	})
 }
 
@@ -524,6 +525,7 @@ func handleListFollowers(ctx context.Context, authenticatedUserID, targetUserID 
 	input := application.ListFollowersInput{
 		UserId: valueobject.NewUserId(targetUserID),
 		Limit:  limit,
+		Cursor: params["cursor"],
 	}
 
 	output, err := listFollowersUC.Execute(ctx, input)
@@ -533,14 +535,14 @@ func handleListFollowers(ctx context.Context, authenticatedUserID, targetUserID 
 
 	items := make([]map[string]interface{}, len(output.Items))
 	for i, rel := range output.Items {
-		items[i] = followRelationshipResponseDTO(rel)
-		items[i]["userId"] = rel.FollowerId.String()
+		items[i] = followListItemDTO(ctx, authenticatedUserID, rel.FollowerId)
 	}
 
-	hasMore := len(output.Items) >= limit
 	return successResponse(map[string]interface{}{
-		"items":   items,
-		"hasMore": hasMore,
+		"items":      items,
+		"nextCursor": output.NextCursor,
+		"hasMore":    output.HasMore,
+		"limit":      limit,
 	})
 }
 
@@ -780,6 +782,28 @@ func followRelationshipResponseDTO(rel *entity.FollowRelationship) map[string]in
 		"followedId": rel.FollowedId.String(),
 		"followedAt": rel.FollowedAt,
 	}
+}
+
+func followListItemDTO(ctx context.Context, authenticatedUserID string, listedUserID valueobject.UserId) map[string]interface{} {
+	item := map[string]interface{}{
+		"userId":      listedUserID.String(),
+		"username":    "",
+		"displayName": "",
+		"avatarUrl":   "",
+		"isFollowing": false,
+	}
+
+	profile, err := repo.GetProfile(ctx, listedUserID)
+	if err == nil && (profile.IsPublic || listedUserID.String() == authenticatedUserID) {
+		item["displayName"] = profile.DisplayName
+		item["avatarUrl"] = profile.AvatarUrl
+	}
+
+	isFollowing, err := repo.IsFollowing(ctx, valueobject.NewUserId(authenticatedUserID), listedUserID)
+	if err == nil {
+		item["isFollowing"] = isFollowing
+	}
+	return item
 }
 
 func mediaDetailsWithFeedFallback(event *entity.ActivityEvent, found map[string]ports.MediaDetails) ports.MediaDetails {
