@@ -31,15 +31,15 @@ func (uc *GetFeedUseCase) Execute(ctx context.Context, input GetFeedInput) (*Get
 	if input.Limit == 0 {
 		input.Limit = 20
 	}
-	following, err := uc.repo.ListFollowing(ctx, input.UserId, 1000)
+	following, err := uc.repo.ListFollowing(ctx, input.UserId, 1000, "")
 	if err != nil {
 		return nil, err
 	}
-	if len(following) == 0 {
+	if len(following.Items) == 0 {
 		return &GetFeedOutput{Items: []*entity.ActivityEvent{}, HasMore: false}, nil
 	}
-	followedIds := make([]valueobject.UserId, len(following))
-	for i, f := range following {
+	followedIds := make([]valueobject.UserId, len(following.Items))
+	for i, f := range following.Items {
 		followedIds[i] = f.FollowedId
 	}
 	fetchLimit := input.Limit + input.Offset + 1

@@ -7,20 +7,21 @@ import (
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
 )
 
 func TestGetFeedUseCase_WithFollows(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-2")},
-			}, nil
+			}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			if len(followedIds) == 0 {
@@ -59,11 +60,11 @@ func TestGetFeedUseCase_NoFollows(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{}, nil
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -84,7 +85,7 @@ func TestGetFeedUseCase_ListFollowingError(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			return nil, fmt.Errorf("db error")
 		},
 	}
@@ -100,10 +101,10 @@ func TestGetFeedUseCase_GetFeedError(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
-			}, nil
+			}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return nil, fmt.Errorf("db error")
@@ -121,10 +122,10 @@ func TestGetFeedUseCase_NilEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
-			}, nil
+			}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return nil, nil
@@ -148,11 +149,11 @@ func TestGetFeedUseCase_DefaultLimit(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{}, nil
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -170,13 +171,13 @@ func TestGetFeedUseCase_DefaultLimitWithManyEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
-			}, nil
+			}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			if len(followedIds) == 0 {
@@ -212,10 +213,10 @@ func TestGetFeedUseCase_HasMoreExactLimit(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")},
-			}, nil
+			}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			// Return exactly `limit` events
@@ -247,8 +248,8 @@ func TestGetFeedUseCase_HasMoreExactLimit(t *testing.T) {
 func TestGetFeedUseCase_OffsetBeyondEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return []*entity.ActivityEvent{{EventId: valueobject.NewEventId(), UserId: valueobject.NewUserId("followed-1")}}, nil
@@ -267,8 +268,8 @@ func TestGetFeedUseCase_OffsetBeyondEvents(t *testing.T) {
 func TestGetFeedUseCase_OffsetSlicesEvents(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return []*entity.ActivityEvent{
@@ -290,8 +291,8 @@ func TestGetFeedUseCase_OffsetSlicesEvents(t *testing.T) {
 func TestGetFeedUseCase_UsesLimitPlusOffsetPlusOneFetchLimit(t *testing.T) {
 	userId := valueobject.NewUserId("user-fetch-limit")
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			if limit != 5 {
@@ -325,8 +326,8 @@ func TestGetFeedUseCase_UsesLimitPlusOffsetPlusOneFetchLimit(t *testing.T) {
 func TestGetFeedUseCase_OffsetPageExactLimitIsFinalPage(t *testing.T) {
 	userId := valueobject.NewUserId("user-offset-final")
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return []*entity.ActivityEvent{
@@ -351,8 +352,8 @@ func TestGetFeedUseCase_OffsetPageExactLimitIsFinalPage(t *testing.T) {
 func TestGetFeedUseCase_OffsetEqualEventCountReturnsEmpty(t *testing.T) {
 	userId := valueobject.NewUserId("user-offset-equal")
 	mockRepo := &mockSocialRepository{
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{{FollowerId: userId, FollowedId: valueobject.NewUserId("followed-1")}}}, nil
 		},
 		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
 			return []*entity.ActivityEvent{
