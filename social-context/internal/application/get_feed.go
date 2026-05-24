@@ -35,7 +35,7 @@ func (uc *GetFeedUseCase) Execute(ctx context.Context, input GetFeedInput) (*Get
 	if err != nil {
 		return nil, err
 	}
-	if len(following.Items) == 0 {
+	if following == nil || len(following.Items) == 0 {
 		return &GetFeedOutput{Items: []*entity.ActivityEvent{}, HasMore: false}, nil
 	}
 	followedIds := make([]valueobject.UserId, len(following.Items))

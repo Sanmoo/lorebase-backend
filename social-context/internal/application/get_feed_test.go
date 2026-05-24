@@ -81,6 +81,42 @@ func TestGetFeedUseCase_NoFollows(t *testing.T) {
 	}
 }
 
+func TestGetFeedUseCase_NilFollowingPageTreatsAsNoFollows(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	getFeedCalled := false
+
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			if limit != 1000 {
+				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
+			}
+			return nil, nil
+		},
+		getFeedFn: func(_ context.Context, followedIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+			getFeedCalled = true
+			return nil, nil
+		},
+	}
+
+	uc := NewGetFeedUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), GetFeedInput{UserId: userId, Limit: 20})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if getFeedCalled {
+		t.Error("expected GetFeed not to be called when following page is nil")
+	}
+	if result.Items == nil {
+		t.Error("expected non-nil Items")
+	}
+	if len(result.Items) != 0 {
+		t.Errorf("expected 0 feed items, got %d", len(result.Items))
+	}
+	if result.HasMore {
+		t.Error("expected HasMore to be false for nil following page")
+	}
+}
+
 func TestGetFeedUseCase_ListFollowingError(t *testing.T) {
 	userId := valueobject.NewUserId("user-1")
 

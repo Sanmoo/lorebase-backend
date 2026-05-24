@@ -90,6 +90,49 @@ func TestDiscoverUsersUseCase(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_NilFollowingPageTreatsAsNoFollows(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			if limit != 1000 {
+				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
+			}
+			return nil, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+	}
+
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected 1 discover item when nil following page is treated as no follows, got %d", len(result.Items))
+	}
+	if result.Items[0].UserId.String() != "alice" {
+		t.Fatalf("expected alice, got %s", result.Items[0].UserId.String())
+	}
+	if result.HasMore {
+		t.Error("expected HasMore to be false")
+	}
+}
+
 func TestDiscoverUsersUseCase_UsesBatchSummariesForCandidates(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 	aliceId := valueobject.NewUserId("alice")

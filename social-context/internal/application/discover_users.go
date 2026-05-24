@@ -157,8 +157,10 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 		return nil, fmt.Errorf("discover users: %w", err)
 	}
 	followingSet := make(map[string]bool)
-	for _, f := range following.Items {
-		followingSet[f.FollowedId.String()] = true
+	if following != nil {
+		for _, f := range following.Items {
+			followingSet[f.FollowedId.String()] = true
+		}
 	}
 
 	var filtered []DiscoverItem
