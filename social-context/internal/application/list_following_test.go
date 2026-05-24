@@ -53,3 +53,22 @@ func TestListFollowingUseCase_RepoError(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 }
+
+func TestListFollowingUseCase_NilPageReturnsEmptyOutput(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+
+	mockRepo := &mockSocialRepository{
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return nil, nil
+		},
+	}
+
+	uc := NewListFollowingUseCase(mockRepo)
+	result, err := uc.Execute(context.Background(), ListFollowingInput{UserId: userId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if result == nil || result.Items == nil || len(result.Items) != 0 || result.NextCursor != "" || result.HasMore {
+		t.Fatalf("unexpected result: %#v", result)
+	}
+}

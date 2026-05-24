@@ -33,5 +33,8 @@ func (uc *ListFollowersUseCase) Execute(ctx context.Context, input ListFollowers
 	if err != nil {
 		return nil, err
 	}
+	if page == nil {
+		return &ListFollowersOutput{Items: []*entity.FollowRelationship{}}, nil
+	}
 	return &ListFollowersOutput{Items: page.Items, NextCursor: page.NextCursor, HasMore: page.HasMore}, nil
 }

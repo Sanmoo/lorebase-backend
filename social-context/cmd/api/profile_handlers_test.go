@@ -41,11 +41,11 @@ func (r *handlerRepo) Unfollow(ctx context.Context, followerId, followedId value
 func (r *handlerRepo) IsFollowing(ctx context.Context, followerId, followedId valueobject.UserId) (bool, error) {
 	return false, nil
 }
-func (r *handlerRepo) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-	return nil, nil
+func (r *handlerRepo) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return &ports.FollowPage{}, nil
 }
-func (r *handlerRepo) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-	return nil, nil
+func (r *handlerRepo) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return &ports.FollowPage{}, nil
 }
 func (r *handlerRepo) CountFollowing(ctx context.Context, userId valueobject.UserId) (int, error) {
 	return 0, nil

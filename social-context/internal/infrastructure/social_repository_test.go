@@ -693,12 +693,12 @@ func TestSocialDynamoRepository_ListFollowing(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10)
+	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(rels) != 2 {
-		t.Errorf("expected 2 relationships, got %d", len(rels))
+	if len(rels.Items) != 2 {
+		t.Errorf("expected 2 relationships, got %d", len(rels.Items))
 	}
 }
 
@@ -731,12 +731,12 @@ func TestSocialDynamoRepository_ListFollowers(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10)
+	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(rels) != 2 {
-		t.Errorf("expected 2 followers, got %d", len(rels))
+	if len(rels.Items) != 2 {
+		t.Errorf("expected 2 followers, got %d", len(rels.Items))
 	}
 }
 
@@ -980,7 +980,7 @@ func TestSocialDynamoRepository_ListFollowing_DynamoDBError(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10)
+	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 10, "")
 	if err == nil {
 		t.Fatal("expected dynamodb error, got nil")
 	}
@@ -994,7 +994,7 @@ func TestSocialDynamoRepository_ListFollowers_DynamoDBError(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10)
+	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 10, "")
 	if err == nil {
 		t.Fatal("expected dynamodb error, got nil")
 	}
@@ -1080,7 +1080,7 @@ func TestSocialDynamoRepository_ListFollowing_DefaultLimit(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 0)
+	_, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 0, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1097,7 +1097,7 @@ func TestSocialDynamoRepository_ListFollowers_DefaultLimit(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 0)
+	_, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("user1"), 0, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
@@ -1182,12 +1182,12 @@ func TestSocialDynamoRepository_ListFollowing_UnmarshalContinue(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("u1"), 10)
+	rels, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("u1"), 10, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(rels) != 1 {
-		t.Errorf("expected 1 relationship (invalid skipped), got %d", len(rels))
+	if len(rels.Items) != 1 {
+		t.Errorf("expected 1 relationship (invalid skipped), got %d", len(rels.Items))
 	}
 }
 
@@ -1248,12 +1248,12 @@ func TestSocialDynamoRepository_ListFollowers_UnmarshalContinue(t *testing.T) {
 	}
 	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
 
-	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("u1"), 10)
+	rels, err := repo.ListFollowers(context.Background(), valueobject.NewUserId("u1"), 10, "")
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if len(rels) != 1 {
-		t.Errorf("expected 1 follower (invalid skipped), got %d", len(rels))
+	if len(rels.Items) != 1 {
+		t.Errorf("expected 1 follower (invalid skipped), got %d", len(rels.Items))
 	}
 }
 

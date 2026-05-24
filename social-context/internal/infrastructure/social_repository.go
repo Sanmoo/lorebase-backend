@@ -269,7 +269,7 @@ func (r *SocialDynamoRepository) IsFollowing(ctx context.Context, followerId, fo
 }
 
 // ListFollowing returns the list of users that the given user follows.
-func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -295,11 +295,11 @@ func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId value
 		}
 		relationships = append(relationships, record.toDomain())
 	}
-	return relationships, nil
+	return &ports.FollowPage{Items: relationships}, nil
 }
 
 // ListFollowers returns the list of users following the given user.
-func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -325,7 +325,7 @@ func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId value
 		}
 		relationships = append(relationships, record.toDomain())
 	}
-	return relationships, nil
+	return &ports.FollowPage{Items: relationships}, nil
 }
 
 // CountFollowing returns the number of users that the given user follows.
