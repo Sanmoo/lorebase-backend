@@ -304,3 +304,66 @@ Funcionalidade: Social Features
       "hasMore": false
     }
     """
+  Cenário: Seguindo retorna perfis públicos enriquecidos com paginação por cursor
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que eu sigo usuários públicos suficientes para paginar
+    Quando faço `GET /users/me/following?limit=1`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "displayName": "<any-string>",
+          "avatarUrl": "<any-string>",
+          "isFollowing": true
+        }
+      ],
+      "nextCursor": "<any-string>",
+      "hasMore": true,
+      "limit": 1
+    }
+    """
+    E obtenho o `userId` do primeiro item como `firstFollowingUserId`
+    E obtenho o campo `nextCursor` como `followingCursor`
+    Quando faço `GET /users/me/following?limit=1&cursor=<followingCursor>`
+    Então o status é `200`
+    E o primeiro item não tem `userId` igual a `firstFollowingUserId`
+
+  Cenário: Seguidores retornam perfis públicos enriquecidos
+    Dado que existe um seguidor público para o usuário atual
+    Quando faço `GET /users/me/followers?limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "displayName": "Seguidor Público",
+          "avatarUrl": "<any-string>",
+          "isFollowing": false
+        }
+      ],
+      "hasMore": false
+    }
+    """
+
+  Cenário: Seguidores privados não são enriquecidos para outro usuário
+    Dado que existe um seguidor privado para o usuário atual
+    Quando faço `GET /users/me/followers?limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "userId": "<any-string>",
+          "displayName": "",
+          "avatarUrl": ""
+        }
+      ]
+    }
+    """
