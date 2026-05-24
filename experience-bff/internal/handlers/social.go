@@ -331,22 +331,6 @@ func extractUserIDFromPath(rawPath, prefix, suffix string) string {
 	return trimmed
 }
 
-func parsePageAndLimit(request events.APIGatewayV2HTTPRequest) (int, int) {
-	page := 1
-	if pageStr := request.QueryStringParameters["page"]; pageStr != "" {
-		if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 10
-	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-			limit = l
-		}
-	}
-	return page, limit
-}
-
 func (h *SocialHandler) internalError(msg string, err error) events.APIGatewayV2HTTPResponse {
 	return httputil.InternalErrorResponseV2(h.log, msg, err)
 }
