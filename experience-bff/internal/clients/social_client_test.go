@@ -189,15 +189,16 @@ func TestSocialClient_Unfollow_Error(t *testing.T) {
 func TestSocialClient_ListFollowing(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/follows/user-1/following", r.URL.Path)
-		assert.Equal(t, "1", r.URL.Query().Get("page"))
+		assert.Equal(t, "", r.URL.Query().Get("page"))
 		assert.Equal(t, "10", r.URL.Query().Get("limit"))
+		assert.Equal(t, "cursor-1", r.URL.Query().Get("cursor"))
 
 		resp := ListResponse{
 			Items: []FollowItem{
 				{UserId: "u-2", Username: "user2", IsFollowing: true},
 			},
-			TotalCount: 1,
-			Page:       1,
+			NextCursor: "cursor-2",
+			HasMore:    true,
 			Limit:      10,
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -208,21 +209,23 @@ func TestSocialClient_ListFollowing(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	result, err := client.ListFollowing(context.Background(), "user-1", 1, 10, "token")
+	result, err := client.ListFollowing(context.Background(), "user-1", 10, "cursor-1", "token")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
 	assert.Equal(t, "u-2", result.Items[0].UserId)
-	assert.Equal(t, 1, result.TotalCount)
+	assert.Equal(t, "cursor-2", result.NextCursor)
+	assert.True(t, result.HasMore)
 }
 
 func TestSocialClient_ListFollowing_DefaultPagination(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/follows/user-1/following", r.URL.Path)
-		// When page/limit are 0, no query params should be set
+		// When limit/cursor are empty, no query params should be set
 		assert.Equal(t, "", r.URL.Query().Get("page"))
 		assert.Equal(t, "", r.URL.Query().Get("limit"))
-		resp := ListResponse{Items: []FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}
+		assert.Equal(t, "", r.URL.Query().Get("cursor"))
+		resp := ListResponse{Items: []FollowItem{}, Limit: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -231,7 +234,7 @@ func TestSocialClient_ListFollowing_DefaultPagination(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	result, err := client.ListFollowing(context.Background(), "user-1", 0, 0, "token")
+	result, err := client.ListFollowing(context.Background(), "user-1", 0, "", "token")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -239,15 +242,16 @@ func TestSocialClient_ListFollowing_DefaultPagination(t *testing.T) {
 func TestSocialClient_ListFollowers(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/follows/user-1/followers", r.URL.Path)
-		assert.Equal(t, "1", r.URL.Query().Get("page"))
+		assert.Equal(t, "", r.URL.Query().Get("page"))
 		assert.Equal(t, "20", r.URL.Query().Get("limit"))
+		assert.Equal(t, "cursor-1", r.URL.Query().Get("cursor"))
 
 		resp := ListResponse{
 			Items: []FollowItem{
 				{UserId: "u-3", Username: "user3", IsFollowing: false},
 			},
-			TotalCount: 1,
-			Page:       1,
+			NextCursor: "cursor-2",
+			HasMore:    true,
 			Limit:      20,
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -258,7 +262,7 @@ func TestSocialClient_ListFollowers(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	result, err := client.ListFollowers(context.Background(), "user-1", 1, 20, "token")
+	result, err := client.ListFollowers(context.Background(), "user-1", 20, "cursor-1", "token")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
@@ -270,7 +274,7 @@ func TestSocialClient_ListFollowers_DefaultPagination(t *testing.T) {
 		assert.Equal(t, "/follows/user-1/followers", r.URL.Path)
 		assert.Equal(t, "", r.URL.Query().Get("page"))
 		assert.Equal(t, "", r.URL.Query().Get("limit"))
-		resp := ListResponse{Items: []FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}
+		resp := ListResponse{Items: []FollowItem{}, Limit: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -279,7 +283,7 @@ func TestSocialClient_ListFollowers_DefaultPagination(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	result, err := client.ListFollowers(context.Background(), "user-1", 0, 0, "token")
+	result, err := client.ListFollowers(context.Background(), "user-1", 0, "", "token")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -293,7 +297,7 @@ func TestSocialClient_ListFollowing_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	_, err := client.ListFollowing(context.Background(), "user-1", 1, 10, "token")
+	_, err := client.ListFollowing(context.Background(), "user-1", 10, "", "token")
 	assert.Error(t, err)
 }
 
@@ -306,7 +310,7 @@ func TestSocialClient_ListFollowers_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	_, err := client.ListFollowers(context.Background(), "user-1", 1, 10, "token")
+	_, err := client.ListFollowers(context.Background(), "user-1", 10, "", "token")
 	assert.Error(t, err)
 }
 
@@ -464,7 +468,7 @@ func TestSocialClient_ListFollowing_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	_, err := client.ListFollowing(context.Background(), "user-1", 1, 10, "token")
+	_, err := client.ListFollowing(context.Background(), "user-1", 10, "", "token")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse following list response")
 }
@@ -479,7 +483,7 @@ func TestSocialClient_ListFollowers_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewSocialClient(lambdaClient, ts.URL)
 
-	_, err := client.ListFollowers(context.Background(), "user-1", 1, 10, "token")
+	_, err := client.ListFollowers(context.Background(), "user-1", 10, "", "token")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "failed to parse followers list response")
 }

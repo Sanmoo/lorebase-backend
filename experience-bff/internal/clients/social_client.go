@@ -97,13 +97,13 @@ func (c *SocialClient) Unfollow(ctx context.Context, userId, authToken string) e
 }
 
 // ListFollowing retrieves the list of users that a user follows.
-func (c *SocialClient) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error) {
+func (c *SocialClient) ListFollowing(ctx context.Context, userId string, limit int, cursor, authToken string) (*ListResponse, error) {
 	queryParams := map[string]string{}
-	if page > 0 {
-		queryParams["page"] = strconv.Itoa(page)
-	}
 	if limit > 0 {
 		queryParams["limit"] = strconv.Itoa(limit)
+	}
+	if cursor != "" {
+		queryParams["cursor"] = cursor
 	}
 
 	hdrs := map[string]string{}
@@ -125,13 +125,13 @@ func (c *SocialClient) ListFollowing(ctx context.Context, userId string, page, l
 }
 
 // ListFollowers retrieves the list of followers for a user.
-func (c *SocialClient) ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error) {
+func (c *SocialClient) ListFollowers(ctx context.Context, userId string, limit int, cursor, authToken string) (*ListResponse, error) {
 	queryParams := map[string]string{}
-	if page > 0 {
-		queryParams["page"] = strconv.Itoa(page)
-	}
 	if limit > 0 {
 		queryParams["limit"] = strconv.Itoa(limit)
+	}
+	if cursor != "" {
+		queryParams["cursor"] = cursor
 	}
 
 	hdrs := map[string]string{}

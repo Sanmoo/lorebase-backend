@@ -44,16 +44,16 @@ func (m *MockSocialOperator) Unfollow(ctx context.Context, userId, authToken str
 	return args.Error(0)
 }
 
-func (m *MockSocialOperator) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
-	args := m.Called(ctx, userId, page, limit, authToken)
+func (m *MockSocialOperator) ListFollowing(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ListResponse, error) {
+	args := m.Called(ctx, userId, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
 	return args.Get(0).(*clients.ListResponse), args.Error(1)
 }
 
-func (m *MockSocialOperator) ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
-	args := m.Called(ctx, userId, page, limit, authToken)
+func (m *MockSocialOperator) ListFollowers(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ListResponse, error) {
+	args := m.Called(ctx, userId, limit, cursor, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -305,10 +305,10 @@ func TestSocialHandler_HandleUnfollow_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowing_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowing", mock.Anything, "user-1", 1, 10, "tok").
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 10, "", "tok").
 		Return(&clients.ListResponse{
 			Items:      []clients.FollowItem{{UserId: "u-2", Username: "user2"}},
-			TotalCount: 1, Page: 1, Limit: 10,
+			NextCursor: "cursor-2", HasMore: true, Limit: 10,
 		}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -327,6 +327,8 @@ func TestSocialHandler_HandleListFollowing_Success(t *testing.T) {
 	var list clients.ListResponse
 	json.Unmarshal([]byte(resp.Body), &list)
 	assert.Len(t, list.Items, 1)
+	assert.Equal(t, "cursor-2", list.NextCursor)
+	assert.True(t, list.HasMore)
 }
 
 func TestSocialHandler_HandleListFollowing_MissingID(t *testing.T) {
@@ -338,8 +340,8 @@ func TestSocialHandler_HandleListFollowing_MissingID(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowing_WithPagination(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowing", mock.Anything, "user-1", 2, 20, "tok").
-		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 2, Limit: 20}, nil)
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 20, "cursor-1", "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, NextCursor: "cursor-2", HasMore: true, Limit: 20}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -350,7 +352,7 @@ func TestSocialHandler_HandleListFollowing_WithPagination(t *testing.T) {
 			},
 		},
 		RawPath:               "/users/user-1/following",
-		QueryStringParameters: map[string]string{"page": "2", "limit": "20"},
+		QueryStringParameters: map[string]string{"cursor": "cursor-1", "limit": "20"},
 	}
 	resp, _ := h.HandleListFollowing(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -360,10 +362,10 @@ func TestSocialHandler_HandleListFollowing_WithPagination(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowers_Success(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowers", mock.Anything, "user-1", 1, 10, "tok").
+	mockClient.On("ListFollowers", mock.Anything, "user-1", 10, "", "tok").
 		Return(&clients.ListResponse{
 			Items:      []clients.FollowItem{{UserId: "u-3", Username: "user3"}},
-			TotalCount: 1, Page: 1, Limit: 10,
+			NextCursor: "cursor-2", HasMore: true, Limit: 10,
 		}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -390,8 +392,8 @@ func TestSocialHandler_HandleListFollowers_MissingID(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowing_MeUsesAuthenticatedUser(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowing", mock.Anything, "auth-user", 1, 10, "tok").
-		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	mockClient.On("ListFollowing", mock.Anything, "auth-user", 10, "", "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, Limit: 10}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -410,8 +412,8 @@ func TestSocialHandler_HandleListFollowing_MeUsesAuthenticatedUser(t *testing.T)
 
 func TestSocialHandler_HandleListFollowers_MeUsesAuthenticatedUser(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowers", mock.Anything, "auth-user", 1, 10, "tok").
-		Return(&clients.ListResponse{Items: []clients.FollowItem{}, TotalCount: 0, Page: 1, Limit: 10}, nil)
+	mockClient.On("ListFollowers", mock.Anything, "auth-user", 10, "", "tok").
+		Return(&clients.ListResponse{Items: []clients.FollowItem{}, Limit: 10}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -625,7 +627,7 @@ func TestSocialHandler_HandleUnfollow_MissingTargetUserID(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowing_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowing", mock.Anything, "user-1", 1, 10, "").
+	mockClient.On("ListFollowing", mock.Anything, "user-1", 10, "", "").
 		Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -639,7 +641,7 @@ func TestSocialHandler_HandleListFollowing_ClientError(t *testing.T) {
 
 func TestSocialHandler_HandleListFollowers_ClientError(t *testing.T) {
 	mockClient := new(MockSocialOperator)
-	mockClient.On("ListFollowers", mock.Anything, "user-1", 1, 10, "").
+	mockClient.On("ListFollowers", mock.Anything, "user-1", 10, "", "").
 		Return(nil, assert.AnError)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{

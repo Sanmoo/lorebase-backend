@@ -146,8 +146,8 @@ func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.
 		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
 	}
 
-	page, limit := parsePageAndLimit(request)
-	result, err := h.client.ListFollowing(ctx, userId, page, limit, authToken)
+	limit := parseLimit(request, 10)
+	result, err := h.client.ListFollowing(ctx, userId, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("list following failed", err), nil
 	}
@@ -175,8 +175,8 @@ func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.
 		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
 	}
 
-	page, limit := parsePageAndLimit(request)
-	result, err := h.client.ListFollowers(ctx, userId, page, limit, authToken)
+	limit := parseLimit(request, 10)
+	result, err := h.client.ListFollowers(ctx, userId, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("list followers failed", err), nil
 	}

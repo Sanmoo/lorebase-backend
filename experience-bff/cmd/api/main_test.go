@@ -42,11 +42,11 @@ func (f *fakeSocialOperator) Unfollow(ctx context.Context, userId, authToken str
 	return nil
 }
 
-func (f *fakeSocialOperator) ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
+func (f *fakeSocialOperator) ListFollowing(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ListResponse, error) {
 	return &clients.ListResponse{Items: []clients.FollowItem{}}, nil
 }
 
-func (f *fakeSocialOperator) ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*clients.ListResponse, error) {
+func (f *fakeSocialOperator) ListFollowers(ctx context.Context, userId string, limit int, cursor, authToken string) (*clients.ListResponse, error) {
 	return &clients.ListResponse{Items: []clients.FollowItem{}}, nil
 }
 

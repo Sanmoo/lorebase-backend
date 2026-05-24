@@ -30,8 +30,8 @@ type SocialOperator interface {
 	UpdateProfile(ctx context.Context, body UpdateProfileBody, authToken string) (*ProfileResponse, error)
 	Follow(ctx context.Context, userId, authToken string) error
 	Unfollow(ctx context.Context, userId, authToken string) error
-	ListFollowing(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error)
-	ListFollowers(ctx context.Context, userId string, page, limit int, authToken string) (*ListResponse, error)
+	ListFollowing(ctx context.Context, userId string, limit int, cursor, authToken string) (*ListResponse, error)
+	ListFollowers(ctx context.Context, userId string, limit int, cursor, authToken string) (*ListResponse, error)
 	GetFeed(ctx context.Context, limit int, cursor, authToken string) (*FeedResponse, error)
 	Discover(ctx context.Context, limit int, cursor, authToken string) (*DiscoveryResponse, error)
 	GetProfileActivity(ctx context.Context, userId string, limit int, cursor, authToken string) (*ProfileActivityResponse, error)
@@ -73,8 +73,8 @@ type FollowItem struct {
 // ListResponse is the response for list endpoints (following/followers).
 type ListResponse struct {
 	Items      []FollowItem `json:"items"`
-	TotalCount int          `json:"totalCount"`
-	Page       int          `json:"page"`
+	NextCursor string       `json:"nextCursor"`
+	HasMore    bool         `json:"hasMore"`
 	Limit      int          `json:"limit"`
 }
 
