@@ -4,11 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
 
-	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/application"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
@@ -30,7 +30,7 @@ func (r *followListRepo) ListFollowing(ctx context.Context, userId valueobject.U
 	r.seenCursor = cursor
 	r.seenLimit = limit
 	if cursor == "bad-cursor" {
-		return nil, sharederrors.NewValidation("cursor", "invalid follow cursor")
+		return nil, fmt.Errorf("invalid follow cursor: malformed base64")
 	}
 	return r.followingPage, nil
 }
@@ -39,7 +39,7 @@ func (r *followListRepo) ListFollowers(ctx context.Context, userId valueobject.U
 	r.seenCursor = cursor
 	r.seenLimit = limit
 	if cursor == "bad-cursor" {
-		return nil, sharederrors.NewValidation("cursor", "invalid follow cursor")
+		return nil, fmt.Errorf("invalid follow cursor: malformed base64")
 	}
 	return r.followersPage, nil
 }
@@ -154,6 +154,20 @@ func TestHandleListFollowing_InvalidCursorReturnsValidationError(t *testing.T) {
 	r := &followListRepo{handlerRepo: handlerRepo{profiles: map[string]*aggregate.UserProfile{}}, followingPage: &ports.FollowPage{}, isFollowing: map[string]bool{}, isFollowingErr: map[string]error{}}
 	setupFollowListTest(r)
 	req := authorizedRequest("/follows/target-user/following", http.MethodGet)
+	req.RawQueryString = "cursor=bad-cursor"
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d body=%s", resp.StatusCode, resp.Body)
+	}
+	if !json.Valid([]byte(resp.Body)) || !strings.Contains(resp.Body, "VALIDATION_ERROR") {
+		t.Fatalf("expected validation body, got %s", resp.Body)
+	}
+}
+
+func TestHandleListFollowers_InvalidCursorReturnsValidationError(t *testing.T) {
+	r := &followListRepo{handlerRepo: handlerRepo{profiles: map[string]*aggregate.UserProfile{}}, followersPage: &ports.FollowPage{}, isFollowing: map[string]bool{}, isFollowingErr: map[string]error{}}
+	setupFollowListTest(r)
+	req := authorizedRequest("/follows/target-user/followers", http.MethodGet)
 	req.RawQueryString = "cursor=bad-cursor"
 	resp := handleHTTP(context.Background(), req)
 	if resp.StatusCode != http.StatusBadRequest {

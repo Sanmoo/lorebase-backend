@@ -865,6 +865,10 @@ func successResponse(data interface{}) events.APIGatewayV2HTTPResponse {
 }
 
 func mapErrorResponse(err error) events.APIGatewayV2HTTPResponse {
+	if strings.Contains(err.Error(), "invalid follow cursor") {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", err.Error())
+	}
+
 	var de *sharperrors.DomainError
 	if errors.As(err, &de) {
 		switch de.Code {
