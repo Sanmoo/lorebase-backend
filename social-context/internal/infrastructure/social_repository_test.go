@@ -750,6 +750,37 @@ func TestSocialDynamoRepository_ListFollowing_RejectsWrongUserCursor(t *testing.
 	}
 }
 
+func TestSocialDynamoRepository_ListFollowing_AppliesDecodedCursorWithTableKeyOnly(t *testing.T) {
+	startKey := followTestItem("user1", "followed1")
+	cursor := mustFollowCursor(t, startKey)
+	mock := &mockDynamoDB{
+		queryFn: func(_ context.Context, params *dynamodb.QueryInput, _ ...func(*dynamodb.Options)) (*dynamodb.QueryOutput, error) {
+			for _, component := range []string{"PK", "SK"} {
+				got := params.ExclusiveStartKey[component].(*types.AttributeValueMemberS).Value
+				want := startKey[component].(*types.AttributeValueMemberS).Value
+				if got != want {
+					t.Fatalf("unexpected exclusive start key component %s: got %q want %q", component, got, want)
+				}
+			}
+			for _, component := range []string{"GSI1PK", "GSI1SK"} {
+				if _, ok := params.ExclusiveStartKey[component]; ok {
+					t.Fatalf("base table following query must not include %s in exclusive start key: %#v", component, params.ExclusiveStartKey)
+				}
+			}
+			return &dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{followTestItem("user1", "followed2")}}, nil
+		},
+	}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	page, err := repo.ListFollowing(context.Background(), valueobject.NewUserId("user1"), 1, cursor)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(page.Items) != 1 || page.HasMore || page.NextCursor != "" {
+		t.Fatalf("unexpected page: %#v", page)
+	}
+}
+
 func TestSocialDynamoRepository_ListFollowers_AppliesDecodedCursor(t *testing.T) {
 	startKey := followTestItem("follower1", "user1")
 	cursor := mustFollowCursor(t, startKey)

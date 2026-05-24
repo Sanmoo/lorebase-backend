@@ -273,7 +273,7 @@ func (r *SocialDynamoRepository) ListFollowing(ctx context.Context, userId value
 	if limit <= 0 {
 		limit = 20
 	}
-	exclusiveStartKey, err := decodeFollowCursor(cursor, "PK", fmt.Sprintf("USER#%s", userId.String()))
+	exclusiveStartKey, err := decodeFollowCursor(cursor, "PK", fmt.Sprintf("USER#%s", userId.String()), []string{"PK", "SK"})
 	if err != nil {
 		return nil, err
 	}
@@ -300,7 +300,7 @@ func (r *SocialDynamoRepository) ListFollowers(ctx context.Context, userId value
 	if limit <= 0 {
 		limit = 20
 	}
-	exclusiveStartKey, err := decodeFollowCursor(cursor, "GSI1PK", fmt.Sprintf("FOLLOWED#%s", userId.String()))
+	exclusiveStartKey, err := decodeFollowCursor(cursor, "GSI1PK", fmt.Sprintf("FOLLOWED#%s", userId.String()), followCursorKeyComponents)
 	if err != nil {
 		return nil, err
 	}
@@ -365,7 +365,7 @@ func encodeFollowCursor(key map[string]types.AttributeValue) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func decodeFollowCursor(cursor, ownerComponent, expectedOwner string) (map[string]types.AttributeValue, error) {
+func decodeFollowCursor(cursor, ownerComponent, expectedOwner string, keyComponents []string) (map[string]types.AttributeValue, error) {
 	if cursor == "" {
 		return nil, nil
 	}
@@ -377,8 +377,8 @@ func decodeFollowCursor(cursor, ownerComponent, expectedOwner string) (map[strin
 	if err := json.Unmarshal(b, &plain); err != nil {
 		return nil, fmt.Errorf("invalid follow cursor: malformed JSON")
 	}
-	key := make(map[string]types.AttributeValue, len(followCursorKeyComponents))
-	for _, component := range followCursorKeyComponents {
+	key := make(map[string]types.AttributeValue, len(keyComponents))
+	for _, component := range keyComponents {
 		value, ok := plain[component]
 		if !ok {
 			return nil, fmt.Errorf("invalid follow cursor: missing %s", component)

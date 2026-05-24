@@ -209,7 +209,7 @@ func TestFollowCursorBranches(t *testing.T) {
 	} {
 		t.Run("decode "+tc.name, func(t *testing.T) {
 			cursor := base64.RawURLEncoding.EncodeToString([]byte(tc.plain))
-			key, err := decodeFollowCursor(cursor, "PK", "USER#u1")
+			key, err := decodeFollowCursor(cursor, "PK", "USER#u1", followCursorKeyComponents)
 			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
 				t.Fatalf("expected %q error, got key=%#v err=%v", tc.wantErr, key, err)
 			}
