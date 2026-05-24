@@ -2,6 +2,7 @@ package infrastructure
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -155,6 +156,64 @@ func TestEncodeActivityCursor_MissingComponent(t *testing.T) {
 	cursor, err := encodeActivityCursor(key)
 	if err == nil || !strings.Contains(err.Error(), "missing GSI2SK") {
 		t.Fatalf("expected missing component error, got cursor=%q err=%v", cursor, err)
+	}
+}
+
+func TestFollowCursorBranches(t *testing.T) {
+	t.Run("follow page final empty and under limit", func(t *testing.T) {
+		for _, rawItems := range [][]map[string]types.AttributeValue{nil, {followTestItem("u1", "u2")}} {
+			page, err := followPageFromItems(rawItems, 2)
+			if err != nil {
+				t.Fatalf("followPageFromItems returned error: %v", err)
+			}
+			if page.HasMore || page.NextCursor != "" || len(page.Items) != len(rawItems) {
+				t.Fatalf("unexpected final page for %#v: %#v", rawItems, page)
+			}
+		}
+	})
+
+	t.Run("follow page cursor encode error", func(t *testing.T) {
+		badCursorItem := followTestItem("u1", "u2")
+		delete(badCursorItem, "GSI1SK")
+		_, err := followPageFromItems([]map[string]types.AttributeValue{badCursorItem, followTestItem("u1", "u3")}, 1)
+		if err == nil || !strings.Contains(err.Error(), "missing GSI1SK") {
+			t.Fatalf("expected cursor encode error, got %v", err)
+		}
+	})
+
+	for _, tc := range []struct {
+		name    string
+		key     map[string]types.AttributeValue
+		wantErr string
+	}{
+		{name: "empty key", key: map[string]types.AttributeValue{}, wantErr: "missing PK"},
+		{name: "missing component", key: map[string]types.AttributeValue{"PK": &types.AttributeValueMemberS{Value: "USER#u1"}}, wantErr: "missing SK"},
+		{name: "non-string component", key: map[string]types.AttributeValue{"PK": &types.AttributeValueMemberN{Value: "1"}}, wantErr: "PK must be a string"},
+	} {
+		t.Run("encode "+tc.name, func(t *testing.T) {
+			cursor, err := encodeFollowCursor(tc.key)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected %q error, got cursor=%q err=%v", tc.wantErr, cursor, err)
+			}
+		})
+	}
+
+	for _, tc := range []struct {
+		name    string
+		plain   string
+		wantErr string
+	}{
+		{name: "malformed JSON", plain: `{`, wantErr: "malformed JSON"},
+		{name: "missing component", plain: `{"PK":"USER#u1"}`, wantErr: "missing SK"},
+		{name: "non-string component", plain: `{"PK":1,"SK":"FOLLOWING#u2","GSI1PK":"FOLLOWED#u2","GSI1SK":"FOLLOWED_AT#t"}`, wantErr: "malformed JSON"},
+	} {
+		t.Run("decode "+tc.name, func(t *testing.T) {
+			cursor := base64.RawURLEncoding.EncodeToString([]byte(tc.plain))
+			key, err := decodeFollowCursor(cursor, "PK", "USER#u1", followCursorKeyComponents)
+			if err == nil || !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("expected %q error, got key=%#v err=%v", tc.wantErr, key, err)
+			}
+		})
 	}
 }
 

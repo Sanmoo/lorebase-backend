@@ -18,6 +18,8 @@ env.json
 # Local test logs
 *.log
 tfplan
+.terraform-plugin-cache/
+.tmp/
 
 # Brainstorming artifacts
 .superpowers/

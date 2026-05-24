@@ -2,6 +2,7 @@ package steps
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -231,4 +232,71 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		}
 		return nil
 	})
+
+	sc.Step(`^que eu sigo usuários públicos suficientes para paginar$`, func(ctx context.Context) error {
+		followedUsers := []struct {
+			id          string
+			displayName string
+		}{
+			{id: "e2e-followed-public-a-" + client.UserID(), displayName: "Seguido Público A"},
+			{id: "e2e-followed-public-b-" + client.UserID(), displayName: "Seguido Público B"},
+		}
+		for _, user := range followedUsers {
+			if err := dynamo.SeedSocialProfile(ctx, user.id, user.displayName, true); err != nil {
+				return fmt.Errorf("failed to seed followed profile %s: %w", user.id, err)
+			}
+			state.TrackCleanup("social", "USER#"+user.id, "PROFILE")
+			if err := dynamo.SeedFollowRelationship(ctx, client.UserID(), user.id); err != nil {
+				return fmt.Errorf("failed to seed follow relationship for %s: %w", user.id, err)
+			}
+			state.TrackCleanup("social", "USER#"+client.UserID(), "FOLLOWING#"+user.id)
+		}
+		return nil
+	})
+
+	sc.Step(`^que existe um seguidor (público|privado) para o usuário atual$`, func(ctx context.Context, visibility string) error {
+		isPublic := visibility == "público"
+		displayName := "Seguidor Público"
+		if !isPublic {
+			displayName = "Seguidor Privado"
+		}
+		followerID := "e2e-follower-" + visibility + "-" + client.UserID()
+		if err := dynamo.SeedSocialProfile(ctx, followerID, displayName, isPublic); err != nil {
+			return fmt.Errorf("failed to seed follower profile: %w", err)
+		}
+		state.TrackCleanup("social", "USER#"+followerID, "PROFILE")
+		if err := dynamo.SeedFollowRelationship(ctx, followerID, client.UserID()); err != nil {
+			return fmt.Errorf("failed to seed follower relationship: %w", err)
+		}
+		state.TrackCleanup("social", "USER#"+followerID, "FOLLOWING#"+client.UserID())
+		return nil
+	})
+
+	sc.Step(`^o primeiro item não tem `+"`"+`([^`+"`"+`]+)`+"`"+` igual a `+"`"+`([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, field, varName string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body map[string]interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		items, ok := body["items"].([]interface{})
+		if !ok || len(items) == 0 {
+			return fmt.Errorf("response has no 'items' array or it is empty")
+		}
+		first, ok := items[0].(map[string]interface{})
+		if !ok {
+			return fmt.Errorf("first item is not an object")
+		}
+		actual, ok := first[field]
+		if !ok {
+			return fmt.Errorf("first item has no field %q", field)
+		}
+		expected := state.Get(varName)
+		if fmt.Sprintf("%v", actual) == expected {
+			return fmt.Errorf("expected first item %s not to repeat %q", field, expected)
+		}
+		return nil
+	})
+
 }

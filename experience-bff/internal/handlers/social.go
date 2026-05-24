@@ -146,8 +146,8 @@ func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.
 		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
 	}
 
-	page, limit := parsePageAndLimit(request)
-	result, err := h.client.ListFollowing(ctx, userId, page, limit, authToken)
+	limit := parseLimit(request, 10)
+	result, err := h.client.ListFollowing(ctx, userId, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("list following failed", err), nil
 	}
@@ -175,8 +175,8 @@ func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.
 		userId = request.RequestContext.Authorizer.JWT.Claims["sub"]
 	}
 
-	page, limit := parsePageAndLimit(request)
-	result, err := h.client.ListFollowers(ctx, userId, page, limit, authToken)
+	limit := parseLimit(request, 10)
+	result, err := h.client.ListFollowers(ctx, userId, limit, request.QueryStringParameters["cursor"], authToken)
 	if err != nil {
 		return h.serviceError("list followers failed", err), nil
 	}
@@ -329,22 +329,6 @@ func extractUserIDFromPath(rawPath, prefix, suffix string) string {
 		return ""
 	}
 	return trimmed
-}
-
-func parsePageAndLimit(request events.APIGatewayV2HTTPRequest) (int, int) {
-	page := 1
-	if pageStr := request.QueryStringParameters["page"]; pageStr != "" {
-		if p, err := strconv.Atoi(pageStr); err == nil && p > 0 {
-			page = p
-		}
-	}
-	limit := 10
-	if limitStr := request.QueryStringParameters["limit"]; limitStr != "" {
-		if l, err := strconv.Atoi(limitStr); err == nil && l > 0 {
-			limit = l
-		}
-	}
-	return page, limit
 }
 
 func (h *SocialHandler) internalError(msg string, err error) events.APIGatewayV2HTTPResponse {

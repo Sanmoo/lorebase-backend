@@ -538,7 +538,7 @@ func (d *DynamoHelper) SeedSocialProfile(ctx context.Context, userId, displayNam
 		SK:          "PROFILE",
 		UserId:      userId,
 		DisplayName: displayName,
-		AvatarUrl:   "",
+		AvatarUrl:   "https://example.com/avatar/" + userId + ".jpg",
 		IsPublic:    isPublic,
 		CreatedAt:   now,
 		UpdatedAt:   now,
@@ -647,5 +647,45 @@ func (d *DynamoHelper) SeedActivityEvent(ctx context.Context, userId, mediaId, m
 		return fmt.Errorf("failed to seed activity event: %w", err)
 	}
 
+	return nil
+}
+
+type SocialFollowSeedRecord struct {
+	PK         string    `dynamodbav:"PK"`
+	SK         string    `dynamodbav:"SK"`
+	GSI1PK     string    `dynamodbav:"GSI1PK"`
+	GSI1SK     string    `dynamodbav:"GSI1SK"`
+	FollowerId string    `dynamodbav:"followerId"`
+	FollowedId string    `dynamodbav:"followedId"`
+	FollowedAt time.Time `dynamodbav:"followedAt"`
+}
+
+func (d *DynamoHelper) SeedFollowRelationship(ctx context.Context, followerId, followedId string) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	followedAt := time.Now().UTC()
+	record := SocialFollowSeedRecord{
+		PK:         "USER#" + followerId,
+		SK:         "FOLLOWING#" + followedId,
+		GSI1PK:     "FOLLOWED#" + followedId,
+		GSI1SK:     "FOLLOWED_AT#" + followedAt.Format(time.RFC3339Nano),
+		FollowerId: followerId,
+		FollowedId: followedId,
+		FollowedAt: followedAt,
+	}
+
+	item, err := attributevalue.MarshalMap(record)
+	if err != nil {
+		return fmt.Errorf("failed to marshal social follow record: %w", err)
+	}
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.SocialTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("failed to seed social follow: %w", err)
+	}
 	return nil
 }

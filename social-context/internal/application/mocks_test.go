@@ -20,8 +20,8 @@ type mockSocialRepository struct {
 	followFn             func(ctx context.Context, relationship *entity.FollowRelationship) error
 	unfollowFn           func(ctx context.Context, followerId, followedId valueobject.UserId) error
 	isFollowingFn        func(ctx context.Context, followerId, followedId valueobject.UserId) (bool, error)
-	listFollowingFn      func(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error)
-	listFollowersFn      func(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error)
+	listFollowingFn      func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error)
+	listFollowersFn      func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error)
 	countFollowingFn     func(ctx context.Context, userId valueobject.UserId) (int, error)
 	countFollowersFn     func(ctx context.Context, userId valueobject.UserId) (int, error)
 	saveActivityEventFn  func(ctx context.Context, event *entity.ActivityEvent) error
@@ -53,12 +53,12 @@ func (m *mockSocialRepository) IsFollowing(ctx context.Context, followerId, foll
 	return m.isFollowingFn(ctx, followerId, followedId)
 }
 
-func (m *mockSocialRepository) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-	return m.listFollowingFn(ctx, userId, limit)
+func (m *mockSocialRepository) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return m.listFollowingFn(ctx, userId, limit, cursor)
 }
 
-func (m *mockSocialRepository) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-	return m.listFollowersFn(ctx, userId, limit)
+func (m *mockSocialRepository) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return m.listFollowersFn(ctx, userId, limit, cursor)
 }
 
 func (m *mockSocialRepository) CountFollowing(ctx context.Context, userId valueobject.UserId) (int, error) {

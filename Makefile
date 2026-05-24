@@ -8,6 +8,9 @@ DYNAMODB_PORT      := 8000
 DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
+TERRAFORM_DIRS     := $(addsuffix /terraform,$(SERVICES))
+TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform-plugin-cache
+TF_TMPDIR          ?= $(CURDIR)/.tmp/terraform
 
 .PHONY: test test-unit test-integration test-all test-coverage test-mutation verify build clean deps deploy deploy-parallel deploy-qa deploy-qa-parallel help stop test-e2e-qa
 .PHONY: dynamo-start dynamo-create-tables dynamo-stop dynamo-clean start-all stop-all
@@ -15,7 +18,7 @@ AWS_REGION         := us-east-1
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
-.PHONY: deploy-movie-catalog
+.PHONY: deploy-movie-catalog terraform-init-all terraform-clean-local
 
 # Run all unit tests (coverage gate applies)
 test-unit:
@@ -296,6 +299,20 @@ deploy-qa-parallel: _validate-deploy-env
 	@echo "=== Deploying to QA in parallel (workspace: qa) ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-parallel
 
+terraform-init-all:
+	@echo "=== Initializing Terraform directories sequentially ==="
+	@mkdir -p "$(TF_PLUGIN_CACHE_DIR)" "$(TF_TMPDIR)"
+	@for dir in $(TERRAFORM_DIRS); do \
+		echo "=== terraform init $$dir ==="; \
+		TF_PLUGIN_CACHE_DIR="$(TF_PLUGIN_CACHE_DIR)" TMPDIR="$(TF_TMPDIR)" terraform -chdir=$$dir init -input=false; \
+	done
+
+terraform-clean-local:
+	@echo "=== Removing local Terraform working directories and plans ==="
+	@for dir in $(TERRAFORM_DIRS); do \
+		rm -rf "$$dir/.terraform" "$$dir/tfplan"; \
+	done
+
 # Per-service deploy targets (reused by both deploy and deploy-parallel)
 deploy-series-catalog:
 	@echo "=== Deploying series-catalog ==="
@@ -363,6 +380,7 @@ deploy-social-context:
 deploy-parallel: _validate-deploy-env
 	@echo "=== Building all services in parallel ==="
 	@$(MAKE) -j4 build-all
+	@$(MAKE) terraform-init-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
 	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
 	@$(MAKE) deploy-social-context
@@ -407,6 +425,8 @@ help:
 	@echo "    make deploy-parallel    Build and deploy all services in parallel"
 	@echo "    make deploy-qa          Build and deploy all services to QA (sequential)"
 	@echo "    make deploy-qa-parallel  Build and deploy all services to QA (parallel)"
+	@echo "    make terraform-init-all   Initialize Terraform service directories sequentially"
+	@echo "    make terraform-clean-local Remove local Terraform .terraform dirs and plans"
 	@echo "    make build-all          Build all Lambda services in parallel"
 	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"

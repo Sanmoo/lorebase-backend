@@ -152,13 +152,15 @@ func (uc *DiscoverUsersUseCase) Execute(ctx context.Context, input DiscoverUsers
 	}
 
 	// 4. Filter out already-followed users
-	following, err := uc.repo.ListFollowing(ctx, input.UserId, 1000)
+	following, err := uc.repo.ListFollowing(ctx, input.UserId, 1000, "")
 	if err != nil {
 		return nil, fmt.Errorf("discover users: %w", err)
 	}
 	followingSet := make(map[string]bool)
-	for _, f := range following {
-		followingSet[f.FollowedId.String()] = true
+	if following != nil {
+		for _, f := range following.Items {
+			followingSet[f.FollowedId.String()] = true
+		}
 	}
 
 	var filtered []DiscoverItem

@@ -25,8 +25,8 @@ func TestDiscoverUsersUseCase(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aliceProfile, bobProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -90,6 +90,49 @@ func TestDiscoverUsersUseCase(t *testing.T) {
 	}
 }
 
+func TestDiscoverUsersUseCase_NilFollowingPageTreatsAsNoFollows(t *testing.T) {
+	requestorId := valueobject.NewUserId("requestor")
+	aliceId := valueobject.NewUserId("alice")
+	aliceProfile := aggregate.NewUserProfile(aliceId, "Alice", "avatar-alice", true)
+
+	mockRepo := &mockSocialRepository{
+		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
+			return []*aggregate.UserProfile{aliceProfile}, nil
+		},
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			if limit != 1000 {
+				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
+			}
+			return nil, nil
+		},
+	}
+
+	mockTracking := &mockUserTrackingClient{
+		getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
+			return &ports.GenreSummary{
+				Genres:      valueobject.GenreVector{"Sci-Fi": 5},
+				RecentMedia: []ports.MediaSummary{{MediaId: "tt1", Title: "Movie 1"}},
+				Total:       1,
+			}, nil
+		},
+	}
+
+	uc := NewDiscoverUsersUseCase(mockRepo, mockTracking, service.NewDiscoveryService())
+	result, err := uc.Execute(context.Background(), DiscoverUsersInput{UserId: requestorId, Limit: 10})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if len(result.Items) != 1 {
+		t.Fatalf("expected 1 discover item when nil following page is treated as no follows, got %d", len(result.Items))
+	}
+	if result.Items[0].UserId.String() != "alice" {
+		t.Fatalf("expected alice, got %s", result.Items[0].UserId.String())
+	}
+	if result.HasMore {
+		t.Error("expected HasMore to be false")
+	}
+}
+
 func TestDiscoverUsersUseCase_UsesBatchSummariesForCandidates(t *testing.T) {
 	requestorId := valueobject.NewUserId("requestor")
 	aliceId := valueobject.NewUserId("alice")
@@ -103,8 +146,8 @@ func TestDiscoverUsersUseCase_UsesBatchSummariesForCandidates(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{selfProfile, aliceProfile, bobProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -179,8 +222,8 @@ func TestDiscoverUsersUseCase_ChunksCandidateSummaryBatches(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return profiles, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -237,8 +280,8 @@ func TestDiscoverUsersUseCase_TrackingClientError(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -264,8 +307,8 @@ func TestDiscoverUsersUseCase_EmptyPublicProfiles(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -305,8 +348,8 @@ func TestDiscoverUsersUseCase_CandidateTrackingError(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aliceProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -344,11 +387,11 @@ func TestDiscoverUsersUseCase_ExcludesSelfAndFollowed(t *testing.T) {
 			self := aggregate.NewUserProfile(requestorId, "Self", "", true)
 			return []*aggregate.UserProfile{self, aliceProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			// Already following Alice
-			return []*entity.FollowRelationship{
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{
 				{FollowerId: requestorId, FollowedId: aliceId},
-			}, nil
+			}}, nil
 		},
 	}
 
@@ -382,8 +425,8 @@ func TestDiscoverUsersUseCase_ListPublicProfilesError(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return nil, fmt.Errorf("db error")
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -413,8 +456,8 @@ func TestDiscoverUsersUseCase_DefaultLimit(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -450,7 +493,7 @@ func TestDiscoverUsersUseCase_ListFollowingError(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aliceProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			return nil, fmt.Errorf("db error")
 		},
 	}
@@ -486,11 +529,11 @@ func TestDiscoverUsersUseCase_MoreCandidatesThanLimit(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return profiles, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{}, nil
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -524,11 +567,11 @@ func TestDiscoverUsersUseCase_NegativeLimit(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 			if limit != 1000 {
 				t.Errorf("expected ListFollowing limit 1000, got %d", limit)
 			}
-			return []*entity.FollowRelationship{}, nil
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -569,8 +612,8 @@ func TestDiscoverUsersUseCase_SelfInMiddle(t *testing.T) {
 			// Self in the MIDDLE — continue→break would skip Bob
 			return []*aggregate.UserProfile{aliceProfile, selfProfile, bobProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -611,8 +654,8 @@ func TestDiscoverUsersUseCase_CandidateErrorInMiddle(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aliceProfile, bobProfile, carolProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -669,8 +712,8 @@ func TestDiscoverUsersUseCase_ExactlyLimit(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return profiles, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -709,8 +752,8 @@ func TestDiscoverUsersUseCase_LimitOne(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return profiles, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -750,8 +793,8 @@ func TestDiscoverUsersUseCase_SameScoreSorting(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aliceProfile, bobProfile}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 
@@ -801,8 +844,8 @@ func TestDiscoverUsersUseCase_OffsetAndHasMore(t *testing.T) {
 	}
 	mockRepo := &mockSocialRepository{
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) { return profiles, nil },
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -833,8 +876,8 @@ func TestDiscoverUsersUseCase_SortingScoreAndUserIdTieBreaker(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{candidateA, candidateZ, candidateLow}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -862,8 +905,8 @@ func TestDiscoverUsersUseCase_OffsetBeyondResults(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true)}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -895,8 +938,8 @@ func TestDiscoverUsersUseCase_PrefersCommonMediaOverHigherScore(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{highScoreNoCommon, withCommon}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -929,8 +972,8 @@ func TestDiscoverUsersUseCase_NewerProfileWinsTieBeforeUserId(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{older, newer}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -952,8 +995,8 @@ func TestDiscoverUsersUseCase_FirstPageExactLimitHasNoMore(t *testing.T) {
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{aggregate.NewUserProfile(valueobject.NewUserId("candidate-1"), "Candidate 1", "", true)}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {
@@ -978,8 +1021,8 @@ func TestDiscoverUsersUseCase_OffsetPageReturnsExpectedCandidateAndNoMore(t *tes
 		listPublicProfilesFn: func(_ context.Context) ([]*aggregate.UserProfile, error) {
 			return []*aggregate.UserProfile{candidate2, candidate1}, nil
 		},
-		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int) ([]*entity.FollowRelationship, error) {
-			return []*entity.FollowRelationship{}, nil
+		listFollowingFn: func(_ context.Context, uid valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+			return &ports.FollowPage{Items: []*entity.FollowRelationship{}}, nil
 		},
 	}
 	mockTracking := &mockUserTrackingClient{getSummaryFn: func(_ context.Context, userId valueobject.UserId) (*ports.GenreSummary, error) {

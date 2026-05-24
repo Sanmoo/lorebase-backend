@@ -285,21 +285,21 @@ func TestSocialRepositoryIntegration(t *testing.T) {
 		}
 
 		// ListFollowing
-		following, err := repo.ListFollowing(ctx, userId, 10)
+		following, err := repo.ListFollowing(ctx, userId, 10, "")
 		if err != nil {
 			t.Fatalf("ListFollowing failed: %v", err)
 		}
-		if len(following) != 2 {
-			t.Errorf("expected 2 following, got %d", len(following))
+		if len(following.Items) != 2 {
+			t.Errorf("expected 2 following, got %d", len(following.Items))
 		}
 
 		// ListFollowers (followed1 and followed2 should have 1 follower each)
-		followersOf1, err := repo.ListFollowers(ctx, followed1, 10)
+		followersOf1, err := repo.ListFollowers(ctx, followed1, 10, "")
 		if err != nil {
 			t.Fatalf("ListFollowers failed: %v", err)
 		}
-		if len(followersOf1) != 1 {
-			t.Errorf("expected 1 follower for followed1, got %d", len(followersOf1))
+		if len(followersOf1.Items) != 1 {
+			t.Errorf("expected 1 follower for followed1, got %d", len(followersOf1.Items))
 		}
 
 		// Cleanup

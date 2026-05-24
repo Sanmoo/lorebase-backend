@@ -11,10 +11,13 @@ import (
 type ListFollowersInput struct {
 	UserId valueobject.UserId
 	Limit  int
+	Cursor string
 }
 
 type ListFollowersOutput struct {
-	Items []*entity.FollowRelationship
+	Items      []*entity.FollowRelationship
+	NextCursor string
+	HasMore    bool
 }
 
 type ListFollowersUseCase struct {
@@ -26,9 +29,12 @@ func NewListFollowersUseCase(repo ports.SocialRepository) *ListFollowersUseCase 
 }
 
 func (uc *ListFollowersUseCase) Execute(ctx context.Context, input ListFollowersInput) (*ListFollowersOutput, error) {
-	items, err := uc.repo.ListFollowers(ctx, input.UserId, input.Limit)
+	page, err := uc.repo.ListFollowers(ctx, input.UserId, input.Limit, input.Cursor)
 	if err != nil {
 		return nil, err
 	}
-	return &ListFollowersOutput{Items: items}, nil
+	if page == nil {
+		return &ListFollowersOutput{Items: []*entity.FollowRelationship{}}, nil
+	}
+	return &ListFollowersOutput{Items: page.Items, NextCursor: page.NextCursor, HasMore: page.HasMore}, nil
 }
