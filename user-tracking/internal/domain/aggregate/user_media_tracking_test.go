@@ -178,6 +178,26 @@ func TestStartTracking_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, "WATCHING", evt.Metadata["status"])
 }
 
+func TestStartTracking_AddedToListIncludesListNameMetadata(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWantToWatch,
+		"Test Series",
+	)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 1)
+	evt, ok := events[0].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeAddedToList, evt.ActivityType)
+	assert.Equal(t, "WANT_TO_WATCH", evt.Metadata["status"])
+	assert.Equal(t, "Quero assistir", evt.Metadata["listName"])
+}
+
 func TestStartTracking_AllStatuses(t *testing.T) {
 	statuses := []struct {
 		status       domain.TrackingStatus

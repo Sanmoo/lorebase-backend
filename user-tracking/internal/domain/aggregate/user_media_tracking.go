@@ -44,6 +44,14 @@ func mapTrackingStatusToActivityType(status domain.TrackingStatus) event.Activit
 	return event.ActivityTypeAddedToList
 }
 
+func metadataForTrackingStatus(status domain.TrackingStatus) map[string]interface{} {
+	metadata := map[string]interface{}{"status": string(status)}
+	if status == domain.TrackingStatusWantToWatch {
+		metadata["listName"] = "Quero assistir"
+	}
+	return metadata
+}
+
 // AddTracking adds a tracked media to this user's tracking list
 func (u *UserMediaTracking) AddTracking(media entity.TrackedMedia) {
 	u.Tracking = append(u.Tracking, media)
@@ -63,7 +71,7 @@ func (a *UserMediaTracking) StartTracking(mediaId valueobject.MediaId, mediaType
 	a.Tracking = append(a.Tracking, *tm)
 	a.domainEvents = append(a.domainEvents, event.NewTrackingActionCompleted(
 		a.UserId, mapTrackingStatusToActivityType(status), mediaId, mediaType, mediaTitle,
-		map[string]interface{}{"status": string(status)},
+		metadataForTrackingStatus(status),
 	))
 	return tm
 }
