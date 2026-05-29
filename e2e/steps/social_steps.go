@@ -218,6 +218,10 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
+	sc.Step(`^a atividade pública do segundo usuário contém "([^"]*)" da série "([^"]*)" com status "([^"]*)" e listName "([^"]*)"$`, func(ctx context.Context, activityType, title, status, listName string) error {
+		return waitForProfileActivityMetadata(ctx, client, auth.UserID2(), title, activityType, status, listName)
+	})
+
 	sc.Step(`^que atualizo meu perfil como privado$`, func(ctx context.Context) error {
 		body := map[string]interface{}{
 			"displayName": "Usuário Principal",
