@@ -203,6 +203,7 @@ Funcionalidade: Social Features
   Cenário: Evento de mídia adicionada à lista expõe nome da lista no perfil e feed
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
+    E que o contexto social está limpo para o usuário atual
     E que eu sigo o segundo usuário
     E que o segundo usuário também acompanha "Naruto" como "WANT_TO_WATCH"
     E a atividade pública do segundo usuário contém "ADDED_TO_LIST" da série "Naruto" com status "WANT_TO_WATCH" e listName "Quero assistir"
