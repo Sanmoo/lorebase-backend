@@ -92,7 +92,7 @@ func (a *UserMediaTracking) UpdateStatus(mediaId valueobject.MediaId, status dom
 
 	a.domainEvents = append(a.domainEvents, event.NewTrackingActionCompleted(
 		a.UserId, mapTrackingStatusToActivityType(status), mediaId, tm.MediaType, mediaTitle,
-		map[string]interface{}{"status": string(status)},
+		metadataForTrackingStatus(status),
 	))
 	return nil
 }

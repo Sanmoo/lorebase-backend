@@ -254,6 +254,29 @@ func TestUpdateStatus_ProducesDomainEvent(t *testing.T) {
 	assert.Equal(t, "COMPLETED", evt.Metadata["status"])
 }
 
+func TestUpdateStatus_AddedToListIncludesListNameMetadata(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.StartTracking(
+		valueobject.NewMediaId("media-1"),
+		valueobject.MediaTypeSeries,
+		domain.TrackingStatusWatching,
+		"Test Series",
+	)
+
+	err := agg.UpdateStatus(valueobject.NewMediaId("media-1"), domain.TrackingStatusWantToWatch, "Test Series")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeAddedToList, evt.ActivityType)
+	assert.Equal(t, "WANT_TO_WATCH", evt.Metadata["status"])
+	assert.Equal(t, "Quero assistir", evt.Metadata["listName"])
+}
+
 func TestUpdateStatus_NotFound(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)
