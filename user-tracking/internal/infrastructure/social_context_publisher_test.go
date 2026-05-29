@@ -29,11 +29,11 @@ func TestSocialContextPublisher_PublishTrackingActionCompleted(t *testing.T) {
 	publisher := NewSocialContextPublisher(sharedaws.NewLambdaClientWithHTTP(server.Client(), false), server.URL)
 	evt := event.NewTrackingActionCompleted(
 		valueobject.NewUserId("user-1"),
-		event.ActivityTypeStartedWatching,
+		event.ActivityTypeAddedToList,
 		valueobject.NewMediaId("media-1"),
 		valueobject.MediaTypeSeries,
 		"Series Title",
-		map[string]interface{}{"status": "WATCHING"},
+		map[string]interface{}{"status": "WANT_TO_WATCH", "listName": "Quero assistir"},
 	)
 
 	err := publisher.PublishTrackingActionCompleted(context.Background(), evt)
@@ -42,10 +42,14 @@ func TestSocialContextPublisher_PublishTrackingActionCompleted(t *testing.T) {
 	assert.Equal(t, "/internal/events/tracking-action-completed", gotPath)
 	assert.Equal(t, http.MethodPost, gotMethod)
 	assert.Equal(t, "user-1", gotBody["userId"])
-	assert.Equal(t, "STARTED_WATCHING", gotBody["activityType"])
+	assert.Equal(t, "ADDED_TO_LIST", gotBody["activityType"])
 	assert.Equal(t, "media-1", gotBody["mediaId"])
 	assert.Equal(t, "SERIES", gotBody["mediaType"])
 	assert.Equal(t, "Series Title", gotBody["mediaTitle"])
+	metadata, ok := gotBody["metadata"].(map[string]interface{})
+	require.True(t, ok)
+	assert.Equal(t, "WANT_TO_WATCH", metadata["status"])
+	assert.Equal(t, "Quero assistir", metadata["listName"])
 }
 
 func TestSocialContextPublisher_NoopsWhenUnconfigured(t *testing.T) {
