@@ -232,7 +232,9 @@ Funcionalidade: Social Features
       "items": [
         {
           "activityType": "ADDED_TO_LIST",
-          "mediaTitle": "Naruto",
+          "media": {
+            "title": "Naruto"
+          },
           "metadata": {
             "status": "WANT_TO_WATCH",
             "listName": "Quero assistir"
