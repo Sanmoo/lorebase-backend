@@ -89,6 +89,9 @@ func waitForProfileActivityMetadata(ctx context.Context, client *support.HTTPCli
 
 		select {
 		case <-ctx.Done():
+			if lastErr != nil {
+				return fmt.Errorf("activity metadata readiness cancelled: %w", lastErr)
+			}
 			return ctx.Err()
 		case <-time.After(100 * time.Millisecond):
 		}
