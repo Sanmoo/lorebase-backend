@@ -200,6 +200,47 @@ Funcionalidade: Social Features
     }
     """
 
+  Cenário: Evento de mídia adicionada à lista expõe nome da lista no perfil e feed
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que eu sigo o segundo usuário
+    E que o segundo usuário também acompanha "Naruto" como "WANT_TO_WATCH"
+    E a atividade pública do segundo usuário contém "ADDED_TO_LIST" da série "Naruto" com status "WANT_TO_WATCH" e listName "Quero assistir"
+    Quando faço `GET /profiles/<second_user_id>/activity?limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "activityType": "ADDED_TO_LIST",
+          "mediaTitle": "Naruto",
+          "metadata": {
+            "status": "WANT_TO_WATCH",
+            "listName": "Quero assistir"
+          }
+        }
+      ]
+    }
+    """
+    Quando faço `GET /feed?limit=20`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "items": [
+        {
+          "activityType": "ADDED_TO_LIST",
+          "mediaTitle": "Naruto",
+          "metadata": {
+            "status": "WANT_TO_WATCH",
+            "listName": "Quero assistir"
+          }
+        }
+      ]
+    }
+    """
+
   Cenário: Feed mostra atividades enriquecidas de usuários seguidos com paginação
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
