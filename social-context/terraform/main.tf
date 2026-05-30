@@ -291,6 +291,53 @@ resource "aws_appautoscaling_policy" "social_context_activity_gsi_write" {
   }
 }
 
+# S3 Bucket for public profile avatars
+resource "aws_s3_bucket" "avatars" {
+  bucket = "social-context-avatars-${data.aws_caller_identity.current.account_id}-${terraform.workspace}"
+
+  tags = {
+    Name        = "social-context-avatars-${terraform.workspace}"
+    Environment = terraform.workspace
+    Project     = "lorebase"
+  }
+}
+
+resource "aws_s3_bucket_public_access_block" "avatars" {
+  bucket = aws_s3_bucket.avatars.id
+
+  block_public_acls       = false
+  block_public_policy     = false
+  ignore_public_acls      = false
+  restrict_public_buckets = false
+}
+
+resource "aws_s3_bucket_ownership_controls" "avatars" {
+  bucket = aws_s3_bucket.avatars.id
+
+  rule {
+    object_ownership = "ObjectWriter"
+  }
+}
+
+resource "aws_s3_bucket_policy" "avatars_public_read" {
+  bucket = aws_s3_bucket.avatars.id
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "PublicReadAvatars"
+        Effect    = "Allow"
+        Principal = "*"
+        Action    = "s3:GetObject"
+        Resource  = "${aws_s3_bucket.avatars.arn}/avatars/*"
+      }
+    ]
+  })
+
+  depends_on = [aws_s3_bucket_public_access_block.avatars]
+}
+
 # IAM Role for Lambda execution
 resource "aws_iam_role" "lambda_execution" {
   name = "social-context-lambda-execution-role-${terraform.workspace}"
@@ -368,6 +415,33 @@ resource "aws_iam_role_policy_attachment" "user_tracking_invoke" {
   policy_arn = aws_iam_policy.user_tracking_invoke.arn
 }
 
+# IAM Policy for avatar object storage access
+resource "aws_iam_policy" "avatar_storage_access" {
+  name        = "social-context-avatar-storage-access-${terraform.workspace}"
+  description = "S3 avatar storage access policy for social-context Lambda"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "s3:PutObject",
+          "s3:PutObjectAcl",
+          "s3:DeleteObject"
+        ]
+        Resource = "${aws_s3_bucket.avatars.arn}/avatars/*"
+      }
+    ]
+  })
+}
+
+# Attach avatar storage policy to Lambda role
+resource "aws_iam_role_policy_attachment" "avatar_storage_access" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.avatar_storage_access.arn
+}
+
 # Attach basic Lambda execution policy (CloudWatch logs)
 resource "aws_iam_role_policy_attachment" "lambda_basic_execution" {
   role       = aws_iam_role.lambda_execution.name
@@ -393,17 +467,20 @@ resource "aws_lambda_function" "social_context_api" {
 
   environment {
     variables = {
-      TABLE_NAME           = aws_dynamodb_table.social_context.name
-      USER_TRACKING_URL    = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
-      SERIES_CATALOG_URL   = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
-      MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
-      COGNITO_USER_POOL_ID = var.frontend_cognito_user_pool_id
-      COGNITO_CLIENT_ID    = var.frontend_cognito_client_id
+      TABLE_NAME             = aws_dynamodb_table.social_context.name
+      USER_TRACKING_URL      = data.terraform_remote_state.user_tracking.outputs.lambda_function_url
+      SERIES_CATALOG_URL     = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
+      MOVIE_CATALOG_URL      = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
+      COGNITO_USER_POOL_ID   = var.frontend_cognito_user_pool_id
+      COGNITO_CLIENT_ID      = var.frontend_cognito_client_id
+      AVATAR_BUCKET_NAME     = aws_s3_bucket.avatars.bucket
+      AVATAR_PUBLIC_BASE_URL = "https://${aws_s3_bucket.avatars.bucket}.s3.${var.aws_region}.amazonaws.com"
     }
   }
 
   depends_on = [
     aws_iam_role_policy_attachment.lambda_basic_execution,
+    aws_iam_role_policy_attachment.avatar_storage_access,
     aws_cloudwatch_log_group.social_context
   ]
 
