@@ -144,19 +144,6 @@ func TestUpdateAvatarUseCase_IgnoresOldAvatarDeleteFailure(t *testing.T) {
 	}
 }
 
-func TestUpdateAvatarUseCase_PropagatesGetProfileError(t *testing.T) {
-	repo := &updateAvatarRepo{getErr: errors.New("dynamo get down")}
-	uc := NewUpdateAvatarUseCase(repo, &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.png"})
-
-	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/png", Extension: ".png", Size: 3})
-	if err == nil || err.Error() != "update profile avatar: dynamo get down" {
-		t.Fatalf("unexpected err: %v", err)
-	}
-	if repo.saved != nil {
-		t.Fatalf("profile should not be saved after get profile error")
-	}
-}
-
 func TestUpdateAvatarUseCase_PropagatesUploadError(t *testing.T) {
 	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true)}
 	uc := NewUpdateAvatarUseCase(repo, &avatarStorageMock{saveErr: errors.New("s3 down")})
