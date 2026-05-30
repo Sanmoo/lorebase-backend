@@ -37,7 +37,10 @@ import (
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
 )
 
-const maxAvatarUploadBytes int64 = 10 * 1024 * 1024
+const (
+	maxAvatarUploadBytes          int64 = 10 * 1024 * 1024
+	maxMultipartFormOverheadBytes int64 = 1 * 1024 * 1024
+)
 
 type updateAvatarExecutor interface {
 	Execute(context.Context, application.UpdateAvatarInput) (*application.UpdateAvatarOutput, error)
@@ -510,7 +513,7 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 			return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
 		}
 	}
-	if int64(len(body)) > maxAvatarUploadBytes+1024*1024 {
+	if int64(len(body)) > maxAvatarUploadBytes+maxMultipartFormOverheadBytes {
 		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
 	}
 
@@ -533,11 +536,6 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
 	}
 
-	avatarContentType, extension, ok := supportedAvatarMediaType(fileHeader.Header.Get("Content-Type"))
-	if !ok {
-		return httputil.ErrorResponseV2(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Avatar must be image/jpeg, image/png, or image/webp")
-	}
-
 	file, err := fileHeader.Open()
 	if err != nil {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid avatar file")
@@ -549,6 +547,10 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 	}
 	if int64(len(content)) > maxAvatarUploadBytes {
 		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+	}
+	avatarContentType, extension, ok := supportedAvatarContent(content)
+	if !ok {
+		return httputil.ErrorResponseV2(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Avatar must be image/jpeg, image/png, or image/webp")
 	}
 
 	output, err := updateAvatarUC.Execute(ctx, application.UpdateAvatarInput{
@@ -567,21 +569,22 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false))
 }
 
-func supportedAvatarMediaType(contentType string) (string, string, bool) {
-	mediaType, _, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		return "", "", false
+func supportedAvatarContent(content []byte) (string, string, bool) {
+	if isWebP(content) {
+		return "image/webp", ".webp", true
 	}
-	switch strings.ToLower(mediaType) {
+	switch http.DetectContentType(content) {
 	case "image/jpeg":
 		return "image/jpeg", ".jpg", true
 	case "image/png":
 		return "image/png", ".png", true
-	case "image/webp":
-		return "image/webp", ".webp", true
 	default:
 		return "", "", false
 	}
+}
+
+func isWebP(content []byte) bool {
+	return len(content) >= 12 && string(content[0:4]) == "RIFF" && string(content[8:12]) == "WEBP"
 }
 
 func handleFollow(ctx context.Context, followerID, followedID string) events.APIGatewayV2HTTPResponse {

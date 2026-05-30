@@ -17,11 +17,13 @@ import (
 )
 
 type mockUpdateAvatarUseCase struct {
-	input application.UpdateAvatarInput
-	err   error
+	input  application.UpdateAvatarInput
+	err    error
+	called bool
 }
 
 func (m *mockUpdateAvatarUseCase) Execute(ctx context.Context, input application.UpdateAvatarInput) (*application.UpdateAvatarOutput, error) {
+	m.called = true
 	m.input = input
 	if m.err != nil {
 		return nil, m.err
@@ -69,16 +71,34 @@ func avatarMultipartRequest(t *testing.T, contentType string, content []byte) ev
 	return req
 }
 
-func TestHandleUpdateAvatar_SuccessMultipartUpload(t *testing.T) {
+var (
+	validJPEGAvatar = []byte{0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 'J', 'F', 'I', 'F', 0x00, 0x01}
+	validPNGAvatar  = []byte{0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n', 0x00, 0x00, 0x00, '\r', 'I', 'H', 'D', 'R'}
+	validWebPAvatar = []byte{'R', 'I', 'F', 'F', 0x04, 0x00, 0x00, 0x00, 'W', 'E', 'B', 'P', 'V', 'P', '8', ' '}
+)
+
+func setupAvatarHandlerTest(t *testing.T) *mockUpdateAvatarUseCase {
+	t.Helper()
+	oldUpdateAvatarUC := updateAvatarUC
+	oldRepo := repo
+	t.Cleanup(func() {
+		updateAvatarUC = oldUpdateAvatarUC
+		repo = oldRepo
+	})
 	mock := &mockUpdateAvatarUseCase{}
 	updateAvatarUC = mock
 	repo = &handlerRepo{profiles: map[string]*aggregate.UserProfile{"test-user-123": aggregate.NewUserProfile(valueobject.NewUserId("test-user-123"), "Alice", "", true)}}
+	return mock
+}
 
-	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/webp", []byte("webp")))
+func TestHandleUpdateAvatar_SuccessMultipartUpload(t *testing.T) {
+	mock := setupAvatarHandlerTest(t)
+
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/webp", validWebPAvatar))
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
-	if mock.input.UserId.String() != "test-user-123" || mock.input.ContentType != "image/webp" || mock.input.Extension != ".webp" || mock.input.Size != 4 {
+	if mock.input.UserId.String() != "test-user-123" || mock.input.ContentType != "image/webp" || mock.input.Extension != ".webp" || mock.input.Size != int64(len(validWebPAvatar)) {
 		t.Fatalf("bad input: %#v", mock.input)
 	}
 	var body map[string]interface{}
@@ -91,7 +111,7 @@ func TestHandleUpdateAvatar_SuccessMultipartUpload(t *testing.T) {
 }
 
 func TestHandleUpdateAvatar_MissingFile(t *testing.T) {
-	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	setupAvatarHandlerTest(t)
 	var body bytes.Buffer
 	w := multipart.NewWriter(&body)
 	_ = w.WriteField("other", "x")
@@ -106,7 +126,7 @@ func TestHandleUpdateAvatar_MissingFile(t *testing.T) {
 }
 
 func TestHandleUpdateAvatar_InvalidMultipart(t *testing.T) {
-	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	setupAvatarHandlerTest(t)
 	req := authorizedRequest("/profiles/me/avatar", http.MethodPut)
 	req.Headers["content-type"] = "multipart/form-data; boundary=bad"
 	req.Body = "not multipart"
@@ -117,15 +137,29 @@ func TestHandleUpdateAvatar_InvalidMultipart(t *testing.T) {
 }
 
 func TestHandleUpdateAvatar_UnsupportedMediaType(t *testing.T) {
-	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	mock := setupAvatarHandlerTest(t)
 	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/gif", []byte("gif")))
 	if resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
+	if mock.called {
+		t.Fatal("use case was called for unsupported media type")
+	}
+}
+
+func TestHandleUpdateAvatar_SpoofedContentTypeRejected(t *testing.T) {
+	mock := setupAvatarHandlerTest(t)
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", []byte("not actually an image")))
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+	if mock.called {
+		t.Fatal("use case was called for spoofed avatar content")
+	}
 }
 
 func TestHandleUpdateAvatar_PayloadTooLarge(t *testing.T) {
-	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	setupAvatarHandlerTest(t)
 	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", bytes.Repeat([]byte("a"), int(maxAvatarUploadBytes)+1)))
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
@@ -133,10 +167,8 @@ func TestHandleUpdateAvatar_PayloadTooLarge(t *testing.T) {
 }
 
 func TestHandleUpdateAvatar_DecodesBase64Body(t *testing.T) {
-	mock := &mockUpdateAvatarUseCase{}
-	updateAvatarUC = mock
-	repo = &handlerRepo{profiles: map[string]*aggregate.UserProfile{"test-user-123": aggregate.NewUserProfile(valueobject.NewUserId("test-user-123"), "Alice", "", true)}}
-	req := avatarMultipartRequest(t, "image/jpeg", []byte("jpeg"))
+	mock := setupAvatarHandlerTest(t)
+	req := avatarMultipartRequest(t, "image/jpeg", validJPEGAvatar)
 	req.Body = base64.StdEncoding.EncodeToString([]byte(req.Body))
 	req.IsBase64Encoded = true
 	resp := handleHTTP(context.Background(), req)
@@ -149,8 +181,10 @@ func TestHandleUpdateAvatar_DecodesBase64Body(t *testing.T) {
 }
 
 func TestHandleUpdateAvatar_NotConfigured(t *testing.T) {
+	oldUpdateAvatarUC := updateAvatarUC
+	t.Cleanup(func() { updateAvatarUC = oldUpdateAvatarUC })
 	updateAvatarUC = nil
-	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", []byte("png")))
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", validPNGAvatar))
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
