@@ -435,9 +435,23 @@ func decodePublicUserCursor(cursor, expectedGSI3PK string) (map[string]types.Att
 	return key, nil
 }
 
+func (r *TrackingDynamoRepository) queryCountAllPages(ctx context.Context, input *dynamodb.QueryInput) (int, error) {
+	total := 0
+	for {
+		result, err := r.client.Query(ctx, input)
+		if err != nil {
+			return 0, err
+		}
+		total += int(result.Count)
+		if len(result.LastEvaluatedKey) == 0 {
+			return total, nil
+		}
+		input.ExclusiveStartKey = result.LastEvaluatedKey
+	}
+}
+
 func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
-	var result *dynamodb.QueryOutput
-	var err error
+	var queryInput *dynamodb.QueryInput
 
 	if status.IsValid() {
 		exprAttr := map[string]types.AttributeValue{
@@ -454,7 +468,7 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 			exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
 		}
 
-		queryInput := &dynamodb.QueryInput{
+		queryInput = &dynamodb.QueryInput{
 			TableName:                 aws.String(r.tableName),
 			IndexName:                 aws.String("status-index"),
 			Select:                    types.SelectCount,
@@ -462,13 +476,10 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 			ExpressionAttributeValues: exprAttr,
 		}
 		if mediaType == nil {
-			f := "userId = :userId"
-			queryInput.FilterExpression = &f
+			queryInput.FilterExpression = aws.String("userId = :userId")
 		}
-
-		result, err = r.client.Query(ctx, queryInput)
 	} else {
-		queryInput := &dynamodb.QueryInput{
+		queryInput = &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			Select:                 types.SelectCount,
 			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
@@ -478,19 +489,19 @@ func (r *TrackingDynamoRepository) CountByUserAndStatus(ctx context.Context, use
 			},
 		}
 		if mediaType != nil {
-			f := "mediaType = :mediaType"
-			queryInput.FilterExpression = &f
+			queryInput.FilterExpression = aws.String("mediaType = :mediaType")
 			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{
 				Value: mediaType.String(),
 			}
 		}
-		result, err = r.client.Query(ctx, queryInput)
 	}
+
+	count, err := r.queryCountAllPages(ctx, queryInput)
 	if err != nil {
 		return 0, fmt.Errorf("failed to count tracking by status: %w", err)
 	}
 
-	return int(result.Count), nil
+	return count, nil
 }
 
 func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.UserMediaTracking) error {
