@@ -1,0 +1,164 @@
+package application
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"io"
+	"testing"
+
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
+)
+
+type updateAvatarRepo struct {
+	profile *aggregate.UserProfile
+	getErr  error
+	saveErr error
+	saved   *aggregate.UserProfile
+}
+
+func (r *updateAvatarRepo) GetProfile(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+	if r.getErr != nil {
+		return nil, r.getErr
+	}
+	if r.profile == nil {
+		return nil, sharederrors.NewNotFound("UserProfile")
+	}
+	return r.profile, nil
+}
+func (r *updateAvatarRepo) SaveProfile(ctx context.Context, p *aggregate.UserProfile) error {
+	r.saved = p
+	return r.saveErr
+}
+func (r *updateAvatarRepo) ListPublicProfiles(ctx context.Context) ([]*aggregate.UserProfile, error) {
+	return nil, nil
+}
+func (r *updateAvatarRepo) Follow(ctx context.Context, relationship *entity.FollowRelationship) error {
+	return nil
+}
+func (r *updateAvatarRepo) Unfollow(ctx context.Context, followerId, followedId valueobject.UserId) error {
+	return nil
+}
+func (r *updateAvatarRepo) IsFollowing(ctx context.Context, followerId, followedId valueobject.UserId) (bool, error) {
+	return false, nil
+}
+func (r *updateAvatarRepo) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return nil, nil
+}
+func (r *updateAvatarRepo) ListFollowers(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
+	return nil, nil
+}
+func (r *updateAvatarRepo) CountFollowing(ctx context.Context, userId valueobject.UserId) (int, error) {
+	return 0, nil
+}
+func (r *updateAvatarRepo) CountFollowers(ctx context.Context, userId valueobject.UserId) (int, error) {
+	return 0, nil
+}
+func (r *updateAvatarRepo) SaveActivityEvent(ctx context.Context, event *entity.ActivityEvent) error {
+	return nil
+}
+func (r *updateAvatarRepo) GetFeed(ctx context.Context, followedUserIds []valueobject.UserId, limit int) ([]*entity.ActivityEvent, error) {
+	return nil, nil
+}
+func (r *updateAvatarRepo) ListActivityByUser(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+	return nil, nil
+}
+
+type avatarStorageMock struct {
+	saveURL    string
+	saveErr    error
+	deleteErr  error
+	saved      ports.SaveAvatarInput
+	deletedURL string
+}
+
+func (s *avatarStorageMock) SaveAvatar(ctx context.Context, in ports.SaveAvatarInput) (*ports.SaveAvatarOutput, error) {
+	s.saved = in
+	if s.saveErr != nil {
+		return nil, s.saveErr
+	}
+	_, _ = io.ReadAll(in.Content)
+	return &ports.SaveAvatarOutput{URL: s.saveURL, Key: "avatars/user-1/new.webp"}, nil
+}
+func (s *avatarStorageMock) DeleteAvatarByURL(ctx context.Context, url string) error {
+	s.deletedURL = url
+	return s.deleteErr
+}
+
+func TestUpdateAvatarUseCase_UpdatesExistingProfileAndDeletesOldAvatar(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "https://cdn.test/avatars/user-1/old.webp", true)}
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.webp"}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	out, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Profile.AvatarUrl != storage.saveURL {
+		t.Fatalf("avatarUrl = %q", out.Profile.AvatarUrl)
+	}
+	if repo.saved == nil || repo.saved.DisplayName != "Alice" || !repo.saved.IsPublic {
+		t.Fatalf("profile was not preserved and saved")
+	}
+	if storage.deletedURL != "https://cdn.test/avatars/user-1/old.webp" {
+		t.Fatalf("old avatar not deleted: %q", storage.deletedURL)
+	}
+	if storage.saved.UserId.String() != "user-1" || storage.saved.ContentType != "image/webp" || storage.saved.Extension != ".webp" || storage.saved.Size != 3 {
+		t.Fatalf("bad save input: %#v", storage.saved)
+	}
+}
+
+func TestUpdateAvatarUseCase_CreatesMinimalProfileWhenMissing(t *testing.T) {
+	repo := &updateAvatarRepo{}
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-2/new.jpg"}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	out, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-2"), Content: bytes.NewReader([]byte("img")), ContentType: "image/jpeg", Extension: ".jpg", Size: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Profile.UserId.String() != "user-2" || out.Profile.AvatarUrl != storage.saveURL {
+		t.Fatalf("bad profile: %#v", out.Profile)
+	}
+	if storage.deletedURL != "" {
+		t.Fatalf("unexpected delete: %q", storage.deletedURL)
+	}
+}
+
+func TestUpdateAvatarUseCase_IgnoresOldAvatarDeleteFailure(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "https://cdn.test/avatars/user-1/old.webp", true)}
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.webp", deleteErr: errors.New("delete failed")}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
+	if err != nil {
+		t.Fatalf("delete failure should be ignored, got %v", err)
+	}
+}
+
+func TestUpdateAvatarUseCase_PropagatesUploadError(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true)}
+	uc := NewUpdateAvatarUseCase(repo, &avatarStorageMock{saveErr: errors.New("s3 down")})
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/png", Extension: ".png", Size: 3})
+	if err == nil || err.Error() != "upload avatar: s3 down" {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if repo.saved != nil {
+		t.Fatalf("profile should not be saved after upload error")
+	}
+}
+
+func TestUpdateAvatarUseCase_PropagatesSaveProfileError(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true), saveErr: errors.New("dynamo down")}
+	uc := NewUpdateAvatarUseCase(repo, &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.png"})
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/png", Extension: ".png", Size: 3})
+	if err == nil || err.Error() != "update profile avatar: dynamo down" {
+		t.Fatalf("unexpected err: %v", err)
+	}
+}
