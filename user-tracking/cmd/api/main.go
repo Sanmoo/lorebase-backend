@@ -443,8 +443,8 @@ func handleGetTracking(ctx context.Context, userId string, mediaId string, reque
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "mediaType is required"), nil
 	}
 
-	mediaType := valueobject.MediaType(mediaTypeParam)
-	if !mediaType.IsValid() {
+	mediaType, ok := parseMediaTypeParam(mediaTypeParam)
+	if !ok {
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
 	}
 
@@ -461,6 +461,17 @@ func handleGetTracking(ctx context.Context, userId string, mediaId string, reque
 	}
 
 	return successResponse(trackingResponseDTO(tracking))
+}
+
+func parseMediaTypeParam(raw string) (valueobject.MediaType, bool) {
+	switch strings.ToLower(raw) {
+	case "series":
+		return valueobject.MediaTypeSeries, true
+	case "movie":
+		return valueobject.MediaTypeMovie, true
+	default:
+		return "", false
+	}
 }
 
 func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {

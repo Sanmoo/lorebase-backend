@@ -207,7 +207,7 @@ func TestHandler_GetTrackingByMedia_ReturnsSeriesTrackingWhenMediaTypeMatches(t 
 	item := makeTrackedMediaWithType(t, "track-series", "authenticated-user", "1396", valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
 	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("1396")).Return(item, nil)
 
-	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=SERIES"))
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=series"))
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -226,7 +226,7 @@ func TestHandler_GetTrackingByMedia_ReturnsMovieTrackingWhenMediaTypeMatches(t *
 	item := makeTrackedMediaWithType(t, "track-movie", "authenticated-user", "550", valueobject.MediaTypeMovie, domain.TrackingStatusWantToWatch)
 	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("550")).Return(item, nil)
 
-	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/550", http.MethodGet, "mediaType=MOVIE"))
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/550", http.MethodGet, "mediaType=movie"))
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
