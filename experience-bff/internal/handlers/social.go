@@ -81,7 +81,7 @@ func (h *SocialHandler) HandleUpdateProfile(ctx context.Context, request events.
 	}, nil
 }
 
-// HandleUpdateAvatar handles PUT /users/avatar requests.
+// HandleUpdateAvatar handles PUT /users/me/avatar requests.
 func (h *SocialHandler) HandleUpdateAvatar(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	authToken := authTokenFromRequest(request)
 	if authToken == "" {

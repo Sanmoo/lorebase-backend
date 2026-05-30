@@ -315,7 +315,7 @@ resource "aws_s3_bucket_ownership_controls" "avatars" {
   bucket = aws_s3_bucket.avatars.id
 
   rule {
-    object_ownership = "ObjectWriter"
+    object_ownership = "BucketOwnerPreferred"
   }
 }
 

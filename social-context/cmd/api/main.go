@@ -522,7 +522,7 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 	}
 	mediaType, params, err := mime.ParseMediaType(contentType)
 	if err != nil || mediaType != "multipart/form-data" || params["boundary"] == "" {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart request")
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart form data")
 	}
 
 	body := []byte(request.Body)
@@ -533,13 +533,13 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 		}
 	}
 	if int64(len(body)) > maxAvatarUploadBytes+maxMultipartFormOverheadBytes {
-		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "avatar must be at most 10 MB")
 	}
 
 	reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
 	form, err := reader.ReadForm(maxAvatarUploadBytes)
 	if err != nil {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart request")
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart form data")
 	}
 	defer form.RemoveAll()
 
@@ -552,7 +552,7 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "avatar file is required")
 	}
 	if fileHeader.Size > maxAvatarUploadBytes {
-		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "avatar must be at most 10 MB")
 	}
 
 	file, err := fileHeader.Open()
@@ -565,11 +565,11 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid avatar file")
 	}
 	if int64(len(content)) > maxAvatarUploadBytes {
-		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "avatar must be at most 10 MB")
 	}
 	avatarContentType, extension, ok := supportedAvatarContent(content)
 	if !ok {
-		return httputil.ErrorResponseV2(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Avatar must be image/jpeg, image/png, or image/webp")
+		return httputil.ErrorResponseV2(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "avatar must be JPEG, PNG, or WebP")
 	}
 
 	output, err := updateAvatarUC.Execute(ctx, application.UpdateAvatarInput{

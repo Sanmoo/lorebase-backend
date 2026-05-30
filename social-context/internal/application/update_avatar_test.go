@@ -133,14 +133,26 @@ func TestUpdateAvatarUseCase_CreatesMinimalProfileWhenMissing(t *testing.T) {
 	}
 }
 
-func TestUpdateAvatarUseCase_IgnoresOldAvatarDeleteFailure(t *testing.T) {
+func TestUpdateAvatarUseCase_IgnoresAndLogsOldAvatarDeleteFailure(t *testing.T) {
 	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "https://cdn.test/avatars/user-1/old.webp", true)}
-	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.webp", deleteErr: errors.New("delete failed")}
+	deleteErr := errors.New("delete failed")
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.webp", deleteErr: deleteErr}
 	uc := NewUpdateAvatarUseCase(repo, storage)
+	oldLogger := logAvatarDeleteFailure
+	var loggedURL string
+	var loggedErr error
+	logAvatarDeleteFailure = func(ctx context.Context, avatarURL string, err error) {
+		loggedURL = avatarURL
+		loggedErr = err
+	}
+	t.Cleanup(func() { logAvatarDeleteFailure = oldLogger })
 
 	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
 	if err != nil {
 		t.Fatalf("delete failure should be ignored, got %v", err)
+	}
+	if loggedURL != "https://cdn.test/avatars/user-1/old.webp" || loggedErr != deleteErr {
+		t.Fatalf("delete failure not logged: url=%q err=%v", loggedURL, loggedErr)
 	}
 }
 

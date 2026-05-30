@@ -160,6 +160,7 @@ func TestHandleUpdateAvatar_InvalidMultipart(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
+	assertErrorResponse(t, resp.Body, "VALIDATION_ERROR", "Invalid multipart form data")
 }
 
 func TestHandleUpdateAvatar_UnsupportedMediaType(t *testing.T) {
@@ -168,6 +169,7 @@ func TestHandleUpdateAvatar_UnsupportedMediaType(t *testing.T) {
 	if resp.StatusCode != http.StatusUnsupportedMediaType {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
+	assertErrorResponse(t, resp.Body, "UNSUPPORTED_MEDIA_TYPE", "avatar must be JPEG, PNG, or WebP")
 	if mock.called {
 		t.Fatal("use case was called for unsupported media type")
 	}
@@ -190,6 +192,7 @@ func TestHandleUpdateAvatar_PayloadTooLarge(t *testing.T) {
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
+	assertErrorResponse(t, resp.Body, "PAYLOAD_TOO_LARGE", "avatar must be at most 10 MB")
 }
 
 func TestHandleUpdateAvatar_DecodesBase64Body(t *testing.T) {

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"log"
 
 	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
@@ -26,6 +27,10 @@ type UpdateAvatarOutput struct {
 type UpdateAvatarUseCase struct {
 	repo    ports.SocialRepository
 	storage ports.AvatarStorage
+}
+
+var logAvatarDeleteFailure = func(ctx context.Context, avatarURL string, err error) {
+	log.Printf("failed to delete old avatar %q: %v", avatarURL, err)
 }
 
 func NewUpdateAvatarUseCase(repo ports.SocialRepository, storage ports.AvatarStorage) *UpdateAvatarUseCase {
@@ -63,7 +68,9 @@ func (uc *UpdateAvatarUseCase) Execute(ctx context.Context, input UpdateAvatarIn
 	}
 
 	if oldAvatarURL != "" && oldAvatarURL != saved.URL {
-		_ = uc.storage.DeleteAvatarByURL(ctx, oldAvatarURL)
+		if err := uc.storage.DeleteAvatarByURL(ctx, oldAvatarURL); err != nil {
+			logAvatarDeleteFailure(ctx, oldAvatarURL, err)
+		}
 	}
 
 	return &UpdateAvatarOutput{Profile: profile}, nil
