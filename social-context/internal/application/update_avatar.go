@@ -52,9 +52,13 @@ func (uc *UpdateAvatarUseCase) Execute(ctx context.Context, input UpdateAvatarIn
 	if err != nil {
 		return nil, fmt.Errorf("upload avatar: %w", err)
 	}
+	if saved == nil {
+		return nil, fmt.Errorf("upload avatar: storage returned nil output")
+	}
 
 	profile.Update(profile.DisplayName, saved.URL, profile.IsPublic)
 	if err := uc.repo.SaveProfile(ctx, profile); err != nil {
+		_ = uc.storage.DeleteAvatarByURL(ctx, saved.URL)
 		return nil, fmt.Errorf("update profile avatar: %w", err)
 	}
 

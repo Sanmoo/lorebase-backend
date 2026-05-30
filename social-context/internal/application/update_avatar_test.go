@@ -69,11 +69,12 @@ func (r *updateAvatarRepo) ListActivityByUser(ctx context.Context, userId valueo
 }
 
 type avatarStorageMock struct {
-	saveURL    string
-	saveErr    error
-	deleteErr  error
-	saved      ports.SaveAvatarInput
-	deletedURL string
+	saveURL         string
+	saveErr         error
+	returnNilOutput bool
+	deleteErr       error
+	saved           ports.SaveAvatarInput
+	deletedURL      string
 }
 
 func (s *avatarStorageMock) SaveAvatar(ctx context.Context, in ports.SaveAvatarInput) (*ports.SaveAvatarOutput, error) {
@@ -82,6 +83,9 @@ func (s *avatarStorageMock) SaveAvatar(ctx context.Context, in ports.SaveAvatarI
 		return nil, s.saveErr
 	}
 	_, _ = io.ReadAll(in.Content)
+	if s.returnNilOutput {
+		return nil, nil
+	}
 	return &ports.SaveAvatarOutput{URL: s.saveURL, Key: "avatars/user-1/new.webp"}, nil
 }
 func (s *avatarStorageMock) DeleteAvatarByURL(ctx context.Context, url string) error {
@@ -153,12 +157,30 @@ func TestUpdateAvatarUseCase_PropagatesUploadError(t *testing.T) {
 	}
 }
 
-func TestUpdateAvatarUseCase_PropagatesSaveProfileError(t *testing.T) {
+func TestUpdateAvatarUseCase_PropagatesSaveProfileErrorAndDeletesNewAvatar(t *testing.T) {
 	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true), saveErr: errors.New("dynamo down")}
-	uc := NewUpdateAvatarUseCase(repo, &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.png"})
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.png", deleteErr: errors.New("delete ignored")}
+	uc := NewUpdateAvatarUseCase(repo, storage)
 
 	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/png", Extension: ".png", Size: 3})
 	if err == nil || err.Error() != "update profile avatar: dynamo down" {
 		t.Fatalf("unexpected err: %v", err)
+	}
+	if storage.deletedURL != storage.saveURL {
+		t.Fatalf("new avatar not deleted after profile save failure: %q", storage.deletedURL)
+	}
+}
+
+func TestUpdateAvatarUseCase_NilSaveAvatarOutputReturnsUploadError(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true)}
+	storage := &avatarStorageMock{returnNilOutput: true}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/png", Extension: ".png", Size: 3})
+	if err == nil || err.Error() != "upload avatar: storage returned nil output" {
+		t.Fatalf("unexpected err: %v", err)
+	}
+	if repo.saved != nil {
+		t.Fatalf("profile should not be saved after nil save output")
 	}
 }
