@@ -3,6 +3,7 @@ package aggregator
 import (
 	"context"
 	"fmt"
+	"strings"
 	"sync"
 
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
@@ -47,18 +48,16 @@ func NewDashboardBuilderWithInterfaces(
 }
 
 // Build constructs a DashboardResponse by making parallel calls to fetch
-// different tracking lists and stats. It continues even if individual calls fail.
+// different tracking lists and stats.
 func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize int, authToken string, locale string, mediaType string) (*dto.DashboardResponse, error) {
 	if pageSize <= 0 {
 		pageSize = 1000 // Default pagination size
 	}
 
-	// Channel for collecting section results
 	sectionChan := make(chan sectionResult, 4)
 
 	var wg sync.WaitGroup
 
-	// Launch parallel goroutines for each status
 	statuses := []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"}
 	for _, status := range statuses {
 		wg.Add(1)
@@ -69,21 +68,17 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		}(status)
 	}
 
-	// Close channels when all goroutines complete
 	go func() {
 		wg.Wait()
 		close(sectionChan)
 	}()
 
-	// Aggregate results into the dashboard response
 	dashboard := &dto.DashboardResponse{}
+	var sectionErrors []string
 
-	// Collect section results
 	for result := range sectionChan {
 		if result.err != nil {
-			// Log error but continue with other sections
-			// In a real implementation, you might want to use a structured logger
-			fmt.Printf("Warning: failed to fetch %s section: %v\n", result.status, result.err)
+			sectionErrors = append(sectionErrors, fmt.Sprintf("%s: %v", result.status, result.err))
 			continue
 		}
 
@@ -97,6 +92,10 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		case "DROPPED":
 			dashboard.Dropped = result.section
 		}
+	}
+
+	if len(sectionErrors) > 0 {
+		return nil, fmt.Errorf("failed to build dashboard: %s", strings.Join(sectionErrors, "; "))
 	}
 
 	dashboard.Stats = dto.DashboardStats{

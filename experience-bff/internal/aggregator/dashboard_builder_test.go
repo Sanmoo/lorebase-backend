@@ -7,6 +7,7 @@ import (
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestDashboardBuilder_Build_Success(t *testing.T) {
@@ -79,8 +80,12 @@ func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
 	result, err := builder.Build(context.Background(), "user-1", 1000, "", "pt-BR", "")
-	assert.NoError(t, err)
-	assert.NotNil(t, result)
+	require.Error(t, err)
+	assert.Nil(t, result)
+	assert.ErrorContains(t, err, "failed to build dashboard")
+	assert.ErrorContains(t, err, "DROPPED")
+
+	mockTracking.AssertExpectations(t)
 }
 
 func TestNewDashboardBuilder(t *testing.T) {
