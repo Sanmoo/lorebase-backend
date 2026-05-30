@@ -11,6 +11,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -24,9 +25,13 @@ import (
 )
 
 type fakeSocialOperator struct {
-	activityCalls int
-	affinityCalls int
-	listsCalls    int
+	activityCalls     int
+	affinityCalls     int
+	listsCalls        int
+	updateAvatarCalls int
+	avatarBody        []byte
+	avatarContentType string
+	avatarAuthToken   string
 }
 
 func (f *fakeSocialOperator) GetProfile(ctx context.Context, userId, authToken string) (*clients.ProfileResponse, error) {
@@ -38,6 +43,10 @@ func (f *fakeSocialOperator) UpdateProfile(ctx context.Context, body clients.Upd
 }
 
 func (f *fakeSocialOperator) UpdateAvatar(ctx context.Context, body []byte, contentType, authToken string) (*clients.ProfileResponse, error) {
+	f.updateAvatarCalls++
+	f.avatarBody = append([]byte(nil), body...)
+	f.avatarContentType = contentType
+	f.avatarAuthToken = authToken
 	return &clients.ProfileResponse{UserId: "user-1", AvatarURL: "https://example.com/avatar.jpg"}, nil
 }
 
@@ -75,6 +84,47 @@ func (f *fakeSocialOperator) GetProfileAffinity(ctx context.Context, userId, aut
 func (f *fakeSocialOperator) GetProfileLists(ctx context.Context, userId, status, mediaType string, limit int, cursor, authToken string) (*clients.ProfileListsResponse, error) {
 	f.listsCalls++
 	return &clients.ProfileListsResponse{Items: []clients.ProfileListItem{}}, nil
+}
+
+func TestMainRouterRoutesAvatarUpload(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeSocialOperator{}
+	originalSocialHandler := socialHandler
+	socialHandler = handlers.NewSocialHandler(fake, log)
+	t.Cleanup(func() { socialHandler = originalSocialHandler })
+
+	req := testRequestWithMethod(http.MethodPut, "/users/me/avatar", token)
+	req.Body = "avatar-bytes"
+	req.Headers["Content-Type"] = "image/jpeg"
+
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.updateAvatarCalls)
+	assert.Equal(t, []byte("avatar-bytes"), fake.avatarBody)
+	assert.Equal(t, "image/jpeg", fake.avatarContentType)
+	assert.Equal(t, token, fake.avatarAuthToken)
+	assert.Contains(t, resp.Body, `"avatarUrl":"https://example.com/avatar.jpg"`)
+}
+
+func TestMainRouterRoutesBase64AvatarUpload(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeSocialOperator{}
+	originalSocialHandler := socialHandler
+	socialHandler = handlers.NewSocialHandler(fake, log)
+	t.Cleanup(func() { socialHandler = originalSocialHandler })
+
+	req := testRequestWithMethod(http.MethodPut, "/users/me/avatar", token)
+	req.Body = base64.StdEncoding.EncodeToString([]byte("binary-avatar"))
+	req.IsBase64Encoded = true
+	req.Headers["content-type"] = "image/png"
+
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.updateAvatarCalls)
+	assert.Equal(t, []byte("binary-avatar"), fake.avatarBody)
+	assert.Equal(t, "image/png", fake.avatarContentType)
 }
 
 func TestMainRouterProfileSocialRoutes(t *testing.T) {
@@ -115,21 +165,36 @@ func TestMainRouterProfileSocialRoutes(t *testing.T) {
 }
 
 func testRequest(path, token string) events.APIGatewayV2HTTPRequest {
+	return testRequestWithMethod(http.MethodGet, path, token)
+}
+
+func testRequestWithMethod(method, path, token string) events.APIGatewayV2HTTPRequest {
 	return events.APIGatewayV2HTTPRequest{
 		RawPath: path,
 		Headers: map[string]string{
 			"Authorization": "Bearer " + token,
 		},
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
-			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodGet},
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: method},
 		},
 		QueryStringParameters: map[string]string{},
 		PathParameters:        map[string]string{},
 	}
 }
 
+var (
+	testAuthMu    sync.Mutex
+	testAuthToken string
+)
+
 func installTestJWKSAndCreateToken(t *testing.T) string {
 	t.Helper()
+	testAuthMu.Lock()
+	defer testAuthMu.Unlock()
+	if testAuthToken != "" {
+		return testAuthToken
+	}
+
 	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
 	require.NoError(t, err)
 
@@ -171,6 +236,7 @@ func installTestJWKSAndCreateToken(t *testing.T) string {
 	tok.Header["kid"] = "test-key"
 	signed, err := tok.SignedString(privateKey)
 	require.NoError(t, err)
+	testAuthToken = signed
 	return signed
 }
 

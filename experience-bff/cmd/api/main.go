@@ -260,8 +260,12 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 			}
 		}
-		// /users/* → profile, follow, following, followers
+		// /users/* → profile, avatar, follow, following, followers
 		if path == "/users" || strings.HasPrefix(path, "/users/") {
+			if path == "/users/me/avatar" && method == "PUT" {
+				resp, handlerErr := socialHandler.HandleUpdateAvatar(ctx, request, locale)
+				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+			}
 			if path == "/users/me/profile" && method == "PUT" {
 				resp, handlerErr := socialHandler.HandleUpdateProfile(ctx, request, locale)
 				return middleware.ApplyCORSHeaders(resp, origin), handlerErr
