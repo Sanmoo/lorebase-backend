@@ -4,11 +4,15 @@ Public API contract for uploading the authenticated user's avatar.
 
 ## Endpoint
 
+Public BFF/frontend endpoint:
+
 ```http
 PUT /users/me/avatar
 Authorization: Bearer <token>
 Content-Type: multipart/form-data
 ```
+
+Note: `PUT /profiles/me/avatar` is an internal backend route used behind the BFF and should not be called by frontend clients.
 
 ## Request
 
@@ -31,6 +35,8 @@ The backend accepts only:
 - `image/jpeg`
 - `image/png`
 - `image/webp`
+
+Supported image type is validated from the actual uploaded file bytes using content sniffing, not only from the multipart part's declared `Content-Type` header.
 
 ## Success response
 
