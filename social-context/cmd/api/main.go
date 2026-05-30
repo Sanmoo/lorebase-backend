@@ -115,7 +115,13 @@ func init() {
 
 	if bucket := os.Getenv("AVATAR_BUCKET_NAME"); bucket != "" {
 		if publicBaseURL := os.Getenv("AVATAR_PUBLIC_BASE_URL"); publicBaseURL != "" {
-			avatarStorage := infrastructure.NewS3AvatarStorage(s3.NewFromConfig(cfg), bucket, publicBaseURL, nil)
+			s3Endpoint := os.Getenv("S3_ENDPOINT")
+			if s3Endpoint != "" {
+				log.Info("Using local S3 endpoint", map[string]interface{}{
+					"endpoint": s3Endpoint,
+				})
+			}
+			avatarStorage := infrastructure.NewS3AvatarStorage(s3.NewFromConfig(cfg, s3ClientOptionsFromEndpoint(s3Endpoint)...), bucket, publicBaseURL, nil)
 			updateAvatarUC = application.NewUpdateAvatarUseCase(repo, avatarStorage)
 		}
 	}
@@ -184,6 +190,19 @@ func remarshal(input interface{}, output interface{}) error {
 		return err
 	}
 	return json.Unmarshal(data, output)
+}
+
+func s3ClientOptionsFromEndpoint(endpoint string) []func(*s3.Options) {
+	if endpoint == "" {
+		return nil
+	}
+
+	return []func(*s3.Options){
+		func(options *s3.Options) {
+			options.BaseEndpoint = aws.String(endpoint)
+			options.UsePathStyle = true
+		},
+	}
 }
 
 func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {

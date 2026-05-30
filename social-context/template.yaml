@@ -42,6 +42,7 @@ Resources:
           SERIES_CATALOG_URL: http://172.17.0.1:3000
           MOVIE_CATALOG_URL: http://172.17.0.1:3004
           AVATAR_BUCKET_NAME: social-context-avatars-local
+          S3_ENDPOINT: http://172.17.0.1:4566
           AVATAR_PUBLIC_BASE_URL: http://localhost:4566/social-context-avatars-local
       Events:
         ApiEvent:
