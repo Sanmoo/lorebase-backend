@@ -130,6 +130,26 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
 
+  Cenário: Consultar tracking direto por mídia acompanhada
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
+    Quando faço `GET /tracking/46260?mediaType=series`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "46260",
+      "mediaType": "SERIES",
+      "status": "WANT_TO_WATCH"
+    }
+    """
+
+  Cenário: Consultar tracking direto com mediaType divergente
+    Dado que a série "Naruto" existe no catálogo
+    E que eu acompanho "Naruto" como "WANT_TO_WATCH"
+    Quando faço `GET /tracking/46260?mediaType=movie`
+    Então o status é `404`
+
   Cenário: Listar tracking por status
     Dado que a série "Naruto" existe no catálogo
     E que a série "Stranger Things" existe no catálogo
