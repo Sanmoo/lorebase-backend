@@ -185,27 +185,24 @@ func testRequestWithMethod(method, path, token string) events.APIGatewayV2HTTPRe
 var (
 	testAuthMu    sync.Mutex
 	testAuthToken string
+	testAuthJWKS  auth.JWKS
 )
 
 func installTestJWKSAndCreateToken(t *testing.T) string {
 	t.Helper()
-	testAuthMu.Lock()
-	defer testAuthMu.Unlock()
-	if testAuthToken != "" {
-		return testAuthToken
-	}
-
-	privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
-	require.NoError(t, err)
-
-	n := base64.RawURLEncoding.EncodeToString(privateKey.PublicKey.N.Bytes())
-	eBytes := big.NewInt(int64(privateKey.PublicKey.E)).Bytes()
-	e := base64.RawURLEncoding.EncodeToString(eBytes)
-	jwks := auth.JWKS{Keys: []auth.JWK{{N: n, E: e, Kty: "RSA", Alg: "RS256", Use: "sig", Kid: "test-key"}}}
+	var token string
+	var jwks auth.JWKS
+	func() {
+		testAuthMu.Lock()
+		defer testAuthMu.Unlock()
+		token, jwks = testAuthTokenAndJWKS(t)
+	}()
 
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
-		require.NoError(t, json.NewEncoder(w).Encode(jwks))
+		if err := json.NewEncoder(w).Encode(jwks); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+		}
 	}))
 	t.Cleanup(ts.Close)
 
@@ -223,21 +220,36 @@ func installTestJWKSAndCreateToken(t *testing.T) string {
 	t.Setenv("COGNITO_USER_POOL_ID", "test-pool")
 	t.Setenv("AWS_REGION", "us-east-1")
 
-	now := time.Now()
-	claims := auth.CognitoClaims{
-		Sub:      "user-1",
-		TokenUse: "access",
-		RegisteredClaims: jwt.RegisteredClaims{
-			ExpiresAt: jwt.NewNumericDate(now.Add(1 * time.Hour)),
-			IssuedAt:  jwt.NewNumericDate(now),
-		},
+	return token
+}
+
+func testAuthTokenAndJWKS(t *testing.T) (string, auth.JWKS) {
+	t.Helper()
+	if testAuthToken == "" {
+		privateKey, err := rsa.GenerateKey(rand.Reader, 2048)
+		require.NoError(t, err)
+
+		n := base64.RawURLEncoding.EncodeToString(privateKey.PublicKey.N.Bytes())
+		eBytes := big.NewInt(int64(privateKey.PublicKey.E)).Bytes()
+		e := base64.RawURLEncoding.EncodeToString(eBytes)
+		testAuthJWKS = auth.JWKS{Keys: []auth.JWK{{N: n, E: e, Kty: "RSA", Alg: "RS256", Use: "sig", Kid: "test-key"}}}
+
+		now := time.Now()
+		claims := auth.CognitoClaims{
+			Sub:      "user-1",
+			TokenUse: "access",
+			RegisteredClaims: jwt.RegisteredClaims{
+				ExpiresAt: jwt.NewNumericDate(now.Add(1 * time.Hour)),
+				IssuedAt:  jwt.NewNumericDate(now),
+			},
+		}
+		tok := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
+		tok.Header["kid"] = "test-key"
+		signed, err := tok.SignedString(privateKey)
+		require.NoError(t, err)
+		testAuthToken = signed
 	}
-	tok := jwt.NewWithClaims(jwt.SigningMethodRS256, &claims)
-	tok.Header["kid"] = "test-key"
-	signed, err := tok.SignedString(privateKey)
-	require.NoError(t, err)
-	testAuthToken = signed
-	return signed
+	return testAuthToken, testAuthJWKS
 }
 
 type roundTripperFunc func(*http.Request) (*http.Response, error)
