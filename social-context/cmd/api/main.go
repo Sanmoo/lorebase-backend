@@ -1,11 +1,16 @@
 package main
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	stderrors "errors"
 	"fmt"
+	"io"
+	"mime"
+	"mime/multipart"
 	"net/http"
 	"os"
 	"strconv"
@@ -17,6 +22,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/lorebase/lorebase-backend/shared/pkg/auth"
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	sharperrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
@@ -31,6 +37,12 @@ import (
 	"github.com/lorebase/lorebase-backend/social-context/internal/ports"
 )
 
+const maxAvatarUploadBytes int64 = 10 * 1024 * 1024
+
+type updateAvatarExecutor interface {
+	Execute(context.Context, application.UpdateAvatarInput) (*application.UpdateAvatarOutput, error)
+}
+
 var (
 	log                    *logger.Logger
 	repo                   ports.SocialRepository
@@ -44,6 +56,7 @@ var (
 	ingestActivityUC       *application.IngestActivityUseCase
 	listProfileActivityUC  *application.ListProfileActivityUseCase
 	getProfileAffinityUC   *application.GetProfileAffinityUseCase
+	updateAvatarUC         updateAvatarExecutor
 	userTrackingListClient ports.UserTrackingPublicListClient
 	mediaCatalogClient     ports.MediaCatalogClient
 )
@@ -96,6 +109,13 @@ func init() {
 	}
 
 	repo = infrastructure.NewSocialDynamoRepository(dynamoClient, tableName)
+
+	if bucket := os.Getenv("AVATAR_BUCKET_NAME"); bucket != "" {
+		if publicBaseURL := os.Getenv("AVATAR_PUBLIC_BASE_URL"); publicBaseURL != "" {
+			avatarStorage := infrastructure.NewS3AvatarStorage(s3.NewFromConfig(cfg), bucket, publicBaseURL, nil)
+			updateAvatarUC = application.NewUpdateAvatarUseCase(repo, avatarStorage)
+		}
+	}
 
 	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
 	if err != nil {
@@ -206,6 +226,13 @@ func handleHTTP(ctx context.Context, request events.APIGatewayV2HTTPRequest) eve
 		}
 		if method == "PUT" {
 			return handleUpdateProfile(ctx, userID, request)
+		}
+		return methodNotAllowed()
+
+	// PUT /profiles/me/avatar — self avatar upload
+	case path == "/profiles/me/avatar":
+		if method == "PUT" {
+			return handleUpdateAvatar(ctx, userID, request)
 		}
 		return methodNotAllowed()
 
@@ -460,6 +487,101 @@ func handleUpdateProfile(ctx context.Context, userID string, request events.APIG
 	followerCount, _ := repo.CountFollowers(ctx, valueobject.NewUserId(userID))
 
 	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false))
+}
+
+func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
+	if updateAvatarUC == nil {
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "avatar upload is not configured")
+	}
+
+	contentType := request.Headers["content-type"]
+	if contentType == "" {
+		contentType = request.Headers["Content-Type"]
+	}
+	mediaType, params, err := mime.ParseMediaType(contentType)
+	if err != nil || mediaType != "multipart/form-data" || params["boundary"] == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart request")
+	}
+
+	body := []byte(request.Body)
+	if request.IsBase64Encoded {
+		body, err = base64.StdEncoding.DecodeString(request.Body)
+		if err != nil {
+			return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid request body")
+		}
+	}
+	if int64(len(body)) > maxAvatarUploadBytes+1024*1024 {
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+	}
+
+	reader := multipart.NewReader(bytes.NewReader(body), params["boundary"])
+	form, err := reader.ReadForm(maxAvatarUploadBytes)
+	if err != nil {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid multipart request")
+	}
+	defer form.RemoveAll()
+
+	files := form.File["avatar"]
+	if len(files) == 0 {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Missing avatar file")
+	}
+	fileHeader := files[0]
+	if fileHeader.Size <= 0 {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Missing avatar file")
+	}
+	if fileHeader.Size > maxAvatarUploadBytes {
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+	}
+
+	avatarContentType, extension, ok := supportedAvatarMediaType(fileHeader.Header.Get("Content-Type"))
+	if !ok {
+		return httputil.ErrorResponseV2(http.StatusUnsupportedMediaType, "UNSUPPORTED_MEDIA_TYPE", "Avatar must be image/jpeg, image/png, or image/webp")
+	}
+
+	file, err := fileHeader.Open()
+	if err != nil {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid avatar file")
+	}
+	defer file.Close()
+	content, err := io.ReadAll(io.LimitReader(file, maxAvatarUploadBytes+1))
+	if err != nil {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid avatar file")
+	}
+	if int64(len(content)) > maxAvatarUploadBytes {
+		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
+	}
+
+	output, err := updateAvatarUC.Execute(ctx, application.UpdateAvatarInput{
+		UserId:      valueobject.NewUserId(userID),
+		Content:     bytes.NewReader(content),
+		ContentType: avatarContentType,
+		Extension:   extension,
+		Size:        int64(len(content)),
+	})
+	if err != nil {
+		return mapErrorResponse(err)
+	}
+
+	followingCount, _ := repo.CountFollowing(ctx, valueobject.NewUserId(userID))
+	followerCount, _ := repo.CountFollowers(ctx, valueobject.NewUserId(userID))
+	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false))
+}
+
+func supportedAvatarMediaType(contentType string) (string, string, bool) {
+	mediaType, _, err := mime.ParseMediaType(contentType)
+	if err != nil {
+		return "", "", false
+	}
+	switch strings.ToLower(mediaType) {
+	case "image/jpeg":
+		return "image/jpeg", ".jpg", true
+	case "image/png":
+		return "image/png", ".png", true
+	case "image/webp":
+		return "image/webp", ".webp", true
+	default:
+		return "", "", false
+	}
 }
 
 func handleFollow(ctx context.Context, followerID, followedID string) events.APIGatewayV2HTTPResponse {

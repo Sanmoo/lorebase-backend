@@ -1,0 +1,157 @@
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"mime/multipart"
+	"net/http"
+	"net/textproto"
+	"testing"
+
+	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/social-context/internal/application"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/aggregate"
+	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
+)
+
+type mockUpdateAvatarUseCase struct {
+	input application.UpdateAvatarInput
+	err   error
+}
+
+func (m *mockUpdateAvatarUseCase) Execute(ctx context.Context, input application.UpdateAvatarInput) (*application.UpdateAvatarOutput, error) {
+	m.input = input
+	if m.err != nil {
+		return nil, m.err
+	}
+	return &application.UpdateAvatarOutput{Profile: aggregate.NewUserProfile(input.UserId, "Alice", "https://cdn.test/avatar.webp", true)}, nil
+}
+
+func avatarMultipartRequest(t *testing.T, contentType string, content []byte) events.APIGatewayV2HTTPRequest {
+	t.Helper()
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	part, err := w.CreateFormFile("avatar", "avatar.webp")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := part.Write(content); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	req := authorizedRequest("/profiles/me/avatar", http.MethodPut)
+	req.Headers["content-type"] = w.FormDataContentType()
+	req.Body = body.String()
+	if contentType != "" {
+		// multipart.CreateFormFile always uses application/octet-stream; rebuild with explicit part header.
+		body.Reset()
+		w = multipart.NewWriter(&body)
+		h := make(textproto.MIMEHeader)
+		h.Set("Content-Disposition", `form-data; name="avatar"; filename="avatar.webp"`)
+		h.Set("Content-Type", contentType)
+		part, err = w.CreatePart(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := part.Write(content); err != nil {
+			t.Fatal(err)
+		}
+		if err := w.Close(); err != nil {
+			t.Fatal(err)
+		}
+		req.Headers["content-type"] = w.FormDataContentType()
+		req.Body = body.String()
+	}
+	return req
+}
+
+func TestHandleUpdateAvatar_SuccessMultipartUpload(t *testing.T) {
+	mock := &mockUpdateAvatarUseCase{}
+	updateAvatarUC = mock
+	repo = &handlerRepo{profiles: map[string]*aggregate.UserProfile{"test-user-123": aggregate.NewUserProfile(valueobject.NewUserId("test-user-123"), "Alice", "", true)}}
+
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/webp", []byte("webp")))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+	if mock.input.UserId.String() != "test-user-123" || mock.input.ContentType != "image/webp" || mock.input.Extension != ".webp" || mock.input.Size != 4 {
+		t.Fatalf("bad input: %#v", mock.input)
+	}
+	var body map[string]interface{}
+	if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body["avatarUrl"] != "https://cdn.test/avatar.webp" {
+		t.Fatalf("bad body: %s", resp.Body)
+	}
+}
+
+func TestHandleUpdateAvatar_MissingFile(t *testing.T) {
+	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	var body bytes.Buffer
+	w := multipart.NewWriter(&body)
+	_ = w.WriteField("other", "x")
+	_ = w.Close()
+	req := authorizedRequest("/profiles/me/avatar", http.MethodPut)
+	req.Headers["content-type"] = w.FormDataContentType()
+	req.Body = body.String()
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleUpdateAvatar_InvalidMultipart(t *testing.T) {
+	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	req := authorizedRequest("/profiles/me/avatar", http.MethodPut)
+	req.Headers["content-type"] = "multipart/form-data; boundary=bad"
+	req.Body = "not multipart"
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleUpdateAvatar_UnsupportedMediaType(t *testing.T) {
+	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/gif", []byte("gif")))
+	if resp.StatusCode != http.StatusUnsupportedMediaType {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleUpdateAvatar_PayloadTooLarge(t *testing.T) {
+	updateAvatarUC = &mockUpdateAvatarUseCase{}
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", bytes.Repeat([]byte("a"), int(maxAvatarUploadBytes)+1)))
+	if resp.StatusCode != http.StatusRequestEntityTooLarge {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleUpdateAvatar_DecodesBase64Body(t *testing.T) {
+	mock := &mockUpdateAvatarUseCase{}
+	updateAvatarUC = mock
+	repo = &handlerRepo{profiles: map[string]*aggregate.UserProfile{"test-user-123": aggregate.NewUserProfile(valueobject.NewUserId("test-user-123"), "Alice", "", true)}}
+	req := avatarMultipartRequest(t, "image/jpeg", []byte("jpeg"))
+	req.Body = base64.StdEncoding.EncodeToString([]byte(req.Body))
+	req.IsBase64Encoded = true
+	resp := handleHTTP(context.Background(), req)
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+	if mock.input.ContentType != "image/jpeg" || mock.input.Extension != ".jpg" {
+		t.Fatalf("bad input: %#v", mock.input)
+	}
+}
+
+func TestHandleUpdateAvatar_NotConfigured(t *testing.T) {
+	updateAvatarUC = nil
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", []byte("png")))
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
