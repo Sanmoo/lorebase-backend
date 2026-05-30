@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/aws/aws-lambda-go/events"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
@@ -103,6 +104,19 @@ func makeTrackedMedia(t *testing.T, trackingID, userID, mediaID string, status d
 	return tracked
 }
 
+func makeTrackedMediaWithType(t *testing.T, trackingID, userID, mediaID string, mediaType valueobject.MediaType, status domain.TrackingStatus) *entity.TrackedMedia {
+	t.Helper()
+
+	tracked := entity.NewTrackedMedia(
+		valueobject.NewTrackingId(trackingID),
+		valueobject.NewUserId(userID),
+		valueobject.NewMediaId(mediaID),
+		mediaType,
+		status,
+	)
+	return tracked
+}
+
 func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T) {
 	previousLambdaName, hadLambdaName := os.LookupEnv("AWS_LAMBDA_FUNCTION_NAME")
 	assert.NoError(t, os.Setenv("AWS_LAMBDA_FUNCTION_NAME", "user-tracking-api-qa"))
@@ -182,6 +196,120 @@ func authenticatedRequest(path, method, query string) events.APIGatewayV2HTTPReq
 			},
 		},
 	}
+}
+
+func TestHandler_GetTrackingByMedia_ReturnsSeriesTrackingWhenMediaTypeMatches(t *testing.T) {
+	previousRepo := trackingRepo
+	defer func() { trackingRepo = previousRepo }()
+
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	item := makeTrackedMediaWithType(t, "track-series", "authenticated-user", "1396", valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("1396")).Return(item, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=SERIES"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"trackingId":"track-series"`)
+	assert.Contains(t, resp.Body, `"mediaId":"1396"`)
+	assert.Contains(t, resp.Body, `"mediaType":"SERIES"`)
+	repo.AssertExpectations(t)
+}
+
+func TestHandler_GetTrackingByMedia_ReturnsMovieTrackingWhenMediaTypeMatches(t *testing.T) {
+	previousRepo := trackingRepo
+	defer func() { trackingRepo = previousRepo }()
+
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	item := makeTrackedMediaWithType(t, "track-movie", "authenticated-user", "550", valueobject.MediaTypeMovie, domain.TrackingStatusWantToWatch)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("550")).Return(item, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/550", http.MethodGet, "mediaType=MOVIE"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"trackingId":"track-movie"`)
+	assert.Contains(t, resp.Body, `"mediaId":"550"`)
+	assert.Contains(t, resp.Body, `"mediaType":"MOVIE"`)
+	repo.AssertExpectations(t)
+}
+
+func TestHandler_GetTrackingByMedia_ReturnsNotFoundWhenTrackingDoesNotExist(t *testing.T) {
+	previousRepo := trackingRepo
+	defer func() { trackingRepo = previousRepo }()
+
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("9999")).Return(nil, errors.NewNotFound("TrackedMedia"))
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/9999", http.MethodGet, "mediaType=SERIES"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	repo.AssertExpectations(t)
+}
+
+func TestHandler_GetTrackingByMedia_ReturnsNotFoundWhenMediaTypeDiffers(t *testing.T) {
+	previousRepo := trackingRepo
+	defer func() { trackingRepo = previousRepo }()
+
+	repo := new(mockTrackingRepository)
+	trackingRepo = repo
+	item := makeTrackedMediaWithType(t, "track-movie", "authenticated-user", "550", valueobject.MediaTypeMovie, domain.TrackingStatusWatching)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("550")).Return(item, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/550", http.MethodGet, "mediaType=SERIES"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	repo.AssertExpectations(t)
+}
+
+func TestHandler_GetTrackingByMedia_RequiresMediaType(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	previousRepo := trackingRepo
+	trackingRepo = repo
+	defer func() { trackingRepo = previousRepo }()
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, ""))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, "mediaType is required")
+	repo.AssertNotCalled(t, "GetByUserAndMedia", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestHandler_GetTrackingByMedia_RejectsInvalidMediaType(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	previousRepo := trackingRepo
+	trackingRepo = repo
+	defer func() { trackingRepo = previousRepo }()
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=book"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, "invalid mediaType")
+	repo.AssertNotCalled(t, "GetByUserAndMedia", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestHandler_GetTrackingByMedia_RequiresAuthentication(t *testing.T) {
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking/1396",
+		RawQueryString: "mediaType=SERIES",
+		Headers:        map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+				Method: http.MethodGet,
+				Path:   "/tracking/1396",
+			},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
 }
 
 func TestHandler_ListPublicTrackingDispatchesToPublicUseCase(t *testing.T) {
