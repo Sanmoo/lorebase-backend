@@ -551,6 +551,30 @@ func TestTrackingRepo_CountByUserAndStatus_WithMediaType(t *testing.T) {
 	assert.Equal(t, 3, count)
 }
 
+func TestTrackingRepo_CountByUserAndStatus_PaginatesCounts(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mt := valueobject.MediaTypeSeries
+
+	lastKey := map[string]types.AttributeValue{
+		"GSI2PK": &types.AttributeValueMemberS{Value: "STATUS#COMPLETED"},
+		"GSI2SK": &types.AttributeValueMemberS{Value: "MEDIA_TYPE#SERIES#USER#u1#MEDIA#s80"},
+	}
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index" && in.Select == types.SelectCount && in.ExclusiveStartKey == nil
+	})).Return(&dynamodb.QueryOutput{Count: 80, LastEvaluatedKey: lastKey}, nil).Once()
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index" && in.Select == types.SelectCount && reflect.DeepEqual(in.ExclusiveStartKey, lastKey)
+	})).Return(&dynamodb.QueryOutput{Count: 20}, nil).Once()
+
+	count, err := repo.CountByUserAndStatus(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusCompleted, &mt)
+	require.NoError(t, err)
+	assert.Equal(t, 100, count)
+	mc.AssertExpectations(t)
+}
+
 func TestTrackingRepo_CountByUserAndStatus_NoStatus(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
