@@ -225,6 +225,9 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if strings.HasPrefix(path, "/tracking/") {
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/tracking/")
 		switch method {
+		case "GET":
+			resp, handlerErr := trackingHandler.HandleGet(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		case "PUT":
 			resp, handlerErr := trackingHandler.HandleUpdate(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr

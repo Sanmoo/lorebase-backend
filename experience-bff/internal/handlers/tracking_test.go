@@ -158,6 +158,60 @@ func TestTrackingHandler_HandleCreate_ClientError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 
+func TestTrackingHandler_HandleGet_Success(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mockClient.On("GetTracking", mock.Anything, "u1", "m-1", "series", "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "m-1", MediaType: "SERIES", Status: "WATCHING"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		PathParameters:        map[string]string{"id": "m-1"},
+		QueryStringParameters: map[string]string{"mediaType": "series"},
+	}
+	resp, err := h.HandleGet(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"m-1"`)
+	mockClient.AssertExpectations(t)
+}
+
+func TestTrackingHandler_HandleGet_NoUser(t *testing.T) {
+	h := &TrackingHandler{log: &mockLogger{}}
+	resp, _ := h.HandleGet(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestTrackingHandler_HandleGet_MissingID(t *testing.T) {
+	h := &TrackingHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		PathParameters: map[string]string{},
+	}
+	resp, _ := h.HandleGet(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestTrackingHandler_HandleGet_ClientError(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mockClient.On("GetTracking", mock.Anything, "u1", "m-1", "movie", "", "pt-BR").
+		Return(nil, assert.AnError)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
+		},
+		PathParameters:        map[string]string{"id": "m-1"},
+		QueryStringParameters: map[string]string{"mediaType": "movie"},
+	}
+	resp, _ := h.HandleGet(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
 func TestTrackingHandler_HandleUpdate_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	status := "COMPLETED"

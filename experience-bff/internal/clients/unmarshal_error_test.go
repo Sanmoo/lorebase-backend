@@ -80,7 +80,7 @@ func TestUserTrackingClient_GetTracking_UnmarshalError(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetTracking(context.Background(), "u1", "s-1", "tok", "")
+	_, err := client.GetTracking(context.Background(), "u1", "s-1", "series", "tok", "")
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "parse tracking response")
 }

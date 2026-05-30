@@ -108,8 +108,8 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	return &response, nil
 }
 
-// GetTracking retrieves a specific tracking entry by user and media ID
-func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID string, authToken string, locale string) (*TrackedMedia, error) {
+// GetTracking retrieves a specific tracking entry by user, media ID, and media type.
+func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID, mediaType string, authToken string, locale string) (*TrackedMedia, error) {
 	hdrs := buildLocaleHeaders(locale)
 	if hdrs == nil {
 		hdrs = map[string]string{}
@@ -118,7 +118,12 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID st
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking/"+mediaID, nil, nil, hdrs)
+	queryParams := map[string]string{}
+	if mediaType != "" {
+		queryParams["mediaType"] = mediaType
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking/"+mediaID, queryParams, nil, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to get tracking: %w", err)
 	}
@@ -229,7 +234,7 @@ func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, mediaID str
 
 // RateSeason rates a specific season of a series
 func (c *UserTrackingClient) RateSeason(ctx context.Context, userID, mediaID string, seasonNumber, rating int, authToken string, locale string) (*TrackedMedia, error) {
-	existing, err := c.GetTracking(ctx, userID, mediaID, authToken, locale)
+	existing, err := c.GetTracking(ctx, userID, mediaID, "series", authToken, locale)
 	if err != nil {
 		return nil, err
 	}

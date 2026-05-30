@@ -46,6 +46,14 @@ func (m *MockTrackingOperator) ListTracking(ctx context.Context, userID, status,
 	return args.Get(0).(*clients.ListTrackingResponse), args.Error(1)
 }
 
+func (m *MockTrackingOperator) GetTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) (*clients.TrackedMedia, error) {
+	args := m.Called(ctx, userID, mediaID, mediaType, authToken, locale)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.TrackedMedia), args.Error(1)
+}
+
 func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, mediaID, mediaType, status, authToken string, locale string) (*clients.TrackedMedia, error) {
 	args := m.Called(ctx, userID, mediaID, mediaType, status, authToken, locale)
 	if args.Get(0) == nil {

@@ -65,6 +65,38 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 	}, nil
 }
 
+// HandleGet handles GET /tracking/{id}?mediaType={type} requests
+func (h *TrackingHandler) HandleGet(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	userID := ""
+	authToken := ""
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		userID = request.RequestContext.Authorizer.JWT.Claims["sub"]
+		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	if userID == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	mediaID := request.PathParameters["id"]
+	if mediaID == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing media ID"), nil
+	}
+
+	mediaType := request.QueryStringParameters["mediaType"]
+	tracking, err := h.client.GetTracking(ctx, userID, mediaID, mediaType, authToken, locale)
+	if err != nil {
+		return h.serviceError("get tracking failed", err), nil
+	}
+
+	body, _ := json.Marshal(tracking)
+
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(body),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
 // CreateTrackingRequest represents a request to create tracking
 type CreateTrackingRequest struct {
 	MediaId   string `json:"mediaId"`

@@ -131,6 +131,7 @@ func TestUserTrackingClient_GetTracking(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, http.MethodGet, r.Method)
 		assert.Equal(t, "/tracking/m-1", r.URL.Path)
+		assert.Equal(t, "series", r.URL.Query().Get("mediaType"))
 
 		resp := TrackedMedia{
 			TrackingId: "t-1",
@@ -145,7 +146,7 @@ func TestUserTrackingClient_GetTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "token", "")
+	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "series", "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "m-1", result.MediaId)
@@ -164,7 +165,7 @@ func TestUserTrackingClient_GetTracking_WithAuthHeader(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "my-token", "")
+	result, err := client.GetTracking(context.Background(), "user-1", "m-1", "series", "my-token", "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }
@@ -178,7 +179,7 @@ func TestUserTrackingClient_GetTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.GetTracking(context.Background(), "user-1", "m-1", "token", "")
+	_, err := client.GetTracking(context.Background(), "user-1", "m-1", "series", "token", "")
 	assert.Error(t, err)
 }
 
