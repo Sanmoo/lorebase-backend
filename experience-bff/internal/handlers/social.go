@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"strconv"
@@ -70,6 +71,35 @@ func (h *SocialHandler) HandleUpdateProfile(ctx context.Context, request events.
 	profile, err := h.client.UpdateProfile(ctx, body, authToken)
 	if err != nil {
 		return h.serviceError("update profile failed", err), nil
+	}
+
+	resp, _ := json.Marshal(profile)
+	return events.APIGatewayV2HTTPResponse{
+		StatusCode: http.StatusOK,
+		Body:       string(resp),
+		Headers:    map[string]string{"Content-Type": "application/json"},
+	}, nil
+}
+
+// HandleUpdateAvatar handles PUT /users/avatar requests.
+func (h *SocialHandler) HandleUpdateAvatar(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
+	authToken := authTokenFromRequest(request)
+	if authToken == "" {
+		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	}
+
+	body := []byte(request.Body)
+	if request.IsBase64Encoded {
+		decoded, err := base64.StdEncoding.DecodeString(request.Body)
+		if err != nil {
+			return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
+		}
+		body = decoded
+	}
+
+	profile, err := h.client.UpdateAvatar(ctx, body, contentTypeFromHeaders(request.Headers), authToken)
+	if err != nil {
+		return h.serviceError("update avatar failed", err), nil
 	}
 
 	resp, _ := json.Marshal(profile)
@@ -296,6 +326,15 @@ func (h *SocialHandler) HandleGetProfileLists(ctx context.Context, request event
 func authTokenFromRequest(request events.APIGatewayV2HTTPRequest) string {
 	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
 		return request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	return ""
+}
+
+func contentTypeFromHeaders(headers map[string]string) string {
+	for k, v := range headers {
+		if strings.EqualFold(k, "Content-Type") {
+			return v
+		}
 	}
 	return ""
 }

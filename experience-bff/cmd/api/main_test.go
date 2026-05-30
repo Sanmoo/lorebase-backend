@@ -37,6 +37,10 @@ func (f *fakeSocialOperator) UpdateProfile(ctx context.Context, body clients.Upd
 	return &clients.ProfileResponse{UserId: "user-1", DisplayName: body.DisplayName}, nil
 }
 
+func (f *fakeSocialOperator) UpdateAvatar(ctx context.Context, body []byte, contentType, authToken string) (*clients.ProfileResponse, error) {
+	return &clients.ProfileResponse{UserId: "user-1", AvatarURL: "https://example.com/avatar.jpg"}, nil
+}
+
 func (f *fakeSocialOperator) Follow(ctx context.Context, userId, authToken string) error { return nil }
 func (f *fakeSocialOperator) Unfollow(ctx context.Context, userId, authToken string) error {
 	return nil

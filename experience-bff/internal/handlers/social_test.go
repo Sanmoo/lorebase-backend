@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"testing"
@@ -28,6 +29,14 @@ func (m *MockSocialOperator) GetProfile(ctx context.Context, userId, authToken s
 
 func (m *MockSocialOperator) UpdateProfile(ctx context.Context, body clients.UpdateProfileBody, authToken string) (*clients.ProfileResponse, error) {
 	args := m.Called(ctx, body, authToken)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*clients.ProfileResponse), args.Error(1)
+}
+
+func (m *MockSocialOperator) UpdateAvatar(ctx context.Context, body []byte, contentType, authToken string) (*clients.ProfileResponse, error) {
+	args := m.Called(ctx, body, contentType, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -207,6 +216,96 @@ func TestSocialHandler_HandleUpdateProfile_ClientError(t *testing.T) {
 		Body: `{"displayName":"test"}`,
 	}
 	resp, _ := h.HandleUpdateProfile(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+// ── UpdateAvatar tests ──────────────────────────────
+
+func TestSocialHandler_HandleUpdateAvatar_Success(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	body := []byte("avatar-bytes")
+	mockClient.On("UpdateAvatar", mock.Anything, body, "image/png", "tok").
+		Return(&clients.ProfileResponse{UserId: "u1", AvatarURL: "https://example.com/avatar.png"}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"authToken": "tok"},
+				},
+			},
+		},
+		Headers: map[string]string{"content-type": "image/png"},
+		Body:    string(body),
+	}
+	resp, err := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	var profile clients.ProfileResponse
+	json.Unmarshal([]byte(resp.Body), &profile)
+	assert.Equal(t, "https://example.com/avatar.png", profile.AvatarURL)
+	mockClient.AssertExpectations(t)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_Base64Body(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	body := []byte{0x89, 0x50, 0x4e, 0x47}
+	mockClient.On("UpdateAvatar", mock.Anything, body, "image/png", "tok").
+		Return(&clients.ProfileResponse{UserId: "u1"}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext:  events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+		Headers:         map[string]string{"Content-Type": "image/png"},
+		Body:            base64.StdEncoding.EncodeToString(body),
+		IsBase64Encoded: true,
+	}
+	resp, _ := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_NoAuth(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	resp, _ := h.HandleUpdateAvatar(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")
+	assert.Equal(t, http.StatusUnauthorized, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_InvalidBase64Body(t *testing.T) {
+	h := &SocialHandler{log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext:  events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+		Body:            "not base64",
+		IsBase64Encoded: true,
+	}
+	resp, _ := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_NoContentType(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("UpdateAvatar", mock.Anything, []byte("avatar-bytes"), "", "tok").
+		Return(&clients.ProfileResponse{UserId: "u1"}, nil)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+		Headers:        map[string]string{"Accept": "application/json"},
+		Body:           "avatar-bytes",
+	}
+	resp, _ := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	mockClient.AssertExpectations(t)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_ClientError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("UpdateAvatar", mock.Anything, []byte("avatar-bytes"), "image/jpeg", "tok").Return(nil, assert.AnError)
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+		Headers:        map[string]string{"Content-Type": "image/jpeg"},
+		Body:           "avatar-bytes",
+	}
+	resp, _ := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 

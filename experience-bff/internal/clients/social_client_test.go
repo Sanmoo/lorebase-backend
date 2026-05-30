@@ -3,6 +3,7 @@ package clients
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -124,6 +125,61 @@ func TestSocialClient_UpdateProfile_Error(t *testing.T) {
 	client := NewSocialClient(lambdaClient, ts.URL)
 
 	_, err := client.UpdateProfile(context.Background(), UpdateProfileBody{}, "token")
+	assert.Error(t, err)
+}
+
+func TestSocialClient_UpdateAvatar(t *testing.T) {
+	body := []byte("avatar-bytes")
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/profiles/me/avatar", r.URL.Path)
+		assert.Equal(t, "image/png", r.Header.Get("Content-Type"))
+		assert.Equal(t, "Bearer my-token", r.Header.Get("Authorization"))
+		received, err := io.ReadAll(r.Body)
+		require.NoError(t, err)
+		assert.Equal(t, body, received)
+
+		resp := ProfileResponse{UserId: "user-1", AvatarURL: "https://example.com/avatar.png"}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	result, err := client.UpdateAvatar(context.Background(), body, "image/png", "my-token")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, "user-1", result.UserId)
+	assert.Equal(t, "https://example.com/avatar.png", result.AvatarURL)
+}
+
+func TestSocialClient_UpdateAvatar_Error(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "/profiles/me/avatar", r.URL.Path)
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"code":"BAD_REQUEST","message":"bad avatar"}}`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.UpdateAvatar(context.Background(), []byte("bad"), "image/png", "token")
+	assert.Error(t, err)
+}
+
+func TestSocialClient_UpdateAvatar_ParseError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Write([]byte(`not-json`))
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewSocialClient(lambdaClient, ts.URL)
+
+	_, err := client.UpdateAvatar(context.Background(), []byte("avatar"), "image/png", "token")
 	assert.Error(t, err)
 }
 

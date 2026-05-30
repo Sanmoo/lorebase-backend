@@ -29,6 +29,7 @@ type RecommendationGetter interface {
 type SocialOperator interface {
 	GetProfile(ctx context.Context, userId, authToken string) (*ProfileResponse, error)
 	UpdateProfile(ctx context.Context, body UpdateProfileBody, authToken string) (*ProfileResponse, error)
+	UpdateAvatar(ctx context.Context, body []byte, contentType, authToken string) (*ProfileResponse, error)
 	Follow(ctx context.Context, userId, authToken string) error
 	Unfollow(ctx context.Context, userId, authToken string) error
 	ListFollowing(ctx context.Context, userId string, limit int, cursor, authToken string) (*ListResponse, error)

@@ -66,6 +66,29 @@ func (c *SocialClient) UpdateProfile(ctx context.Context, body UpdateProfileBody
 	return &profile, nil
 }
 
+// UpdateAvatar updates the authenticated user's avatar.
+func (c *SocialClient) UpdateAvatar(ctx context.Context, body []byte, contentType, authToken string) (*ProfileResponse, error) {
+	hdrs := map[string]string{}
+	if contentType != "" {
+		hdrs["Content-Type"] = contentType
+	}
+	if authToken != "" {
+		hdrs["Authorization"] = "Bearer " + authToken
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/profiles/me/avatar", nil, body, hdrs)
+	if err != nil {
+		return nil, fmt.Errorf("failed to update avatar: %w", err)
+	}
+
+	var profile ProfileResponse
+	if err := json.Unmarshal(responseBody, &profile); err != nil {
+		return nil, fmt.Errorf("failed to parse profile response: %w", err)
+	}
+
+	return &profile, nil
+}
+
 // Follow follows a user.
 func (c *SocialClient) Follow(ctx context.Context, userId, authToken string) error {
 	hdrs := map[string]string{}
