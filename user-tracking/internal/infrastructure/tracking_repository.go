@@ -130,7 +130,7 @@ func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId
 }
 
 func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
-	if limit == 0 {
+	if limit <= 0 {
 		limit = 20
 	}
 
@@ -152,19 +152,46 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 			exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
 		}
 
-		queryInput := &dynamodb.QueryInput{
-			TableName:                 aws.String(r.tableName),
-			IndexName:                 aws.String("status-index"),
-			KeyConditionExpression:    aws.String(keyCond),
-			ExpressionAttributeValues: exprAttr,
-			Limit:                     aws.Int32(int32(limit)),
-		}
-		if mediaType == nil {
-			f := "userId = :userId"
-			queryInput.FilterExpression = &f
+		var collected []*entity.TrackedMedia
+		var startKey map[string]types.AttributeValue
+
+		for {
+			queryInput := &dynamodb.QueryInput{
+				TableName:                 aws.String(r.tableName),
+				IndexName:                 aws.String("status-index"),
+				KeyConditionExpression:    aws.String(keyCond),
+				ExpressionAttributeValues: exprAttr,
+				Limit:                     aws.Int32(int32(limit - len(collected))),
+				ExclusiveStartKey:         startKey,
+			}
+			if mediaType == nil {
+				f := "userId = :userId"
+				queryInput.FilterExpression = &f
+			}
+
+			result, err = r.client.Query(ctx, queryInput)
+			if err != nil {
+				return nil, err
+			}
+
+			for _, item := range result.Items {
+				var record trackingRecord
+				if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
+					continue
+				}
+				collected = append(collected, r.toDomain(record))
+				if len(collected) >= limit {
+					break
+				}
+			}
+
+			if len(result.LastEvaluatedKey) == 0 || len(collected) >= limit {
+				break
+			}
+			startKey = result.LastEvaluatedKey
 		}
 
-		result, err = r.client.Query(ctx, queryInput)
+		return collected, nil
 	} else {
 		// When a FilterExpression is present (e.g. mediaType filter), DynamoDB applies
 		// it AFTER fetching up to Limit items. Items matching the filter that fall
@@ -211,7 +238,7 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 					}
 				}
 
-				if result.LastEvaluatedKey == nil || len(collected) >= limit {
+				if len(result.LastEvaluatedKey) == 0 || len(collected) >= limit {
 					break
 				}
 				startKey = result.LastEvaluatedKey
