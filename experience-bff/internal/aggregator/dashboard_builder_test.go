@@ -2,6 +2,7 @@ package aggregator
 
 import (
 	"context"
+	"fmt"
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
@@ -129,4 +130,50 @@ func TestDashboardBuilder_BuildPaginated_Error(t *testing.T) {
 
 	_, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 1, 10, "", "pt-BR", "")
 	assert.Error(t, err)
+}
+
+func TestDashboardBuilder_Build_RepeatedCallsKeepStatsConsistent(t *testing.T) {
+	statusTotals := map[string]int{
+		"WATCHING":      6,
+		"WANT_TO_WATCH": 33,
+		"COMPLETED":     80,
+		"DROPPED":       18,
+	}
+
+	for run := 0; run < 25; run++ {
+		mockTracking := new(MockTrackingLister)
+		for status, total := range statusTotals {
+			items := make([]clients.TrackedMedia, 0, total)
+			for i := 0; i < total; i++ {
+				items = append(items, clients.TrackedMedia{
+					TrackingId: fmt.Sprintf("%s-%d", status, i),
+					MediaId:    fmt.Sprintf("series-%s-%d", status, i),
+					MediaType:  "SERIES",
+					Status:     status,
+				})
+			}
+			mockTracking.On("ListTracking", mock.Anything, "user-1", status, "SERIES", 1, 1000, "token", "pt-BR").
+				Return(&clients.ListTrackingResponse{Items: items, TotalCount: total}, nil).Once()
+		}
+
+		builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
+		result, err := builder.Build(context.Background(), "user-1", 1000, "token", "pt-BR", "SERIES")
+
+		require.NoError(t, err)
+		require.NotNil(t, result)
+		assert.Equal(t, 6, result.Watching.Total)
+		assert.Equal(t, 33, result.WantToWatch.Total)
+		assert.Equal(t, 80, result.Completed.Total)
+		assert.Equal(t, 18, result.Dropped.Total)
+		assert.Len(t, result.Watching.Items, 6)
+		assert.Len(t, result.WantToWatch.Items, 33)
+		assert.Len(t, result.Completed.Items, 80)
+		assert.Len(t, result.Dropped.Items, 18)
+		assert.Equal(t, result.Watching.Total, result.Stats.WatchingCount)
+		assert.Equal(t, result.WantToWatch.Total, result.Stats.WantToWatchCount)
+		assert.Equal(t, result.Completed.Total, result.Stats.CompletedCount)
+		assert.Equal(t, result.Dropped.Total, result.Stats.DroppedCount)
+		assert.Equal(t, 137, result.Stats.TotalTracked)
+		mockTracking.AssertExpectations(t)
+	}
 }
