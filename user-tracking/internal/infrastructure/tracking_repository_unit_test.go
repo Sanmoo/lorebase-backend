@@ -172,6 +172,41 @@ func TestTrackingRepo_ListByUser_WithStatusAndMediaType(t *testing.T) {
 	assert.Len(t, r, 1)
 }
 
+func TestTrackingRepo_ListByUser_WithStatusAndMediaType_PaginatesWithLastEvaluatedKey(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	mt := valueobject.MediaTypeSeries
+
+	lastKey := map[string]types.AttributeValue{
+		"GSI2PK": &types.AttributeValueMemberS{Value: "STATUS#COMPLETED"},
+		"GSI2SK": &types.AttributeValueMemberS{Value: "MEDIA_TYPE#SERIES#USER#u1#MEDIA#s1"},
+	}
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index" && in.ExclusiveStartKey == nil
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItemWithType("u1", "s1", "COMPLETED", "SERIES"),
+		},
+		LastEvaluatedKey: lastKey,
+	}, nil).Once()
+
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return in.IndexName != nil && *in.IndexName == "status-index" && assert.Equal(t, lastKey, in.ExclusiveStartKey)
+	})).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			newDDBItemWithType("u1", "s2", "COMPLETED", "SERIES"),
+		},
+	}, nil).Once()
+
+	results, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusCompleted, &mt, 10)
+	require.NoError(t, err)
+	require.Len(t, results, 2)
+	assert.Equal(t, "s1", results[0].MediaId.String())
+	assert.Equal(t, "s2", results[1].MediaId.String())
+	mc.AssertExpectations(t)
+}
+
 func TestTrackingRepo_ListByUser_Error(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
