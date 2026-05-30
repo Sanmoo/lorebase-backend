@@ -3,7 +3,6 @@ package infrastructure
 import (
 	"context"
 	"fmt"
-	"path"
 	"strings"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -18,47 +17,44 @@ type S3AvatarClient interface {
 	DeleteObject(ctx context.Context, input *s3.DeleteObjectInput, opts ...func(*s3.Options)) (*s3.DeleteObjectOutput, error)
 }
 
-type S3AvatarStorageConfig struct {
-	BucketName       string
-	PublicBaseURL    string
-	IDGenerator      func() string
-	UsePublicReadACL bool
-}
-
 type S3AvatarStorage struct {
-	client           S3AvatarClient
-	bucketName       string
-	publicBaseURL    string
-	idGenerator      func() string
-	usePublicReadACL bool
+	client        S3AvatarClient
+	bucketName    string
+	publicBaseURL string
+	idGenerator   func() string
 }
 
-func NewS3AvatarStorage(client S3AvatarClient, config S3AvatarStorageConfig) ports.AvatarStorage {
-	idGenerator := config.IDGenerator
+func NewS3AvatarStorage(client S3AvatarClient, bucket string, publicBaseURL string, idGenerator func() string) *S3AvatarStorage {
 	if idGenerator == nil {
 		idGenerator = func() string { return uuid.New().String() }
 	}
 
 	return &S3AvatarStorage{
-		client:           client,
-		bucketName:       config.BucketName,
-		publicBaseURL:    strings.TrimRight(config.PublicBaseURL, "/"),
-		idGenerator:      idGenerator,
-		usePublicReadACL: config.UsePublicReadACL,
+		client:        client,
+		bucketName:    bucket,
+		publicBaseURL: strings.TrimRight(publicBaseURL, "/"),
+		idGenerator:   idGenerator,
 	}
 }
 
 func (s *S3AvatarStorage) SaveAvatar(ctx context.Context, input ports.SaveAvatarInput) (*ports.SaveAvatarOutput, error) {
-	key := path.Join("avatars", input.UserId.String(), s.idGenerator()+normalizeAvatarExtension(input.Extension))
+	userID := input.UserId.String()
+	if !isSafeAvatarUserID(userID) {
+		return nil, fmt.Errorf("save avatar: invalid user id")
+	}
+	extension, ok := normalizeAllowedAvatarExtension(input.Extension)
+	if !ok {
+		return nil, fmt.Errorf("save avatar: invalid extension")
+	}
+
+	key := "avatars/" + userID + "/" + s.idGenerator() + extension
 	putInput := &s3.PutObjectInput{
 		Bucket:        aws.String(s.bucketName),
 		Key:           aws.String(key),
 		Body:          input.Content,
 		ContentType:   aws.String(input.ContentType),
 		ContentLength: aws.Int64(input.Size),
-	}
-	if s.usePublicReadACL {
-		putInput.ACL = types.ObjectCannedACLPublicRead
+		ACL:           types.ObjectCannedACLPublicRead,
 	}
 
 	if _, err := s.client.PutObject(ctx, putInput); err != nil {
@@ -78,7 +74,7 @@ func (s *S3AvatarStorage) DeleteAvatarByURL(ctx context.Context, avatarURL strin
 	}
 
 	key := strings.TrimPrefix(avatarURL, prefix)
-	if key == "" {
+	if !isSafeGeneratedAvatarKey(key) {
 		return nil
 	}
 
@@ -96,13 +92,56 @@ func (s *S3AvatarStorage) publicURLForKey(key string) string {
 	return s.publicBaseURL + "/" + key
 }
 
-func normalizeAvatarExtension(extension string) string {
-	extension = strings.TrimSpace(extension)
+func normalizeAllowedAvatarExtension(extension string) (string, bool) {
+	extension = strings.ToLower(strings.TrimSpace(extension))
 	if extension == "" {
-		return ""
+		return "", false
 	}
-	if strings.HasPrefix(extension, ".") {
-		return extension
+	if !strings.HasPrefix(extension, ".") {
+		extension = "." + extension
 	}
-	return "." + extension
+	switch extension {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return extension, true
+	default:
+		return "", false
+	}
+}
+
+func isSafeGeneratedAvatarKey(key string) bool {
+	parts := strings.Split(key, "/")
+	if len(parts) != 3 || parts[0] != "avatars" || !isSafeAvatarUserID(parts[1]) || !isSafeAvatarFilename(parts[2]) {
+		return false
+	}
+	return true
+}
+
+func isSafeAvatarFilename(filename string) bool {
+	if filename == "" || strings.ContainsAny(filename, `/\\`) || strings.Contains(filename, "..") {
+		return false
+	}
+	dot := strings.LastIndex(filename, ".")
+	if dot < 0 {
+		return false
+	}
+	_, ok := normalizeAllowedAvatarExtension(filename[dot:])
+	return ok
+}
+
+func isSafeAvatarUserID(userID string) bool {
+	if userID == "" || strings.Contains(userID, "..") {
+		return false
+	}
+	for _, r := range userID {
+		if r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' {
+			continue
+		}
+		switch r {
+		case '_', '-', '.', ':', '@':
+			continue
+		default:
+			return false
+		}
+	}
+	return true
 }

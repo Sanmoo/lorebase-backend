@@ -41,12 +41,7 @@ func (c *fakeAvatarS3Client) DeleteObject(ctx context.Context, input *s3.DeleteO
 
 func TestS3AvatarStorage_SaveAvatarStoresObjectAndReturnsStablePublicURL(t *testing.T) {
 	client := &fakeAvatarS3Client{}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:       "avatar-bucket",
-		PublicBaseURL:    "https://cdn.example.test/assets/",
-		IDGenerator:      func() string { return "fixed-id" },
-		UsePublicReadACL: true,
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets/", func() string { return "fixed-id" })
 
 	out, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
 		UserId:      valueobject.NewUserId("user-1"),
@@ -84,11 +79,7 @@ func TestS3AvatarStorage_SaveAvatarStoresObjectAndReturnsStablePublicURL(t *test
 
 func TestS3AvatarStorage_SaveAvatarNormalizesExtensionAndTrailingSlash(t *testing.T) {
 	client := &fakeAvatarS3Client{}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/base",
-		IDGenerator:   func() string { return "id-without-dot" },
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/base", func() string { return "id-without-dot" })
 
 	out, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
 		UserId:      valueobject.NewUserId("user-2"),
@@ -106,17 +97,14 @@ func TestS3AvatarStorage_SaveAvatarNormalizesExtensionAndTrailingSlash(t *testin
 	if out.URL != "https://cdn.example.test/base/avatars/user-2/id-without-dot.png" {
 		t.Fatalf("url = %q", out.URL)
 	}
-	if client.putInput.ACL != "" {
-		t.Fatalf("expected no ACL for bucket-policy public design, got %q", client.putInput.ACL)
+	if client.putInput.ACL != types.ObjectCannedACLPublicRead {
+		t.Fatalf("acl = %q", client.putInput.ACL)
 	}
 }
 
 func TestS3AvatarStorage_DeleteAvatarByURLDeletesOnlyConfiguredPublicBaseURL(t *testing.T) {
 	client := &fakeAvatarS3Client{}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/assets/",
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets/", nil)
 
 	if err := storage.DeleteAvatarByURL(context.Background(), "https://other.example.test/assets/avatars/user-1/old.webp"); err != nil {
 		t.Fatalf("unexpected non-owned delete error: %v", err)
@@ -138,10 +126,7 @@ func TestS3AvatarStorage_DeleteAvatarByURLDeletesOnlyConfiguredPublicBaseURL(t *
 
 func TestS3AvatarStorage_DeleteAvatarByURLPropagatesOwnedDeleteError(t *testing.T) {
 	client := &fakeAvatarS3Client{deleteErr: errors.New("s3 delete failed")}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/assets",
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", nil)
 
 	err := storage.DeleteAvatarByURL(context.Background(), "https://cdn.example.test/assets/avatars/user-1/old.webp")
 	if err == nil || !strings.Contains(err.Error(), "delete avatar") {
@@ -149,41 +134,93 @@ func TestS3AvatarStorage_DeleteAvatarByURLPropagatesOwnedDeleteError(t *testing.
 	}
 }
 
-func TestS3AvatarStorage_SaveAvatarUsesDefaultIDGeneratorAndAllowsEmptyExtension(t *testing.T) {
+func TestS3AvatarStorage_SaveAvatarUsesDefaultIDGenerator(t *testing.T) {
 	client := &fakeAvatarS3Client{}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/assets",
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", nil)
 
 	out, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
 		UserId:      valueobject.NewUserId("user-3"),
 		Content:     strings.NewReader("jpeg"),
 		ContentType: "image/jpeg",
-		Extension:   "",
+		Extension:   ".jpeg",
 		Size:        4,
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if !strings.HasPrefix(out.Key, "avatars/user-3/") {
-		t.Fatalf("key does not include expected prefix: %q", out.Key)
-	}
-	if strings.HasSuffix(out.Key, ".") {
-		t.Fatalf("empty extension added trailing dot: %q", out.Key)
+	if !strings.HasPrefix(out.Key, "avatars/user-3/") || !strings.HasSuffix(out.Key, ".jpeg") {
+		t.Fatalf("key does not include expected generated jpeg path: %q", out.Key)
 	}
 	if out.URL != "https://cdn.example.test/assets/"+out.Key {
 		t.Fatalf("url = %q", out.URL)
 	}
 }
 
+func TestS3AvatarStorage_SaveAvatarAllowsCognitoUserIDCharactersAndUppercaseExtension(t *testing.T) {
+	client := &fakeAvatarS3Client{}
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", func() string { return "fixed-id" })
+
+	out, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
+		UserId:      valueobject.NewUserId("User_1-2.3:4@example.com"),
+		Content:     strings.NewReader("jpg"),
+		ContentType: "image/jpeg",
+		Extension:   "JPG",
+		Size:        3,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if out.Key != "avatars/User_1-2.3:4@example.com/fixed-id.jpg" {
+		t.Fatalf("key = %q", out.Key)
+	}
+}
+
+func TestS3AvatarStorage_SaveAvatarRejectsMaliciousUserID(t *testing.T) {
+	client := &fakeAvatarS3Client{}
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", func() string { return "fixed-id" })
+
+	_, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
+		UserId:      valueobject.NewUserId("../evil"),
+		Content:     strings.NewReader("png"),
+		ContentType: "image/png",
+		Extension:   ".png",
+		Size:        3,
+	})
+	if err == nil || !strings.Contains(err.Error(), "invalid user id") {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if client.putInput != nil {
+		t.Fatalf("PutObject called for invalid user id: %#v", client.putInput)
+	}
+}
+
+func TestS3AvatarStorage_SaveAvatarRejectsMaliciousExtension(t *testing.T) {
+	tests := []string{"../shell.php", ""}
+	for _, extension := range tests {
+		t.Run(extension, func(t *testing.T) {
+			client := &fakeAvatarS3Client{}
+			storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", func() string { return "fixed-id" })
+
+			_, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
+				UserId:      valueobject.NewUserId("user-1"),
+				Content:     strings.NewReader("php"),
+				ContentType: "application/octet-stream",
+				Extension:   extension,
+				Size:        3,
+			})
+			if err == nil || !strings.Contains(err.Error(), "invalid extension") {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if client.putInput != nil {
+				t.Fatalf("PutObject called for invalid extension: %#v", client.putInput)
+			}
+		})
+	}
+}
+
 func TestS3AvatarStorage_SaveAvatarPropagatesPutError(t *testing.T) {
 	client := &fakeAvatarS3Client{putErr: errors.New("s3 put failed")}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/assets",
-		IDGenerator:   func() string { return "fixed-id" },
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", func() string { return "fixed-id" })
 
 	_, err := storage.SaveAvatar(context.Background(), ports.SaveAvatarInput{
 		UserId:      valueobject.NewUserId("user-4"),
@@ -199,15 +236,58 @@ func TestS3AvatarStorage_SaveAvatarPropagatesPutError(t *testing.T) {
 
 func TestS3AvatarStorage_DeleteAvatarByURLSkipsEmptyKey(t *testing.T) {
 	client := &fakeAvatarS3Client{}
-	storage := NewS3AvatarStorage(client, S3AvatarStorageConfig{
-		BucketName:    "avatar-bucket",
-		PublicBaseURL: "https://cdn.example.test/assets",
-	})
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", nil)
 
 	if err := storage.DeleteAvatarByURL(context.Background(), "https://cdn.example.test/assets/"); err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
 	if client.deleteInput != nil {
 		t.Fatalf("deleted empty key: %#v", client.deleteInput)
+	}
+}
+
+func TestS3AvatarStorage_DeleteAvatarByURLIgnoresUnsafeURLs(t *testing.T) {
+	tests := []struct {
+		name string
+		url  string
+	}{
+		{name: "external URL", url: "https://other.example.test/assets/avatars/user-1/old.webp"},
+		{name: "non-avatar under same base", url: "https://cdn.example.test/assets/profiles/user-1/old.webp"},
+		{name: "too many path components", url: "https://cdn.example.test/assets/avatars/user-1/nested/old.webp"},
+		{name: "unsafe user id", url: "https://cdn.example.test/assets/avatars/..%2Fuser/old.webp"},
+		{name: "unsafe filename", url: "https://cdn.example.test/assets/avatars/user-1/old.exe"},
+		{name: "empty filename", url: "https://cdn.example.test/assets/avatars/user-1/"},
+		{name: "filename without extension", url: "https://cdn.example.test/assets/avatars/user-1/old"},
+		{name: "traversal filename", url: "https://cdn.example.test/assets/avatars/user-1/old..webp"},
+		{name: "unsafe user character", url: "https://cdn.example.test/assets/avatars/user%201/old.webp"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			client := &fakeAvatarS3Client{}
+			storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", nil)
+
+			if err := storage.DeleteAvatarByURL(context.Background(), tt.url); err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if client.deleteInput != nil {
+				t.Fatalf("deleted unsafe URL: %#v", client.deleteInput)
+			}
+		})
+	}
+}
+
+func TestS3AvatarStorage_DeleteAvatarByURLDeletesValidGeneratedURL(t *testing.T) {
+	client := &fakeAvatarS3Client{}
+	storage := NewS3AvatarStorage(client, "avatar-bucket", "https://cdn.example.test/assets", nil)
+
+	if err := storage.DeleteAvatarByURL(context.Background(), "https://cdn.example.test/assets/avatars/user-1/old.webp"); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if client.deleteInput == nil {
+		t.Fatalf("DeleteObject was not called")
+	}
+	if *client.deleteInput.Key != "avatars/user-1/old.webp" {
+		t.Fatalf("key = %q", *client.deleteInput.Key)
 	}
 }
