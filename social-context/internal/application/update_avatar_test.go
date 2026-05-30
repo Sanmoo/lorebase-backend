@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"io"
+	"log"
+	"strings"
 	"testing"
 
 	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
@@ -75,6 +77,7 @@ type avatarStorageMock struct {
 	deleteErr       error
 	saved           ports.SaveAvatarInput
 	deletedURL      string
+	deleteCalls     int
 }
 
 func (s *avatarStorageMock) SaveAvatar(ctx context.Context, in ports.SaveAvatarInput) (*ports.SaveAvatarOutput, error) {
@@ -89,6 +92,7 @@ func (s *avatarStorageMock) SaveAvatar(ctx context.Context, in ports.SaveAvatarI
 	return &ports.SaveAvatarOutput{URL: s.saveURL, Key: "avatars/user-1/new.webp"}, nil
 }
 func (s *avatarStorageMock) DeleteAvatarByURL(ctx context.Context, url string) error {
+	s.deleteCalls++
 	s.deletedURL = url
 	return s.deleteErr
 }
@@ -108,8 +112,8 @@ func TestUpdateAvatarUseCase_UpdatesExistingProfileAndDeletesOldAvatar(t *testin
 	if repo.saved == nil || repo.saved.DisplayName != "Alice" || !repo.saved.IsPublic {
 		t.Fatalf("profile was not preserved and saved")
 	}
-	if storage.deletedURL != "https://cdn.test/avatars/user-1/old.webp" {
-		t.Fatalf("old avatar not deleted: %q", storage.deletedURL)
+	if storage.deleteCalls != 1 || storage.deletedURL != "https://cdn.test/avatars/user-1/old.webp" {
+		t.Fatalf("old avatar delete calls=%d url=%q", storage.deleteCalls, storage.deletedURL)
 	}
 	if storage.saved.UserId.String() != "user-1" || storage.saved.ContentType != "image/webp" || storage.saved.Extension != ".webp" || storage.saved.Size != 3 {
 		t.Fatalf("bad save input: %#v", storage.saved)
@@ -128,8 +132,56 @@ func TestUpdateAvatarUseCase_CreatesMinimalProfileWhenMissing(t *testing.T) {
 	if out.Profile.UserId.String() != "user-2" || out.Profile.AvatarUrl != storage.saveURL {
 		t.Fatalf("bad profile: %#v", out.Profile)
 	}
-	if storage.deletedURL != "" {
-		t.Fatalf("unexpected delete: %q", storage.deletedURL)
+	if storage.deleteCalls != 0 || storage.deletedURL != "" {
+		t.Fatalf("unexpected delete calls=%d url=%q", storage.deleteCalls, storage.deletedURL)
+	}
+}
+
+func TestUpdateAvatarUseCase_DoesNotDeleteWhenOldAvatarIsEmpty(t *testing.T) {
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", "", true)}
+	storage := &avatarStorageMock{saveURL: "https://cdn.test/avatars/user-1/new.webp"}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if storage.deleteCalls != 0 || storage.deletedURL != "" {
+		t.Fatalf("unexpected delete calls=%d url=%q", storage.deleteCalls, storage.deletedURL)
+	}
+}
+
+func TestUpdateAvatarUseCase_DoesNotDeleteWhenOldAvatarEqualsSavedURL(t *testing.T) {
+	avatarURL := "https://cdn.test/avatars/user-1/avatar.webp"
+	repo := &updateAvatarRepo{profile: aggregate.NewUserProfile(valueobject.NewUserId("user-1"), "Alice", avatarURL, true)}
+	storage := &avatarStorageMock{saveURL: avatarURL}
+	uc := NewUpdateAvatarUseCase(repo, storage)
+
+	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if storage.deleteCalls != 0 || storage.deletedURL != "" {
+		t.Fatalf("unexpected delete calls=%d url=%q", storage.deleteCalls, storage.deletedURL)
+	}
+}
+
+func TestLogAvatarDeleteFailure_WritesDefaultLogMessage(t *testing.T) {
+	var buf bytes.Buffer
+	oldWriter := log.Writer()
+	oldFlags := log.Flags()
+	log.SetOutput(&buf)
+	log.SetFlags(0)
+	t.Cleanup(func() {
+		log.SetOutput(oldWriter)
+		log.SetFlags(oldFlags)
+	})
+
+	logAvatarDeleteFailure(context.Background(), "https://cdn.test/avatars/user-1/old.webp", errors.New("delete failed"))
+
+	got := buf.String()
+	if !strings.Contains(got, `failed to delete old avatar "https://cdn.test/avatars/user-1/old.webp": delete failed`) {
+		t.Fatalf("log output %q did not contain delete failure", got)
 	}
 }
 
@@ -150,6 +202,9 @@ func TestUpdateAvatarUseCase_IgnoresAndLogsOldAvatarDeleteFailure(t *testing.T) 
 	_, err := uc.Execute(context.Background(), UpdateAvatarInput{UserId: valueobject.NewUserId("user-1"), Content: bytes.NewReader([]byte("img")), ContentType: "image/webp", Extension: ".webp", Size: 3})
 	if err != nil {
 		t.Fatalf("delete failure should be ignored, got %v", err)
+	}
+	if storage.deleteCalls != 1 || storage.deletedURL != "https://cdn.test/avatars/user-1/old.webp" {
+		t.Fatalf("old avatar delete calls=%d url=%q", storage.deleteCalls, storage.deletedURL)
 	}
 	if loggedURL != "https://cdn.test/avatars/user-1/old.webp" || loggedErr != deleteErr {
 		t.Fatalf("delete failure not logged: url=%q err=%v", loggedURL, loggedErr)

@@ -9,6 +9,7 @@ import (
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -307,6 +308,58 @@ func TestSocialHandler_HandleUpdateAvatar_ClientError(t *testing.T) {
 	}
 	resp, _ := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+func TestSocialHandler_HandleUpdateAvatar_PreservesAvatarErrorContracts(t *testing.T) {
+	tests := []struct {
+		name       string
+		statusCode int
+		code       string
+		message    string
+	}{
+		{name: "payload too large", statusCode: http.StatusRequestEntityTooLarge, code: "PAYLOAD_TOO_LARGE", message: "avatar image must be 5MB or smaller"},
+		{name: "unsupported media type", statusCode: http.StatusUnsupportedMediaType, code: "UNSUPPORTED_MEDIA_TYPE", message: "avatar image must be JPEG, PNG, or WebP"},
+		{name: "upload failed", statusCode: http.StatusBadGateway, code: "UPLOAD_FAILED", message: "failed to upload avatar"},
+		{name: "profile update failed", statusCode: http.StatusInternalServerError, code: "PROFILE_UPDATE_FAILED", message: "failed to update profile avatar"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			mockClient := new(MockSocialOperator)
+			mockClient.On("UpdateAvatar", mock.Anything, []byte("avatar-bytes"), "image/png", "tok").Return(nil, &sharederrors.DomainError{Code: tt.code, Message: tt.message, StatusCode: tt.statusCode})
+			h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+			req := events.APIGatewayV2HTTPRequest{
+				RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+				Headers:        map[string]string{"Content-Type": "image/png"},
+				Body:           "avatar-bytes",
+			}
+
+			resp, err := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+			require.NoError(t, err)
+			assert.Equal(t, tt.statusCode, resp.StatusCode)
+			var body map[string]map[string]string
+			require.NoError(t, json.Unmarshal([]byte(resp.Body), &body))
+			assert.Equal(t, tt.code, body["error"]["code"])
+			assert.Equal(t, tt.message, body["error"]["message"])
+			mockClient.AssertExpectations(t)
+		})
+	}
+}
+
+func TestSocialHandler_HandleUpdateAvatar_NonAvatarDomainErrorUsesServiceError(t *testing.T) {
+	mockClient := new(MockSocialOperator)
+	mockClient.On("UpdateAvatar", mock.Anything, []byte("avatar-bytes"), "image/png", "tok").Return(nil, &sharederrors.DomainError{Code: "OTHER_ERROR", Message: "other", StatusCode: http.StatusBadGateway})
+	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"authToken": "tok"}}}},
+		Headers:        map[string]string{"Content-Type": "image/png"},
+		Body:           "avatar-bytes",
+	}
+
+	resp, err := h.HandleUpdateAvatar(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+	mockClient.AssertExpectations(t)
 }
 
 // ── Follow tests ────────────────────────────────────

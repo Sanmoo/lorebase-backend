@@ -4,12 +4,14 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	httputil "github.com/lorebase/lorebase-backend/shared/pkg/http"
 )
 
@@ -99,6 +101,9 @@ func (h *SocialHandler) HandleUpdateAvatar(ctx context.Context, request events.A
 
 	profile, err := h.client.UpdateAvatar(ctx, body, contentTypeFromHeaders(request.Headers), authToken)
 	if err != nil {
+		if de := avatarDomainError(err); de != nil {
+			return httputil.ErrorResponseV2(de.StatusCode, de.Code, de.Message), nil
+		}
 		return h.serviceError("update avatar failed", err), nil
 	}
 
@@ -337,6 +342,19 @@ func contentTypeFromHeaders(headers map[string]string) string {
 		}
 	}
 	return ""
+}
+
+func avatarDomainError(err error) *sharederrors.DomainError {
+	var de *sharederrors.DomainError
+	if !errors.As(err, &de) || de.StatusCode < 400 {
+		return nil
+	}
+	switch de.Code {
+	case "VALIDATION_ERROR", "PAYLOAD_TOO_LARGE", "UNSUPPORTED_MEDIA_TYPE", "UPLOAD_FAILED", "PROFILE_UPDATE_FAILED":
+		return de
+	default:
+		return nil
+	}
 }
 
 func parseLimit(request events.APIGatewayV2HTTPRequest, defaultLimit int) int {

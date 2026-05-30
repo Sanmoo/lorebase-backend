@@ -3,12 +3,14 @@ package clients
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -155,19 +157,78 @@ func TestSocialClient_UpdateAvatar(t *testing.T) {
 	assert.Equal(t, "https://example.com/avatar.png", result.AvatarURL)
 }
 
-func TestSocialClient_UpdateAvatar_Error(t *testing.T) {
+func TestSocialClient_UpdateAvatar_PreservesAvatarError(t *testing.T) {
+	tests := []struct {
+		name       string
+		statusCode int
+		code       string
+		message    string
+	}{
+		{name: "payload too large", statusCode: http.StatusRequestEntityTooLarge, code: "PAYLOAD_TOO_LARGE", message: "avatar image must be 5MB or smaller"},
+		{name: "unsupported media type", statusCode: http.StatusUnsupportedMediaType, code: "UNSUPPORTED_MEDIA_TYPE", message: "avatar image must be JPEG, PNG, or WebP"},
+		{name: "upload failed", statusCode: http.StatusBadGateway, code: "UPLOAD_FAILED", message: "failed to upload avatar"},
+		{name: "profile update failed", statusCode: http.StatusInternalServerError, code: "PROFILE_UPDATE_FAILED", message: "failed to update profile avatar"},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/profiles/me/avatar", r.URL.Path)
+				w.WriteHeader(tt.statusCode)
+				w.Write([]byte(`{"error":{"code":"` + tt.code + `","message":"` + tt.message + `"}}`))
+			}))
+			defer ts.Close()
+
+			lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+			client := NewSocialClient(lambdaClient, ts.URL)
+
+			_, err := client.UpdateAvatar(context.Background(), []byte("bad"), "image/png", "token")
+			require.Error(t, err)
+			var de *sharederrors.DomainError
+			require.True(t, errors.As(err, &de), "expected DomainError, got %T", err)
+			assert.Equal(t, tt.statusCode, de.StatusCode)
+			assert.Equal(t, tt.code, de.Code)
+			assert.Equal(t, tt.message, de.Message)
+		})
+	}
+}
+
+func TestSocialClient_UpdateAvatar_MalformedErrorFallsBackToLambdaError(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/profiles/me/avatar", r.URL.Path)
 		w.WriteHeader(http.StatusBadRequest)
-		w.Write([]byte(`{"error":{"code":"BAD_REQUEST","message":"bad avatar"}}`))
+		w.Write([]byte(`not-json`))
 	}))
 	defer ts.Close()
 
-	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
-	client := NewSocialClient(lambdaClient, ts.URL)
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
 
 	_, err := client.UpdateAvatar(context.Background(), []byte("bad"), "image/png", "token")
-	assert.Error(t, err)
+	require.Error(t, err)
+	var de *sharederrors.DomainError
+	require.True(t, errors.As(err, &de))
+	assert.Equal(t, "LAMBDA_ERROR", de.Code)
+	assert.Equal(t, "not-json", de.Message)
+}
+
+func TestSocialClient_UpdateAvatar_EmptyParsedErrorFallsBackToLambdaError(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		w.Write([]byte(`{"error":{"code":"VALIDATION_ERROR"}}`))
+	}))
+	defer ts.Close()
+
+	client := NewSocialClient(sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), ts.URL)
+
+	_, err := client.UpdateAvatar(context.Background(), []byte("bad"), "image/png", "token")
+	require.Error(t, err)
+	var de *sharederrors.DomainError
+	require.True(t, errors.As(err, &de))
+	assert.Equal(t, "LAMBDA_ERROR", de.Code)
+}
+
+func TestPreserveAvatarError_NonDomainErrorReturnsOriginal(t *testing.T) {
+	err := assert.AnError
+	assert.Same(t, err, preserveAvatarError(err))
 }
 
 func TestSocialClient_UpdateAvatar_ParseError(t *testing.T) {

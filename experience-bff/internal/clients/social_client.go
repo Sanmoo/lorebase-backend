@@ -3,11 +3,13 @@ package clients
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 // SocialClient provides access to the Social Context service.
@@ -78,7 +80,7 @@ func (c *SocialClient) UpdateAvatar(ctx context.Context, body []byte, contentTyp
 
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/profiles/me/avatar", nil, body, hdrs)
 	if err != nil {
-		return nil, fmt.Errorf("failed to update avatar: %w", err)
+		return nil, fmt.Errorf("failed to update avatar: %w", preserveAvatarError(err))
 	}
 
 	var profile ProfileResponse
@@ -87,6 +89,25 @@ func (c *SocialClient) UpdateAvatar(ctx context.Context, body []byte, contentTyp
 	}
 
 	return &profile, nil
+}
+
+func preserveAvatarError(err error) error {
+	var de *sharederrors.DomainError
+	if !errors.As(err, &de) || de.Code != "LAMBDA_ERROR" {
+		return err
+	}
+
+	var body struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal([]byte(de.Message), &body) != nil || body.Error.Code == "" || body.Error.Message == "" {
+		return err
+	}
+
+	return &sharederrors.DomainError{Code: body.Error.Code, Message: body.Error.Message, StatusCode: de.StatusCode}
 }
 
 // Follow follows a user.
