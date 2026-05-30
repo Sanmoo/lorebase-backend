@@ -526,11 +526,11 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 
 	files := form.File["avatar"]
 	if len(files) == 0 {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Missing avatar file")
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "avatar file is required")
 	}
 	fileHeader := files[0]
 	if fileHeader.Size <= 0 {
-		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Missing avatar file")
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "avatar file is required")
 	}
 	if fileHeader.Size > maxAvatarUploadBytes {
 		return httputil.ErrorResponseV2(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "Avatar exceeds 10 MB")
@@ -561,7 +561,7 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 		Size:        int64(len(content)),
 	})
 	if err != nil {
-		return mapErrorResponse(err)
+		return mapAvatarErrorResponse(err)
 	}
 
 	followingCount, _ := repo.CountFollowing(ctx, valueobject.NewUserId(userID))
@@ -987,6 +987,17 @@ func successResponse(data interface{}) events.APIGatewayV2HTTPResponse {
 			"Content-Type": "application/json",
 		},
 	}
+}
+
+func mapAvatarErrorResponse(err error) events.APIGatewayV2HTTPResponse {
+	message := err.Error()
+	if strings.HasPrefix(message, "upload avatar:") {
+		return httputil.ErrorResponseV2(http.StatusBadGateway, "UPLOAD_FAILED", "failed to upload avatar")
+	}
+	if strings.HasPrefix(message, "update profile avatar:") {
+		return httputil.ErrorResponseV2(http.StatusInternalServerError, "PROFILE_UPDATE_FAILED", "failed to update profile avatar")
+	}
+	return mapErrorResponse(err)
 }
 
 func mapErrorResponse(err error) events.APIGatewayV2HTTPResponse {

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/textproto"
@@ -123,6 +124,31 @@ func TestHandleUpdateAvatar_MissingFile(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
 	}
+	assertErrorResponse(t, resp.Body, "VALIDATION_ERROR", "avatar file is required")
+}
+
+func TestHandleUpdateAvatar_UseCaseUploadFailureMapsToBadGateway(t *testing.T) {
+	mock := setupAvatarHandlerTest(t)
+	mock.err = errors.New("upload avatar: s3 unavailable")
+
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", validPNGAvatar))
+
+	if resp.StatusCode != http.StatusBadGateway {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+	assertErrorResponse(t, resp.Body, "UPLOAD_FAILED", "failed to upload avatar")
+}
+
+func TestHandleUpdateAvatar_UseCaseProfileUpdateFailureMapsToInternalError(t *testing.T) {
+	mock := setupAvatarHandlerTest(t)
+	mock.err = errors.New("update profile avatar: conditional write failed")
+
+	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", validPNGAvatar))
+
+	if resp.StatusCode != http.StatusInternalServerError {
+		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+	assertErrorResponse(t, resp.Body, "PROFILE_UPDATE_FAILED", "failed to update profile avatar")
 }
 
 func TestHandleUpdateAvatar_InvalidMultipart(t *testing.T) {
@@ -187,5 +213,21 @@ func TestHandleUpdateAvatar_NotConfigured(t *testing.T) {
 	resp := handleHTTP(context.Background(), avatarMultipartRequest(t, "image/png", validPNGAvatar))
 	if resp.StatusCode != http.StatusInternalServerError {
 		t.Fatalf("status=%d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func assertErrorResponse(t *testing.T, body, wantCode, wantMessage string) {
+	t.Helper()
+	var payload struct {
+		Error struct {
+			Code    string `json:"code"`
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &payload); err != nil {
+		t.Fatalf("invalid error response body %q: %v", body, err)
+	}
+	if payload.Error.Code != wantCode || payload.Error.Message != wantMessage {
+		t.Fatalf("error=(%q, %q), want (%q, %q); body=%s", payload.Error.Code, payload.Error.Message, wantCode, wantMessage, body)
 	}
 }
