@@ -236,7 +236,7 @@ func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		if path == "" {
 			return handleListTracking(ctx, userId, request)
 		}
-		return handleGetTracking(ctx, userId, path)
+		return handleGetTracking(ctx, userId, path, request)
 	case "POST":
 		if path == "" {
 			return handleStartTracking(ctx, userId, request)
@@ -436,13 +436,28 @@ func handleListPublicTracking(ctx context.Context, targetUserId string, request 
 	return successResponse(output)
 }
 
-func handleGetTracking(ctx context.Context, userId string, mediaId string) (events.APIGatewayV2HTTPResponse, error) {
+func handleGetTracking(ctx context.Context, userId string, mediaId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
+	params := parseQueryParams(request.RawQueryString)
+	mediaTypeParam := params["mediaType"]
+	if mediaTypeParam == "" {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "mediaType is required"), nil
+	}
+
+	mediaType := valueobject.MediaType(mediaTypeParam)
+	if !mediaType.IsValid() {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
+	}
+
 	userIdVo := valueobject.NewUserId(userId)
 	mediaIdVo := valueobject.NewMediaId(mediaId)
 
 	tracking, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo)
 	if err != nil {
 		return mapErrorToResponse(err), nil
+	}
+
+	if tracking.MediaType != mediaType {
+		return sharedhttp.ErrorResponseV2(http.StatusNotFound, "NOT_FOUND", "TrackedMedia not found"), nil
 	}
 
 	return successResponse(trackingResponseDTO(tracking))
