@@ -50,7 +50,8 @@ type ProfileResponse struct {
 	Bio            string `json:"bio,omitempty"`
 	FollowingCount int    `json:"followingCount"`
 	FollowerCount  int    `json:"followerCount"`
-	IsFollowing    bool   `json:"isFollowing"`
+	IsFollowedByMe bool   `json:"isFollowedByMe"`
+	FollowsMe      bool   `json:"followsMe"`
 	IsPublic       bool   `json:"isPublic"`
 }
 

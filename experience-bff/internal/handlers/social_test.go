@@ -117,6 +117,8 @@ func TestSocialHandler_HandleGetProfile_Success(t *testing.T) {
 	mockClient.On("GetProfile", mock.Anything, "target-1", "tok").
 		Return(&clients.ProfileResponse{
 			UserId: "target-1", Username: "janedoe", DisplayName: "Jane Doe",
+			IsFollowedByMe: true,
+			FollowsMe:      true,
 		}, nil)
 	h := &SocialHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -135,6 +137,9 @@ func TestSocialHandler_HandleGetProfile_Success(t *testing.T) {
 	var profile clients.ProfileResponse
 	json.Unmarshal([]byte(resp.Body), &profile)
 	assert.Equal(t, "janedoe", profile.Username)
+	assert.True(t, profile.IsFollowedByMe)
+	assert.True(t, profile.FollowsMe)
+	assert.NotContains(t, resp.Body, "isFollowing")
 }
 
 func TestSocialHandler_HandleGetProfile_MissingID(t *testing.T) {

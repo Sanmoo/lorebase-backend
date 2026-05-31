@@ -28,7 +28,8 @@ func TestSocialClient_GetProfile(t *testing.T) {
 			Bio:            "Bio text",
 			FollowingCount: 10,
 			FollowerCount:  20,
-			IsFollowing:    true,
+			IsFollowedByMe: true,
+			FollowsMe:      true,
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
@@ -48,7 +49,8 @@ func TestSocialClient_GetProfile(t *testing.T) {
 	assert.Equal(t, "Bio text", result.Bio)
 	assert.Equal(t, 10, result.FollowingCount)
 	assert.Equal(t, 20, result.FollowerCount)
-	assert.True(t, result.IsFollowing)
+	assert.True(t, result.IsFollowedByMe)
+	assert.True(t, result.FollowsMe)
 }
 
 func TestSocialClient_GetProfile_WithAuthHeader(t *testing.T) {
