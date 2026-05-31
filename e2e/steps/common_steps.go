@@ -10,7 +10,7 @@ import (
 	"github.com/lorebase/lorebase-backend/e2e/testdata"
 )
 
-func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper) {
+func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper, s3Helper *support.S3Helper) {
 	sc.Before(func(ctx context.Context, s *godog.Scenario) (context.Context, error) {
 		state.Reset()
 		if err := dynamo.ClearUserTracking(ctx, client.UserID()); err != nil {
@@ -37,6 +37,9 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 				seriesID := strings.TrimPrefix(k.SK, "TRACKING#")
 				client.Request("DELETE", "/tracking/"+seriesID, nil)
 			}
+		}
+		if err := s3Helper.Cleanup(ctx, state.S3CleanupObjects); err != nil {
+			return ctx, err
 		}
 		// Clean up remaining DynamoDB items (series data)
 		dynamo.Cleanup(ctx, state.CleanupKeys)

@@ -25,6 +25,7 @@ func TestE2E(t *testing.T) {
 	auth := support.NewAuthManager(cfg)
 	httpClient := support.NewHTTPClient(cfg, auth)
 	dynamo := support.NewDynamoHelper(cfg)
+	s3Helper := support.NewS3Helper(cfg)
 	testState = support.NewTestState()
 
 	suite := godog.TestSuite{
@@ -40,9 +41,9 @@ func TestE2E(t *testing.T) {
 			})
 		},
 		ScenarioInitializer: func(ctx *godog.ScenarioContext) {
-			steps.RegisterCommonSteps(ctx, testState, httpClient, dynamo)
+			steps.RegisterCommonSteps(ctx, testState, httpClient, dynamo, s3Helper)
 			steps.RegisterHTTPSteps(ctx, testState, httpClient)
-			steps.RegisterSocialSteps(ctx, testState, httpClient, dynamo, auth)
+			steps.RegisterSocialSteps(ctx, testState, httpClient, dynamo, auth, s3Helper)
 		},
 		Options: &godog.Options{
 			Format:   "pretty",

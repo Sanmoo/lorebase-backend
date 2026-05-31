@@ -4,6 +4,7 @@ type TestState struct {
 	LastResponse        *APIResponse
 	Data                map[string]string
 	CleanupKeys         []CleanupKey
+	S3CleanupObjects    []S3CleanupObject
 	LastTrackedSeriesID string
 	Headers             map[string]string
 }
@@ -14,11 +15,17 @@ type CleanupKey struct {
 	SK    string
 }
 
+type S3CleanupObject struct {
+	Bucket string
+	Key    string
+}
+
 func NewTestState() *TestState {
 	return &TestState{
-		Data:        make(map[string]string),
-		CleanupKeys: make([]CleanupKey, 0),
-		Headers:     make(map[string]string),
+		Data:             make(map[string]string),
+		CleanupKeys:      make([]CleanupKey, 0),
+		S3CleanupObjects: make([]S3CleanupObject, 0),
+		Headers:          make(map[string]string),
 	}
 }
 
@@ -34,10 +41,15 @@ func (s *TestState) TrackCleanup(table, pk, sk string) {
 	s.CleanupKeys = append(s.CleanupKeys, CleanupKey{Table: table, PK: pk, SK: sk})
 }
 
+func (s *TestState) TrackS3Cleanup(bucket, key string) {
+	s.S3CleanupObjects = append(s.S3CleanupObjects, S3CleanupObject{Bucket: bucket, Key: key})
+}
+
 func (s *TestState) Reset() {
 	s.LastResponse = nil
 	s.Data = make(map[string]string)
 	s.CleanupKeys = make([]CleanupKey, 0)
+	s.S3CleanupObjects = make([]S3CleanupObject, 0)
 	s.LastTrackedSeriesID = ""
 	s.Headers = make(map[string]string)
 }

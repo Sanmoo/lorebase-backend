@@ -37,6 +37,21 @@ Funcionalidade: Social Features
     }
     """
 
+  @aws-only
+  Cenário: Atualizar avatar com upload de imagem
+    Quando faço upload de um avatar PNG válido
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "avatarUrl": "<any-string>"
+    }
+    """
+    E o avatarUrl da resposta é salvo como `avatarUrl`
+    Quando faço `GET /users/me/profile`
+    Então o status é `200`
+    E o avatarUrl da resposta é igual a `avatarUrl`
+
   Cenário: Seguir e deixar de seguir
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público

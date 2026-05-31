@@ -5,7 +5,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"mime/multipart"
 	"net/http"
+	"net/textproto"
 	"net/url"
 	"time"
 )
@@ -153,6 +155,43 @@ func (c *HTTPClient) UserID2() string {
 
 func (c *HTTPClient) RequestAsUser2(method, path string, body interface{}) (*APIResponse, error) {
 	return c.doWithToken(method, path, body, c.auth.Token2())
+}
+
+func (c *HTTPClient) UploadMultipart(path, fieldName, fileName, contentType string, content []byte) (*APIResponse, error) {
+	var body bytes.Buffer
+	writer := multipart.NewWriter(&body)
+	partHeader := make(textproto.MIMEHeader)
+	partHeader.Set("Content-Disposition", fmt.Sprintf(`form-data; name=%q; filename=%q`, fieldName, fileName))
+	partHeader.Set("Content-Type", contentType)
+	part, err := writer.CreatePart(partHeader)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create multipart part: %w", err)
+	}
+	if _, err := part.Write(content); err != nil {
+		return nil, fmt.Errorf("failed to write multipart content: %w", err)
+	}
+	if err := writer.Close(); err != nil {
+		return nil, fmt.Errorf("failed to close multipart writer: %w", err)
+	}
+
+	req, err := http.NewRequest(http.MethodPut, c.cfg.BFFBaseURL+path, &body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create multipart request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+c.auth.Token())
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+
+	resp, err := c.client.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("multipart request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read multipart response body: %w", err)
+	}
+	return &APIResponse{StatusCode: resp.StatusCode, Body: respBody, Headers: resp.Header}, nil
 }
 
 func (c *HTTPClient) doWithToken(method, path string, body interface{}, token string) (*APIResponse, error) {

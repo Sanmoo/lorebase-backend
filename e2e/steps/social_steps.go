@@ -11,7 +11,19 @@ import (
 	"github.com/lorebase/lorebase-backend/e2e/testdata"
 )
 
-func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper, auth *support.AuthManager) {
+var tinyPNG = []byte{
+	0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+	0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01,
+	0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
+	0x89, 0x00, 0x00, 0x00, 0x0a, 0x49, 0x44, 0x41,
+	0x54, 0x78, 0x9c, 0x63, 0x00, 0x01, 0x00, 0x00,
+	0x05, 0x00, 0x01, 0x0d, 0x0a, 0x2d, 0xb4, 0x00,
+	0x00, 0x00, 0x00, 0x49, 0x45, 0x4e, 0x44, 0xae,
+	0x42, 0x60, 0x82,
+}
+
+func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, client *support.HTTPClient, dynamo *support.DynamoHelper, auth *support.AuthManager, s3Helper *support.S3Helper) {
 	sc.Step(`^que estou autenticado como segundo usuário$`, func(ctx context.Context) error {
 		if err := auth.AuthenticateSecondUser(); err != nil {
 			return fmt.Errorf("failed to authenticate second user: %w", err)
@@ -31,6 +43,63 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 	sc.Step(`^que o contexto social está limpo para o usuário atual$`, func(ctx context.Context) error {
 		if err := dynamo.ClearSocialContext(ctx, client.UserID()); err != nil {
 			return fmt.Errorf("failed to clear social context: %w", err)
+		}
+		return nil
+	})
+
+	sc.Step(`^faço upload de um avatar PNG válido$`, func(ctx context.Context) error {
+		resp, err := client.UploadMultipart("/users/me/avatar", "avatar", "avatar.png", "image/png", tinyPNG)
+		if err != nil {
+			return err
+		}
+		state.LastResponse = resp
+		if resp.StatusCode == 200 {
+			var body struct {
+				AvatarURL string `json:"avatarUrl"`
+			}
+			if err := json.Unmarshal(resp.Body, &body); err != nil {
+				return fmt.Errorf("failed to parse avatar response: %w", err)
+			}
+			if err := s3Helper.TrackAvatarURL(state, body.AvatarURL); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+
+	sc.Step(`^o avatarUrl da resposta é salvo como `+"`"+`([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, varName string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body struct {
+			AvatarURL string `json:"avatarUrl"`
+		}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		if body.AvatarURL == "" {
+			return fmt.Errorf("avatarUrl is empty")
+		}
+		state.Set(varName, body.AvatarURL)
+		return nil
+	})
+
+	sc.Step(`^o avatarUrl da resposta é igual a `+"`"+`([^`+"`"+`]+)`+"`"+`$`, func(ctx context.Context, varName string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		expected := state.Get(varName)
+		if expected == "" {
+			return fmt.Errorf("state variable %q is empty", varName)
+		}
+		var body struct {
+			AvatarURL string `json:"avatarUrl"`
+		}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response: %w", err)
+		}
+		if body.AvatarURL != expected {
+			return fmt.Errorf("expected avatarUrl %q, got %q", expected, body.AvatarURL)
 		}
 		return nil
 	})
