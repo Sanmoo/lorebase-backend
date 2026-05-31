@@ -590,7 +590,7 @@ func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGa
 
 	followingCount, _ := repo.CountFollowing(ctx, valueobject.NewUserId(userID))
 	followerCount, _ := repo.CountFollowers(ctx, valueobject.NewUserId(userID))
-	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false))
+	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false, false))
 }
 
 func supportedAvatarContent(content []byte) (string, string, bool) {
