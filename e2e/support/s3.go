@@ -15,6 +15,7 @@ type S3Helper struct {
 	client        *s3.Client
 	bucket        string
 	publicBaseURL string
+	region        string
 }
 
 func NewS3Helper(cfg *Config) *S3Helper {
@@ -31,6 +32,7 @@ func NewS3Helper(cfg *Config) *S3Helper {
 		client:        s3.NewFromConfig(awsCfg),
 		bucket:        cfg.AvatarBucketName,
 		publicBaseURL: strings.TrimRight(cfg.AvatarPublicBaseURL, "/"),
+		region:        cfg.AWSRegion,
 	}
 }
 
@@ -101,12 +103,14 @@ func (h *S3Helper) KeyFromAvatarURL(avatarURL string) (string, error) {
 			return "", fmt.Errorf("refusing to clean non-https avatarUrl %q", avatarURL)
 		}
 		path := strings.TrimPrefix(parsed.EscapedPath(), "/")
-		virtualHostedS3Host := h.bucket + ".s3."
-		s3PathStyleHost := "s3."
-		switch {
-		case strings.HasPrefix(parsed.Host, virtualHostedS3Host) && strings.HasSuffix(parsed.Host, ".amazonaws.com"):
+		virtualHostedS3Host := h.bucket + ".s3." + h.region + ".amazonaws.com"
+		globalVirtualHostedS3Host := h.bucket + ".s3.amazonaws.com"
+		pathStyleS3Host := "s3." + h.region + ".amazonaws.com"
+		globalPathStyleS3Host := "s3.amazonaws.com"
+		switch parsed.Host {
+		case virtualHostedS3Host, globalVirtualHostedS3Host:
 			key = path
-		case strings.HasPrefix(parsed.Host, s3PathStyleHost) && strings.HasSuffix(parsed.Host, ".amazonaws.com"):
+		case pathStyleS3Host, globalPathStyleS3Host:
 			bucketPrefix := h.bucket + "/"
 			if !strings.HasPrefix(path, bucketPrefix) {
 				return "", fmt.Errorf("avatarUrl %q does not reference configured bucket", avatarURL)
