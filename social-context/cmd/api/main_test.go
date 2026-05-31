@@ -126,6 +126,8 @@ func TestRouting_AuthMissing_ReturnsUnauthorized(t *testing.T) {
 		{name: "update profile", path: "/profiles/me", method: "PUT"},
 		{name: "feed", path: "/feed", method: "GET"},
 		{name: "discover", path: "/discover", method: "GET"},
+		{name: "my following", path: "/follows/me/following", method: "GET"},
+		{name: "my followers", path: "/follows/me/followers", method: "GET"},
 		{name: "following", path: "/follows/user123/following", method: "GET"},
 		{name: "followers", path: "/follows/user123/followers", method: "GET"},
 		{name: "follow", path: "/follows/user123", method: "POST"},
