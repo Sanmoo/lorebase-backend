@@ -61,6 +61,14 @@ func (h *S3Helper) Cleanup(ctx context.Context, objects []S3CleanupObject) error
 			continue
 		}
 		seen[id] = true
+		if obj.Bucket != h.bucket {
+			cleanupErr = fmt.Errorf("refusing to delete from unexpected bucket %q", obj.Bucket)
+			continue
+		}
+		if !strings.HasPrefix(obj.Key, "avatars/") {
+			cleanupErr = fmt.Errorf("refusing to delete unexpected avatar key %q", obj.Key)
+			continue
+		}
 		_, err := h.client.DeleteObject(ctx, &s3.DeleteObjectInput{
 			Bucket: aws.String(obj.Bucket),
 			Key:    aws.String(obj.Key),
@@ -76,28 +84,45 @@ func (h *S3Helper) KeyFromAvatarURL(avatarURL string) (string, error) {
 	if h.bucket == "" {
 		return "", fmt.Errorf("E2E_AVATAR_BUCKET_NAME must be set to clean avatar uploads")
 	}
+
+	var key string
 	if h.publicBaseURL != "" {
 		prefix := h.publicBaseURL + "/"
-		if strings.HasPrefix(avatarURL, prefix) {
-			return strings.TrimPrefix(avatarURL, prefix), nil
+		if !strings.HasPrefix(avatarURL, prefix) {
+			return "", fmt.Errorf("avatarUrl %q does not match E2E_AVATAR_PUBLIC_BASE_URL", avatarURL)
+		}
+		key = strings.TrimPrefix(avatarURL, prefix)
+	} else {
+		parsed, err := url.Parse(avatarURL)
+		if err != nil {
+			return "", fmt.Errorf("failed to parse avatarUrl %q: %w", avatarURL, err)
+		}
+		if parsed.Scheme != "https" {
+			return "", fmt.Errorf("refusing to clean non-https avatarUrl %q", avatarURL)
+		}
+		path := strings.TrimPrefix(parsed.EscapedPath(), "/")
+		virtualHostedS3Host := h.bucket + ".s3."
+		s3PathStyleHost := "s3."
+		switch {
+		case strings.HasPrefix(parsed.Host, virtualHostedS3Host) && strings.HasSuffix(parsed.Host, ".amazonaws.com"):
+			key = path
+		case strings.HasPrefix(parsed.Host, s3PathStyleHost) && strings.HasSuffix(parsed.Host, ".amazonaws.com"):
+			bucketPrefix := h.bucket + "/"
+			if !strings.HasPrefix(path, bucketPrefix) {
+				return "", fmt.Errorf("avatarUrl %q does not reference configured bucket", avatarURL)
+			}
+			key = strings.TrimPrefix(path, bucketPrefix)
+		default:
+			return "", fmt.Errorf("avatarUrl %q is not from configured S3 bucket/base URL", avatarURL)
 		}
 	}
 
-	parsed, err := url.Parse(avatarURL)
+	unescapedKey, err := url.PathUnescape(key)
 	if err != nil {
-		return "", fmt.Errorf("failed to parse avatarUrl %q: %w", avatarURL, err)
+		return "", fmt.Errorf("failed to unescape avatar key %q: %w", key, err)
 	}
-	path := strings.TrimPrefix(parsed.EscapedPath(), "/")
-	if path == "" {
-		return "", fmt.Errorf("avatarUrl %q has no object key", avatarURL)
+	if !strings.HasPrefix(unescapedKey, "avatars/") {
+		return "", fmt.Errorf("refusing to clean unexpected avatar key %q", unescapedKey)
 	}
-	unescapedPath, err := url.PathUnescape(path)
-	if err != nil {
-		return "", fmt.Errorf("failed to unescape avatarUrl path %q: %w", avatarURL, err)
-	}
-	bucketPrefix := h.bucket + "/"
-	if strings.HasPrefix(unescapedPath, bucketPrefix) {
-		return strings.TrimPrefix(unescapedPath, bucketPrefix), nil
-	}
-	return unescapedPath, nil
+	return unescapedKey, nil
 }

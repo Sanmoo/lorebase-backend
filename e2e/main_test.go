@@ -48,7 +48,7 @@ func TestE2E(t *testing.T) {
 		Options: &godog.Options{
 			Format:   "pretty",
 			Paths:    []string{"features/"},
-			Tags:     os.Getenv("GODOG_TAGS"),
+			Tags:     godogTags(cfg),
 			TestingT: t,
 		},
 	}
@@ -56,4 +56,14 @@ func TestE2E(t *testing.T) {
 	if suite.Run() != 0 {
 		t.Fatal("non-zero status returned, failed to run e2e tests")
 	}
+}
+
+func godogTags(cfg *support.Config) string {
+	if tags := os.Getenv("GODOG_TAGS"); tags != "" {
+		return tags
+	}
+	if cfg.Environment == "local" {
+		return "~@aws-only"
+	}
+	return ""
 }
