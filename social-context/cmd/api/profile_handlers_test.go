@@ -16,8 +16,9 @@ import (
 )
 
 type handlerRepo struct {
-	profiles map[string]*aggregate.UserProfile
-	activity *ports.ActivityPage
+	profiles      map[string]*aggregate.UserProfile
+	activity      *ports.ActivityPage
+	relationships map[string]bool
 }
 
 func (r *handlerRepo) GetProfile(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
@@ -38,8 +39,12 @@ func (r *handlerRepo) Follow(ctx context.Context, relationship *entity.FollowRel
 func (r *handlerRepo) Unfollow(ctx context.Context, followerId, followedId valueobject.UserId) error {
 	return nil
 }
+func followKey(followerId, followedId valueobject.UserId) string {
+	return followerId.String() + "->" + followedId.String()
+}
+
 func (r *handlerRepo) IsFollowing(ctx context.Context, followerId, followedId valueobject.UserId) (bool, error) {
-	return false, nil
+	return r.relationships[followKey(followerId, followedId)], nil
 }
 func (r *handlerRepo) ListFollowing(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.FollowPage, error) {
 	return &ports.FollowPage{}, nil
@@ -92,8 +97,9 @@ func setupProfileHandlerTest(t *testing.T, targetPublic bool) {
 	r := &handlerRepo{profiles: map[string]*aggregate.UserProfile{
 		"test-user-123": aggregate.NewUserProfile(valueobject.NewUserId("test-user-123"), "Viewer", "", true),
 		"target-user":   aggregate.NewUserProfile(valueobject.NewUserId("target-user"), "Target", "", targetPublic),
-	}, activity: &ports.ActivityPage{Items: []*entity.ActivityEvent{event}}}
+	}, activity: &ports.ActivityPage{Items: []*entity.ActivityEvent{event}}, relationships: map[string]bool{}}
 	repo = r
+	getProfileUC = application.NewGetProfileUseCase(r)
 	listProfileActivityUC = application.NewListProfileActivityUseCase(r, nil)
 	client := handlerTrackingClient{}
 	userTrackingListClient = client
@@ -152,5 +158,79 @@ func TestHandleGetProfilePrivateOtherUserReturnsNotFound(t *testing.T) {
 	resp := handleHTTP(context.Background(), authorizedRequest("/profiles/target-user/lists", http.MethodGet))
 	if resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("expected 404, got %d body=%s", resp.StatusCode, resp.Body)
+	}
+}
+
+func TestHandleGetProfile_ReturnsDirectionalRelationshipState(t *testing.T) {
+	viewerId := valueobject.NewUserId("test-user-123")
+	targetId := valueobject.NewUserId("target-user")
+
+	tests := []struct {
+		name                 string
+		followerId           valueobject.UserId
+		followedId           valueobject.UserId
+		expectedFollowedByMe bool
+		expectedFollowsMe    bool
+	}{
+		{
+			name:                 "viewer follows target but target does not follow viewer",
+			followerId:           viewerId,
+			followedId:           targetId,
+			expectedFollowedByMe: true,
+			expectedFollowsMe:    false,
+		},
+		{
+			name:                 "target follows viewer but viewer does not follow target",
+			followerId:           targetId,
+			followedId:           viewerId,
+			expectedFollowedByMe: false,
+			expectedFollowsMe:    true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupProfileHandlerTest(t, true)
+			r := repo.(*handlerRepo)
+			r.relationships[followKey(tt.followerId, tt.followedId)] = true
+
+			resp := handleHTTP(context.Background(), authorizedRequest("/profiles/target-user", http.MethodGet))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d body=%s", resp.StatusCode, resp.Body)
+			}
+
+			var body struct {
+				IsFollowedByMe bool `json:"isFollowedByMe"`
+				FollowsMe      bool `json:"followsMe"`
+			}
+			if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.IsFollowedByMe != tt.expectedFollowedByMe || body.FollowsMe != tt.expectedFollowsMe {
+				t.Fatalf("expected isFollowedByMe=%v followsMe=%v, got isFollowedByMe=%v followsMe=%v body=%s", tt.expectedFollowedByMe, tt.expectedFollowsMe, body.IsFollowedByMe, body.FollowsMe, resp.Body)
+			}
+		})
+	}
+}
+
+func TestHandleGetProfile_OwnProfileRelationshipStateIsFalse(t *testing.T) {
+	setupProfileHandlerTest(t, true)
+	r := repo.(*handlerRepo)
+	r.relationships[followKey(valueobject.NewUserId("test-user-123"), valueobject.NewUserId("test-user-123"))] = true
+
+	resp := handleHTTP(context.Background(), authorizedRequest("/profiles/me", http.MethodGet))
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d body=%s", resp.StatusCode, resp.Body)
+	}
+
+	var body struct {
+		IsFollowedByMe bool `json:"isFollowedByMe"`
+		FollowsMe      bool `json:"followsMe"`
+	}
+	if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.IsFollowedByMe || body.FollowsMe {
+		t.Fatalf("expected own profile relationships false, got isFollowedByMe=%v followsMe=%v body=%s", body.IsFollowedByMe, body.FollowsMe, resp.Body)
 	}
 }

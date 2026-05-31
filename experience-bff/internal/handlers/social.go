@@ -26,11 +26,27 @@ func NewSocialHandler(client clients.SocialOperator, log httputil.Logger) *Socia
 	return &SocialHandler{client: client, log: log}
 }
 
+func authTokenFromRequest(request events.APIGatewayV2HTTPRequest) string {
+	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
+		return request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	}
+	return ""
+}
+
+func requireAuthToken(request events.APIGatewayV2HTTPRequest) (string, *events.APIGatewayV2HTTPResponse) {
+	authToken := authTokenFromRequest(request)
+	if authToken == "" {
+		resp := httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification")
+		return "", &resp
+	}
+	return authToken, nil
+}
+
 // HandleGetProfile handles GET /users/{targetUserId} requests.
 func (h *SocialHandler) HandleGetProfile(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	targetUserId := strings.TrimPrefix(request.RawPath, "/users/")
@@ -57,12 +73,9 @@ func (h *SocialHandler) HandleGetProfile(ctx context.Context, request events.API
 
 // HandleUpdateProfile handles PUT /users requests.
 func (h *SocialHandler) HandleUpdateProfile(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	var body clients.UpdateProfileBody
@@ -117,12 +130,9 @@ func (h *SocialHandler) HandleUpdateAvatar(ctx context.Context, request events.A
 
 // HandleFollow handles POST /users/{targetUserId}/follow requests.
 func (h *SocialHandler) HandleFollow(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	targetUserId := extractUserIDFromPath(request.RawPath, "/users/", "/follow")
@@ -143,12 +153,9 @@ func (h *SocialHandler) HandleFollow(ctx context.Context, request events.APIGate
 
 // HandleUnfollow handles DELETE /users/{targetUserId}/follow requests.
 func (h *SocialHandler) HandleUnfollow(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	targetUserId := extractUserIDFromPath(request.RawPath, "/users/", "/follow")
@@ -168,9 +175,9 @@ func (h *SocialHandler) HandleUnfollow(ctx context.Context, request events.APIGa
 
 // HandleListFollowing handles GET /users/{userId}/following requests.
 func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	userId := extractUserIDFromPath(request.RawPath, "/users/", "/following")
@@ -197,9 +204,9 @@ func (h *SocialHandler) HandleListFollowing(ctx context.Context, request events.
 
 // HandleListFollowers handles GET /users/{userId}/followers requests.
 func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	userId := extractUserIDFromPath(request.RawPath, "/users/", "/followers")
@@ -226,12 +233,9 @@ func (h *SocialHandler) HandleListFollowers(ctx context.Context, request events.
 
 // HandleGetFeed handles GET /feed requests.
 func (h *SocialHandler) HandleGetFeed(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	limit := parseLimit(request, 20)
@@ -250,12 +254,9 @@ func (h *SocialHandler) HandleGetFeed(ctx context.Context, request events.APIGat
 
 // HandleDiscover handles GET /discover requests.
 func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := ""
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		authToken = request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 
 	limit := 10
@@ -280,7 +281,10 @@ func (h *SocialHandler) HandleDiscover(ctx context.Context, request events.APIGa
 
 // HandleGetProfileActivity handles GET /profiles/{userId}/activity requests.
 func (h *SocialHandler) HandleGetProfileActivity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := authTokenFromRequest(request)
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
+	}
 	userId := extractProfileUserIDFromPath(request.RawPath, "/activity")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
@@ -296,9 +300,9 @@ func (h *SocialHandler) HandleGetProfileActivity(ctx context.Context, request ev
 
 // HandleGetProfileAffinity handles GET /profiles/{userId}/affinity requests.
 func (h *SocialHandler) HandleGetProfileAffinity(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := authTokenFromRequest(request)
-	if authToken == "" {
-		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
 	}
 	userId := extractProfileUserIDFromPath(request.RawPath, "/affinity")
 	if userId == "" {
@@ -314,7 +318,10 @@ func (h *SocialHandler) HandleGetProfileAffinity(ctx context.Context, request ev
 
 // HandleGetProfileLists handles GET /profiles/{userId}/lists requests.
 func (h *SocialHandler) HandleGetProfileLists(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
-	authToken := authTokenFromRequest(request)
+	authToken, authErr := requireAuthToken(request)
+	if authErr != nil {
+		return *authErr, nil
+	}
 	userId := extractProfileUserIDFromPath(request.RawPath, "/lists")
 	if userId == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing user ID"), nil
@@ -326,13 +333,6 @@ func (h *SocialHandler) HandleGetProfileLists(ctx context.Context, request event
 	}
 	body, _ := json.Marshal(result)
 	return events.APIGatewayV2HTTPResponse{StatusCode: http.StatusOK, Body: string(body), Headers: map[string]string{"Content-Type": "application/json"}}, nil
-}
-
-func authTokenFromRequest(request events.APIGatewayV2HTTPRequest) string {
-	if request.RequestContext.Authorizer != nil && request.RequestContext.Authorizer.JWT != nil {
-		return request.RequestContext.Authorizer.JWT.Claims["authToken"]
-	}
-	return ""
 }
 
 func contentTypeFromHeaders(headers map[string]string) string {

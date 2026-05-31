@@ -116,19 +116,44 @@ func TestRouting_WrongMethod_ReturnsMethodNotAllowed(t *testing.T) {
 }
 
 func TestRouting_AuthMissing_ReturnsUnauthorized(t *testing.T) {
-	req := events.APIGatewayV2HTTPRequest{
-		RawPath: "/profiles/me",
-		RequestContext: events.APIGatewayV2HTTPRequestContext{
-			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
-				Method: "GET",
-				Path:   "/profiles/me",
-			},
-		},
-		Headers: map[string]string{},
+	tests := []struct {
+		name   string
+		path   string
+		method string
+	}{
+		{name: "profile me", path: "/profiles/me", method: "GET"},
+		{name: "profile target", path: "/profiles/user123", method: "GET"},
+		{name: "update profile", path: "/profiles/me", method: "PUT"},
+		{name: "feed", path: "/feed", method: "GET"},
+		{name: "discover", path: "/discover", method: "GET"},
+		{name: "my following", path: "/follows/me/following", method: "GET"},
+		{name: "my followers", path: "/follows/me/followers", method: "GET"},
+		{name: "following", path: "/follows/user123/following", method: "GET"},
+		{name: "followers", path: "/follows/user123/followers", method: "GET"},
+		{name: "follow", path: "/follows/user123", method: "POST"},
+		{name: "unfollow", path: "/follows/user123", method: "DELETE"},
+		{name: "activity", path: "/profiles/user123/activity", method: "GET"},
+		{name: "affinity", path: "/profiles/user123/affinity", method: "GET"},
+		{name: "lists", path: "/profiles/user123/lists", method: "GET"},
 	}
-	resp := handleHTTP(context.Background(), req)
-	if resp.StatusCode != http.StatusUnauthorized {
-		t.Errorf("expected 401 for missing auth, got %d", resp.StatusCode)
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			req := events.APIGatewayV2HTTPRequest{
+				RawPath: tt.path,
+				RequestContext: events.APIGatewayV2HTTPRequestContext{
+					HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{
+						Method: tt.method,
+						Path:   tt.path,
+					},
+				},
+				Headers: map[string]string{},
+			}
+			resp := handleHTTP(context.Background(), req)
+			if resp.StatusCode != http.StatusUnauthorized {
+				t.Errorf("expected 401 for missing auth on %s %s, got %d", tt.method, tt.path, resp.StatusCode)
+			}
+		})
 	}
 }
 

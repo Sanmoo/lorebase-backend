@@ -23,6 +23,7 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
 	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
+	sc.Step("^o body da resposta não contém o campo `([^`]+)`$", assertBodyDoesNotContainTopLevelField(state))
 	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
 	sc.Step("^obtenho o campo `([^`]+)` como `([^`]+)`$", extractTopLevelField(state))
 	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
@@ -136,6 +137,22 @@ func assertBodyContains(state *support.TestState) func(ctx context.Context, body
 			return fmt.Errorf("no response available")
 		}
 		return support.AssertSubsetMatch(state.LastResponse.Body, []byte(body.Content))
+	}
+}
+
+func assertBodyDoesNotContainTopLevelField(state *support.TestState) func(ctx context.Context, field string) error {
+	return func(ctx context.Context, field string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body map[string]interface{}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("failed to parse response as JSON object: %w", err)
+		}
+		if _, ok := body[field]; ok {
+			return fmt.Errorf("response unexpectedly contains top-level field %q: %s", field, state.LastResponse.String())
+		}
+		return nil
 	}
 }
 

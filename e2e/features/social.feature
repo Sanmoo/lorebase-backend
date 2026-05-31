@@ -77,6 +77,39 @@ Funcionalidade: Social Features
     }
     """
 
+  Cenário: Perfil social expõe relação direcional entre viewer e perfil visitado
+    Quando faço `PUT /users/me/profile`
+    """
+    {
+      "displayName": "Usuário Principal",
+      "isPublic": true
+    }
+    """
+    Então o status é `200`
+    Dado que estou autenticado como segundo usuário
+    E que o segundo usuário atualiza seu perfil como público
+    E que eu sigo o segundo usuário
+    Quando faço `GET /users/<second_user_id>/profile`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "isFollowedByMe": true,
+      "followsMe": false
+    }
+    """
+    E o body da resposta não contém o campo `isFollowing`
+    Quando o segundo usuário faz `GET /users/<primary_user_id>/profile`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "isFollowedByMe": false,
+      "followsMe": true
+    }
+    """
+    E o body da resposta não contém o campo `isFollowing`
+
   Cenário: Seguir usuário já seguido retorna conflito
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
