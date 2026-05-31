@@ -470,15 +470,20 @@ func handleGetProfile(ctx context.Context, authenticatedUserID, targetUserID str
 	}
 
 	isFollowedByMe := false
+	followsMe := false
 	if authenticatedUserID != targetUserID {
 		authUserIDVo := valueobject.NewUserId(authenticatedUserID)
 		isFollowedByMe, err = repo.IsFollowing(ctx, authUserIDVo, userIDVo)
 		if err != nil {
 			return mapErrorResponse(err)
 		}
+		followsMe, err = repo.IsFollowing(ctx, userIDVo, authUserIDVo)
+		if err != nil {
+			return mapErrorResponse(err)
+		}
 	}
 
-	response := profileResponseDTO(output.Profile, followingCount, followerCount, isFollowedByMe)
+	response := profileResponseDTO(output.Profile, followingCount, followerCount, isFollowedByMe, followsMe)
 	return successResponse(response)
 }
 
@@ -508,7 +513,7 @@ func handleUpdateProfile(ctx context.Context, userID string, request events.APIG
 	followingCount, _ := repo.CountFollowing(ctx, valueobject.NewUserId(userID))
 	followerCount, _ := repo.CountFollowers(ctx, valueobject.NewUserId(userID))
 
-	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false))
+	return successResponse(profileResponseDTO(output.Profile, followingCount, followerCount, false, false))
 }
 
 func handleUpdateAvatar(ctx context.Context, userID string, request events.APIGatewayV2HTTPRequest) events.APIGatewayV2HTTPResponse {
@@ -906,7 +911,7 @@ func handleIngestActivity(ctx context.Context, request events.APIGatewayV2HTTPRe
 // Response helpers
 // ---------------------------------------------------------------------------
 
-func profileResponseDTO(p *aggregate.UserProfile, followingCount, followerCount int, isFollowedByMe bool) map[string]interface{} {
+func profileResponseDTO(p *aggregate.UserProfile, followingCount, followerCount int, isFollowedByMe, followsMe bool) map[string]interface{} {
 	return map[string]interface{}{
 		"userId":         p.UserId.String(),
 		"displayName":    p.DisplayName,
@@ -915,6 +920,7 @@ func profileResponseDTO(p *aggregate.UserProfile, followingCount, followerCount 
 		"followingCount": followingCount,
 		"followerCount":  followerCount,
 		"isFollowedByMe": isFollowedByMe,
+		"followsMe":      followsMe,
 		"createdAt":      p.CreatedAt,
 		"updatedAt":      p.UpdatedAt,
 	}
