@@ -78,6 +78,14 @@ Funcionalidade: Social Features
     """
 
   Cenário: Perfil social expõe relação direcional entre viewer e perfil visitado
+    Quando faço `PUT /users/me/profile`
+    """
+    {
+      "displayName": "Usuário Principal",
+      "isPublic": true
+    }
+    """
+    Então o status é `200`
     Dado que estou autenticado como segundo usuário
     E que o segundo usuário atualiza seu perfil como público
     E que eu sigo o segundo usuário
