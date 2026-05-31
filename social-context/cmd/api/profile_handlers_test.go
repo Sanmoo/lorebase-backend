@@ -162,28 +162,54 @@ func TestHandleGetProfilePrivateOtherUserReturnsNotFound(t *testing.T) {
 }
 
 func TestHandleGetProfile_ReturnsDirectionalRelationshipState(t *testing.T) {
-	setupProfileHandlerTest(t, true)
-	r := repo.(*handlerRepo)
-	r.relationships[followKey(valueobject.NewUserId("test-user-123"), valueobject.NewUserId("target-user"))] = true
-	r.relationships[followKey(valueobject.NewUserId("target-user"), valueobject.NewUserId("test-user-123"))] = true
+	viewerId := valueobject.NewUserId("test-user-123")
+	targetId := valueobject.NewUserId("target-user")
 
-	resp := handleHTTP(context.Background(), authorizedRequest("/profiles/target-user", http.MethodGet))
-	if resp.StatusCode != http.StatusOK {
-		t.Fatalf("status = %d body=%s", resp.StatusCode, resp.Body)
+	tests := []struct {
+		name                 string
+		followerId           valueobject.UserId
+		followedId           valueobject.UserId
+		expectedFollowedByMe bool
+		expectedFollowsMe    bool
+	}{
+		{
+			name:                 "viewer follows target but target does not follow viewer",
+			followerId:           viewerId,
+			followedId:           targetId,
+			expectedFollowedByMe: true,
+			expectedFollowsMe:    false,
+		},
+		{
+			name:                 "target follows viewer but viewer does not follow target",
+			followerId:           targetId,
+			followedId:           viewerId,
+			expectedFollowedByMe: false,
+			expectedFollowsMe:    true,
+		},
 	}
 
-	var body struct {
-		IsFollowedByMe bool `json:"isFollowedByMe"`
-		FollowsMe      bool `json:"followsMe"`
-	}
-	if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
-		t.Fatal(err)
-	}
-	if !body.IsFollowedByMe {
-		t.Fatalf("expected isFollowedByMe=true, body=%s", resp.Body)
-	}
-	if !body.FollowsMe {
-		t.Fatalf("expected followsMe=true, body=%s", resp.Body)
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			setupProfileHandlerTest(t, true)
+			r := repo.(*handlerRepo)
+			r.relationships[followKey(tt.followerId, tt.followedId)] = true
+
+			resp := handleHTTP(context.Background(), authorizedRequest("/profiles/target-user", http.MethodGet))
+			if resp.StatusCode != http.StatusOK {
+				t.Fatalf("status = %d body=%s", resp.StatusCode, resp.Body)
+			}
+
+			var body struct {
+				IsFollowedByMe bool `json:"isFollowedByMe"`
+				FollowsMe      bool `json:"followsMe"`
+			}
+			if err := json.Unmarshal([]byte(resp.Body), &body); err != nil {
+				t.Fatal(err)
+			}
+			if body.IsFollowedByMe != tt.expectedFollowedByMe || body.FollowsMe != tt.expectedFollowsMe {
+				t.Fatalf("expected isFollowedByMe=%v followsMe=%v, got isFollowedByMe=%v followsMe=%v body=%s", tt.expectedFollowedByMe, tt.expectedFollowsMe, body.IsFollowedByMe, body.FollowsMe, resp.Body)
+			}
+		})
 	}
 }
 
