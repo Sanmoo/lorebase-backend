@@ -55,12 +55,10 @@ data "terraform_remote_state" "movie_catalog" {
 
 # DynamoDB Table for Social Context
 resource "aws_dynamodb_table" "social_context" {
-  name           = "social-context-${terraform.workspace}"
-  billing_mode   = "PROVISIONED"
-  read_capacity  = 1
-  write_capacity = 1
-  hash_key       = "PK"
-  range_key      = "SK"
+  name         = "social-context-${terraform.workspace}"
+  billing_mode = "PAY_PER_REQUEST"
+  hash_key     = "PK"
+  range_key    = "SK"
 
   attribute {
     name = "PK"
@@ -98,8 +96,6 @@ resource "aws_dynamodb_table" "social_context" {
     hash_key        = "GSI1PK"
     range_key       = "GSI1SK"
     projection_type = "ALL"
-    read_capacity   = 1
-    write_capacity  = 1
   }
 
   # GSI: activity-by-user-index - for querying profile activity by user
@@ -108,8 +104,6 @@ resource "aws_dynamodb_table" "social_context" {
     hash_key        = "GSI2PK"
     range_key       = "GSI2SK"
     projection_type = "ALL"
-    read_capacity   = 1
-    write_capacity  = 1
   }
 
   tags = {
@@ -118,178 +112,8 @@ resource "aws_dynamodb_table" "social_context" {
     Project     = "lorebase"
   }
 
-  # Application Auto Scaling owns provisioned throughput after creation.
-  lifecycle {
-    ignore_changes = [
-      read_capacity,
-      write_capacity,
-    ]
-  }
 }
 
-# ── Auto Scaling: social-context table ──
-
-resource "aws_appautoscaling_target" "social_context_table_read" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}"
-  scalable_dimension = "dynamodb:table:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-resource "aws_appautoscaling_target" "social_context_table_write" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}"
-  scalable_dimension = "dynamodb:table:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-# ── Auto Scaling: social-context GSI ──
-
-resource "aws_appautoscaling_target" "social_context_gsi_read" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/followed-index"
-  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-resource "aws_appautoscaling_target" "social_context_gsi_write" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/followed-index"
-  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-resource "aws_appautoscaling_target" "social_context_activity_gsi_read" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
-  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-resource "aws_appautoscaling_target" "social_context_activity_gsi_write" {
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
-  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  min_capacity       = 1
-  max_capacity       = 5
-}
-
-# ── Scaling policies: social-context table ──
-
-resource "aws_appautoscaling_policy" "social_context_table_read" {
-  name               = "social-context-table-read-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}"
-  scalable_dimension = "dynamodb:table:ReadCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_table_read]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBReadCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
-
-resource "aws_appautoscaling_policy" "social_context_table_write" {
-  name               = "social-context-table-write-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}"
-  scalable_dimension = "dynamodb:table:WriteCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_table_write]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
-
-# ── Scaling policies: social-context GSI ──
-
-resource "aws_appautoscaling_policy" "social_context_gsi_read" {
-  name               = "social-context-gsi-read-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/followed-index"
-  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_gsi_read]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBReadCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
-
-resource "aws_appautoscaling_policy" "social_context_gsi_write" {
-  name               = "social-context-gsi-write-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/followed-index"
-  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_gsi_write]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
-
-resource "aws_appautoscaling_policy" "social_context_activity_gsi_read" {
-  name               = "social-context-activity-gsi-read-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
-  scalable_dimension = "dynamodb:index:ReadCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_activity_gsi_read]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBReadCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
-
-resource "aws_appautoscaling_policy" "social_context_activity_gsi_write" {
-  name               = "social-context-activity-gsi-write-autoscaling"
-  service_namespace  = "dynamodb"
-  resource_id        = "table/${aws_dynamodb_table.social_context.name}/index/activity-by-user-index"
-  scalable_dimension = "dynamodb:index:WriteCapacityUnits"
-  policy_type        = "TargetTrackingScaling"
-  depends_on         = [aws_appautoscaling_target.social_context_activity_gsi_write]
-
-  target_tracking_scaling_policy_configuration {
-    predefined_metric_specification {
-      predefined_metric_type = "DynamoDBWriteCapacityUtilization"
-    }
-    target_value       = 70
-    scale_in_cooldown  = 60
-    scale_out_cooldown = 60
-  }
-}
 
 # S3 Bucket for public profile avatars
 resource "aws_s3_bucket" "avatars" {
