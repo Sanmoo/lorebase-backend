@@ -299,3 +299,37 @@ func TestTrackedMedia_MultipleOperations(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, domain.TrackingStatusCompleted, trackedMedia.Status)
 }
+
+func TestNewTrackedMedia_InitializesSelectedPlatformEmptyAndHoursPlayedNil(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
+
+	assert.Empty(t, trackedMedia.SelectedPlatform)
+	assert.Nil(t, trackedMedia.HoursPlayed)
+}
+
+func TestTrackedMedia_UpdateSelectedPlatform_StoresPlatform(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
+
+	trackedMedia.UpdateSelectedPlatform("Nintendo Switch")
+
+	assert.Equal(t, "Nintendo Switch", trackedMedia.SelectedPlatform)
+}
+
+func TestTrackedMedia_UpdateHoursPlayed_StoresPositiveValue(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+
+	err := trackedMedia.UpdateHoursPlayed(12.5)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, trackedMedia.HoursPlayed)
+	assert.Equal(t, 12.5, *trackedMedia.HoursPlayed)
+}
+
+func TestTrackedMedia_UpdateHoursPlayed_RejectsNegative(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+
+	err := trackedMedia.UpdateHoursPlayed(-0.1)
+
+	assert.Error(t, err)
+	assert.Nil(t, trackedMedia.HoursPlayed)
+}

@@ -26,6 +26,7 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/infrastructure"
@@ -45,6 +46,7 @@ var (
 	summaryDebounceSeconds    int
 	seriesCatalogClient       ports.CatalogClient
 	movieCatalogClient        ports.CatalogClient
+	gameCatalogClient         ports.CatalogClient
 	trackingCache             *infrastructure.TrackingCache
 	log                       *logger.Logger
 )
@@ -121,6 +123,11 @@ func init() {
 		movieCatalogClient = infrastructure.NewMovieCatalogClient(lambdaClient, movieCatalogURL)
 	}
 
+	gameCatalogURL := os.Getenv("GAME_CATALOG_URL")
+	if gameCatalogURL != "" && lambdaClient != nil {
+		gameCatalogClient = infrastructure.NewGameCatalogClient(lambdaClient, gameCatalogURL)
+	}
+
 	if socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL"); socialContextURL != "" && lambdaClient != nil {
 		trackingRepo = infrastructure.NewTrackingDynamoRepositoryWithPublisher(
 			dynamoClient,
@@ -134,7 +141,7 @@ func init() {
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
-	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, summaryRepo, summaryQueue, summaryDebounceSeconds)
+	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, gameCatalogClient, summaryRepo, summaryQueue, summaryDebounceSeconds)
 }
 
 func envInt(name string, fallback int) int {
@@ -247,7 +254,7 @@ func Handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		}
 	case "DELETE":
 		if path != "" {
-			return handleDeleteTracking(ctx, userId, path)
+			return handleDeleteTracking(ctx, userId, path, request)
 		}
 	}
 
@@ -299,7 +306,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	var statusFilter *domain.TrackingStatus
 	if statusParam := params["status"]; statusParam != "" {
-		status := domain.TrackingStatus(statusParam)
+		status := domain.TrackingStatus(strings.ToUpper(strings.TrimSpace(statusParam)))
 		if status.IsValid() {
 			statusFilter = &status
 		}
@@ -307,8 +314,8 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	var mediaTypeFilter *valueobject.MediaType
 	if mediaTypeParam := params["mediaType"]; mediaTypeParam != "" {
-		mt := valueobject.MediaType(mediaTypeParam)
-		if mt.IsValid() {
+		mt, ok := valueobject.ParseMediaType(mediaTypeParam)
+		if ok {
 			mediaTypeFilter = &mt
 		}
 	}
@@ -320,6 +327,10 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	}
 	if ps, err := strconv.Atoi(params["pageSize"]); err == nil && ps > 0 {
 		pageSize = ps
+	}
+
+	if statusFilter != nil && mediaTypeFilter != nil && !statusFilter.IsValidForMediaType(*mediaTypeFilter) {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status for mediaType"), nil
 	}
 
 	includeMedia := params["includeMedia"] == "true"
@@ -350,12 +361,15 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 	if includeMedia && len(output.Items) > 0 {
 		seriesIDs := make([]valueobject.MediaId, 0)
 		movieIDs := make([]valueobject.MediaId, 0)
+		gameIDs := make([]valueobject.MediaId, 0)
 		for _, tracking := range output.Items {
 			switch tracking.MediaType {
 			case valueobject.MediaTypeSeries:
 				seriesIDs = append(seriesIDs, tracking.MediaId)
 			case valueobject.MediaTypeMovie:
 				movieIDs = append(movieIDs, tracking.MediaId)
+			case valueobject.MediaTypeGame:
+				gameIDs = append(gameIDs, tracking.MediaId)
 			}
 		}
 
@@ -376,6 +390,17 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 			result, err := movieCatalogClient.GetMediaByIDs(ctx, movieIDs, valueobject.MediaTypeMovie, locale)
 			if err != nil {
 				log.Error("failed to enrich movies", err, nil)
+			} else {
+				for k, v := range result {
+					mediaMap[k] = v
+				}
+			}
+		}
+
+		if len(gameIDs) > 0 && gameCatalogClient != nil {
+			result, err := gameCatalogClient.GetMediaByIDs(ctx, gameIDs, valueobject.MediaTypeGame, locale)
+			if err != nil {
+				log.Error("failed to enrich games", err, nil)
 			} else {
 				for k, v := range result {
 					mediaMap[k] = v
@@ -451,7 +476,7 @@ func handleGetTracking(ctx context.Context, userId string, mediaId string, reque
 	userIdVo := valueobject.NewUserId(userId)
 	mediaIdVo := valueobject.NewMediaId(mediaId)
 
-	tracking, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo)
+	tracking, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo, mediaType)
 	if err != nil {
 		return mapErrorToResponse(err), nil
 	}
@@ -469,6 +494,8 @@ func parseMediaTypeParam(raw string) (valueobject.MediaType, bool) {
 		return valueobject.MediaTypeSeries, true
 	case "movie":
 		return valueobject.MediaTypeMovie, true
+	case "game":
+		return valueobject.MediaTypeGame, true
 	default:
 		return "", false
 	}
@@ -476,9 +503,10 @@ func parseMediaTypeParam(raw string) (valueobject.MediaType, bool) {
 
 func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	var body struct {
-		MediaId   string `json:"mediaId"`
-		MediaType string `json:"mediaType"`
-		Status    string `json:"status"`
+		MediaId          string `json:"mediaId"`
+		MediaType        string `json:"mediaType"`
+		Status           string `json:"status"`
+		SelectedPlatform string `json:"selectedPlatform"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
@@ -489,13 +517,13 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "mediaId is required"), nil
 	}
 
-	mediaType := valueobject.MediaType(body.MediaType)
-	if !mediaType.IsValid() {
+	mediaType, ok := valueobject.ParseMediaType(body.MediaType)
+	if !ok {
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
 	}
 
-	status := domain.TrackingStatus(body.Status)
-	if !status.IsValid() {
+	status := domain.TrackingStatus(strings.ToUpper(strings.TrimSpace(body.Status)))
+	if !status.IsValid() || !status.IsValidForMediaType(mediaType) {
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
 	}
 
@@ -505,6 +533,8 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		catalogClient = seriesCatalogClient
 	case valueobject.MediaTypeMovie:
 		catalogClient = movieCatalogClient
+	case valueobject.MediaTypeGame:
+		catalogClient = gameCatalogClient
 	}
 
 	if catalogClient == nil {
@@ -524,6 +554,14 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 	if err != nil {
 		return mapErrorToResponse(err), nil
 	}
+	if mediaType == valueobject.MediaTypeGame && body.SelectedPlatform != "" {
+		output.Tracking.UpdateSelectedPlatform(body.SelectedPlatform)
+		agg := aggregate.NewUserMediaTracking(valueobject.NewUserId(userId))
+		agg.AddTracking(*output.Tracking)
+		if err := trackingRepo.Save(ctx, agg); err != nil {
+			return mapErrorToResponse(err), nil
+		}
+	}
 
 	trackingCache.InvalidateByUser(userId)
 	scheduleSummaryRefresh(ctx, userId)
@@ -535,10 +573,15 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 	mediaIdVo := valueobject.NewMediaId(mediaId)
 
 	var body struct {
-		Status        *string                  `json:"status,omitempty"`
-		SeriesRating  *int                     `json:"seriesRating,omitempty"`
-		SeriesReview  *string                  `json:"seriesReview,omitempty"`
-		SeasonRatings []map[string]interface{} `json:"seasonRatings,omitempty"`
+		MediaType        *string                  `json:"mediaType,omitempty"`
+		Status           *string                  `json:"status,omitempty"`
+		SeriesRating     *int                     `json:"seriesRating,omitempty"`
+		SeriesReview     *string                  `json:"seriesReview,omitempty"`
+		Rating           *int                     `json:"rating,omitempty"`
+		Review           *string                  `json:"review,omitempty"`
+		SelectedPlatform *string                  `json:"selectedPlatform,omitempty"`
+		HoursPlayed      *float64                 `json:"hoursPlayed,omitempty"`
+		SeasonRatings    []map[string]interface{} `json:"seasonRatings,omitempty"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
@@ -549,9 +592,16 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 		UserId:  userIdVo,
 		MediaId: mediaIdVo,
 	}
+	if body.MediaType != nil {
+		mediaType, ok := valueobject.ParseMediaType(*body.MediaType)
+		if !ok {
+			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
+		}
+		input.MediaType = &mediaType
+	}
 
 	if body.Status != nil {
-		status := domain.TrackingStatus(*body.Status)
+		status := domain.TrackingStatus(strings.ToUpper(strings.TrimSpace(*body.Status)))
 		if !status.IsValid() {
 			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status"), nil
 		}
@@ -561,10 +611,18 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 	if body.SeriesRating != nil {
 		input.SeriesRating = body.SeriesRating
 	}
+	if body.Rating != nil {
+		input.SeriesRating = body.Rating
+	}
 
 	if body.SeriesReview != nil {
 		input.SeriesReview = body.SeriesReview
 	}
+	if body.Review != nil {
+		input.SeriesReview = body.Review
+	}
+	input.SelectedPlatform = body.SelectedPlatform
+	input.HoursPlayed = body.HoursPlayed
 
 	for _, sr := range body.SeasonRatings {
 		seasonNum, ok1 := sr["seasonNumber"].(float64)
@@ -588,16 +646,21 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 	return successResponse(trackingResponseDTO(output.Tracking))
 }
 
-func handleDeleteTracking(ctx context.Context, userId string, mediaId string) (events.APIGatewayV2HTTPResponse, error) {
+func handleDeleteTracking(ctx context.Context, userId string, mediaId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	mediaIdVo := valueobject.NewMediaId(mediaId)
 
-	existing, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo)
-	if err != nil {
+	params := parseQueryParams(request.RawQueryString)
+	mediaType, ok := parseMediaTypeParam(params["mediaType"])
+	if !ok {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "mediaType is required"), nil
+	}
+
+	if _, err := trackingRepo.GetByUserAndMedia(ctx, userIdVo, mediaIdVo, mediaType); err != nil {
 		return mapErrorToResponse(err), nil
 	}
 
-	if err := trackingRepo.Delete(ctx, existing.TrackingId); err != nil {
+	if err := trackingRepo.DeleteByUserAndMedia(ctx, userIdVo, mediaIdVo, mediaType); err != nil {
 		return mapErrorToResponse(err), nil
 	}
 
@@ -736,6 +799,10 @@ func trackingResponseDTO(t *entity.TrackedMedia) map[string]interface{} {
 
 	if t.Rating != nil {
 		response["rating"] = *t.Rating
+	}
+	response["selectedPlatform"] = t.SelectedPlatform
+	if t.HoursPlayed != nil {
+		response["hoursPlayed"] = *t.HoursPlayed
 	}
 
 	return response

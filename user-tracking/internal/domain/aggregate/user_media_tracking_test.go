@@ -481,3 +481,69 @@ func TestAddTracking_DoesNotProduceEvent(t *testing.T) {
 
 	assert.Empty(t, agg.DomainEvents())
 }
+
+func TestUpdateGameFields_AppliesPlatformAndHours(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+	agg.AddTracking(createTrackedMedia(t, "track-1", "user-123", "game-1", valueobject.MediaTypeGame, domain.TrackingStatusPlaying))
+	platform := "PC"
+	hours := 33.5
+
+	err := agg.UpdateGameFields(valueobject.NewMediaId("game-1"), &platform, &hours, "Test Game")
+
+	assert.NoError(t, err)
+	found := agg.GetTrackingByMediaId(valueobject.NewMediaId("game-1"))
+	assert.Equal(t, "PC", found.SelectedPlatform)
+	assert.NotNil(t, found.HoursPlayed)
+	assert.Equal(t, 33.5, *found.HoursPlayed)
+	assert.Len(t, agg.DomainEvents(), 1)
+	assert.Equal(t, event.ActivityTypeReviewed, agg.DomainEvents()[0].(*event.TrackingActionCompleted).ActivityType)
+}
+
+func TestUpdateGameFields_RejectsNonGameMediaType(t *testing.T) {
+	agg := NewUserMediaTracking(valueobject.NewUserId("user-123"))
+	agg.AddTracking(createTrackedMedia(t, "track-1", "user-123", "series-1", valueobject.MediaTypeSeries, domain.TrackingStatusWatching))
+	platform := "PC"
+
+	err := agg.UpdateGameFields(valueobject.NewMediaId("series-1"), &platform, nil, "Test Series")
+
+	assert.ErrorIs(t, err, domain.ErrInvalidMediaType)
+	assert.Empty(t, agg.DomainEvents())
+}
+
+func TestUpdateGameFields_NilPointersAreNoOps(t *testing.T) {
+	agg := NewUserMediaTracking(valueobject.NewUserId("user-123"))
+	media := createTrackedMedia(t, "track-1", "user-123", "game-1", valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+	media.SelectedPlatform = "PS5"
+	hours := 10.0
+	media.HoursPlayed = &hours
+	agg.AddTracking(media)
+
+	err := agg.UpdateGameFields(valueobject.NewMediaId("game-1"), nil, nil, "Test Game")
+
+	assert.NoError(t, err)
+	found := agg.GetTrackingByMediaId(valueobject.NewMediaId("game-1"))
+	assert.Equal(t, "PS5", found.SelectedPlatform)
+	assert.Equal(t, 10.0, *found.HoursPlayed)
+}
+
+func TestGameStatusMappings(t *testing.T) {
+	assert.Equal(t, event.ActivityTypeStartedPlaying, mapTrackingStatusToActivityType(domain.TrackingStatusPlaying))
+	assert.Equal(t, event.ActivityTypeAddedToList, mapTrackingStatusToActivityType(domain.TrackingStatusWantToPlay))
+	assert.Equal(t, "Quero jogar", metadataForTrackingStatus(domain.TrackingStatusWantToPlay)["listName"])
+}
+
+func TestUpdateGameFields_NotFound(t *testing.T) {
+	agg := NewUserMediaTracking(valueobject.NewUserId("user-123"))
+	err := agg.UpdateGameFields(valueobject.NewMediaId("missing"), nil, nil, "Missing")
+	assert.ErrorIs(t, err, domain.ErrTrackingNotFound)
+}
+
+func TestUpdateGameFields_RejectsNegativeHours(t *testing.T) {
+	agg := NewUserMediaTracking(valueobject.NewUserId("user-123"))
+	agg.AddTracking(createTrackedMedia(t, "track-1", "user-123", "game-1", valueobject.MediaTypeGame, domain.TrackingStatusPlaying))
+	hours := -1.0
+	err := agg.UpdateGameFields(valueobject.NewMediaId("game-1"), nil, &hours, "Test Game")
+	assert.Error(t, err)
+	assert.Empty(t, agg.DomainEvents())
+}

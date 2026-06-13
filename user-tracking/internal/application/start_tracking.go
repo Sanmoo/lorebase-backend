@@ -42,7 +42,7 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 	if !input.MediaType.IsValid() {
 		return nil, errors.NewValidation("mediaType", "invalid media type")
 	}
-	if !input.Status.IsValid() {
+	if !input.Status.IsValid() || !input.Status.IsValidForMediaType(input.MediaType) {
 		return nil, errors.NewValidation("status", "invalid tracking status")
 	}
 
@@ -56,7 +56,7 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 	}
 
 	// Check if already tracking
-	existing, err := uc.repository.GetByUserAndMedia(ctx, input.UserId, input.MediaId)
+	existing, err := uc.repository.GetByUserAndMedia(ctx, input.UserId, input.MediaId, input.MediaType)
 	if err != nil && !errors.IsNotFound(err) {
 		return nil, err
 	}

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
 	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
@@ -73,7 +74,7 @@ func TestTrackingRepo_GetByUserAndMedia_Success(t *testing.T) {
 	mc.On("GetItem", mock.Anything, mock.Anything).
 		Return(&dynamodb.GetItemOutput{Item: newDDBItem("u1", "s1", "WANT_TO_WATCH")}, nil)
 
-	tr, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
+	tr, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries)
 	require.NoError(t, err)
 	assert.Equal(t, "u1", tr.UserId.String())
 	assert.Equal(t, "s1", tr.MediaId.String())
@@ -87,7 +88,7 @@ func TestTrackingRepo_GetByUserAndMedia_NotFound(t *testing.T) {
 	mc.On("GetItem", mock.Anything, mock.Anything).
 		Return(&dynamodb.GetItemOutput{Item: nil}, nil)
 
-	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("x"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("x"), valueobject.MediaTypeSeries)
 	assert.True(t, errors.IsNotFound(err))
 }
 
@@ -97,7 +98,7 @@ func TestTrackingRepo_GetByUserAndMedia_Error(t *testing.T) {
 
 	mc.On("GetItem", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries)
 	assert.Error(t, err)
 }
 
@@ -486,7 +487,7 @@ func TestTrackingRepo_GetByUserAndMedia_UnmarshalError(t *testing.T) {
 			},
 		}, nil)
 
-	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"))
+	_, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries)
 	assert.Error(t, err)
 }
 
@@ -1020,4 +1021,38 @@ func TestTrackingRepo_Save_DoesNotPublishWhenWriteFails(t *testing.T) {
 	assert.Error(t, repo.Save(context.Background(), agg))
 	assert.Equal(t, 0, publisher.calls)
 	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_DeleteByUserAndMedia_UsesMediaTypeAwareKey(t *testing.T) {
+	client := new(MockDynamoDBClient)
+	repo := &TrackingDynamoRepository{client: client, tableName: "test-table"}
+	client.On("DeleteItem", mock.Anything, mock.MatchedBy(func(input *dynamodb.DeleteItemInput) bool {
+		pk := input.Key["PK"].(*types.AttributeValueMemberS).Value
+		sk := input.Key["SK"].(*types.AttributeValueMemberS).Value
+		return pk == "USER#u1" && sk == "TRACKING#GAME#1020"
+	})).Return(&dynamodb.DeleteItemOutput{}, nil).Once()
+
+	err := repo.DeleteByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("1020"), valueobject.MediaTypeGame)
+
+	assert.NoError(t, err)
+	client.AssertExpectations(t)
+}
+
+func TestGetByUserAndMedia_FallsBackToLegacyKey(t *testing.T) {
+	client := new(MockDynamoDBClient)
+	repo := &TrackingDynamoRepository{client: client, tableName: "test-table"}
+	record := trackingRecord{PK: "USER#u1", SK: "TRACKING#1020", TrackingId: "track-1", UserId: "u1", MediaId: "1020", MediaType: "GAME", Status: "PLAYING", AddedAt: time.Now().UTC(), LastUpdated: time.Now().UTC()}
+	item, _ := attributevalue.MarshalMap(record)
+	client.On("GetItem", mock.Anything, mock.MatchedBy(func(input *dynamodb.GetItemInput) bool {
+		return input.Key["SK"].(*types.AttributeValueMemberS).Value == "TRACKING#GAME#1020"
+	})).Return(&dynamodb.GetItemOutput{}, nil).Once()
+	client.On("GetItem", mock.Anything, mock.MatchedBy(func(input *dynamodb.GetItemInput) bool {
+		return input.Key["SK"].(*types.AttributeValueMemberS).Value == "TRACKING#1020"
+	})).Return(&dynamodb.GetItemOutput{Item: item}, nil).Once()
+
+	tracking, err := repo.GetByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("1020"), valueobject.MediaTypeGame)
+
+	assert.NoError(t, err)
+	assert.Equal(t, "track-1", tracking.TrackingId.String())
+	client.AssertExpectations(t)
 }

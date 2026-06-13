@@ -50,7 +50,7 @@ func (m *mockTrackingRepository) GetById(ctx context.Context, id valueobject.Tra
 	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error) {
+func (m *mockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (*entity.TrackedMedia, error) {
 	args := m.Called(ctx, userId, mediaId)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
@@ -83,6 +83,11 @@ func (m *mockTrackingRepository) Save(ctx context.Context, agg *aggregate.UserMe
 
 func (m *mockTrackingRepository) Delete(ctx context.Context, id valueobject.TrackingId) error {
 	args := m.Called(ctx, id)
+	return args.Error(0)
+}
+
+func (m *mockTrackingRepository) DeleteByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) error {
+	args := m.Called(ctx, userId, mediaId, mediaType)
 	return args.Error(0)
 }
 

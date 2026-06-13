@@ -21,14 +21,16 @@ func NewUpdateProgressUseCase(repository ports.TrackingRepository) *UpdateProgre
 }
 
 type UpdateProgressInput struct {
-	MediaId       valueobject.MediaId
-	UserId        valueobject.UserId
-	MediaType     *valueobject.MediaType     // Optional: disambiguate if needed
-	Status        *domain.TrackingStatus     // Optional: update status
-	SeriesRating  *int                       // Optional: update media rating (1-10)
-	SeriesReview  *string                    // Optional: update media review
-	SeasonRatings []valueobject.SeasonRating // Optional: add/update season ratings
-	MediaTitle    string                     // Optional: media title for domain events
+	MediaId          valueobject.MediaId
+	UserId           valueobject.UserId
+	MediaType        *valueobject.MediaType     // Optional: disambiguate if needed
+	Status           *domain.TrackingStatus     // Optional: update status
+	SeriesRating     *int                       // Optional: update media rating (1-10)
+	SeriesReview     *string                    // Optional: update media review
+	SelectedPlatform *string                    // Optional: update selected game platform
+	HoursPlayed      *float64                   // Optional: update game hours played
+	SeasonRatings    []valueobject.SeasonRating // Optional: add/update season ratings
+	MediaTitle       string                     // Optional: media title for domain events
 }
 
 type UpdateProgressOutput struct {
@@ -37,7 +39,20 @@ type UpdateProgressOutput struct {
 
 func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgressInput) (*UpdateProgressOutput, error) {
 	// Get existing tracking
-	trackedMedia, err := uc.repository.GetByUserAndMedia(ctx, input.UserId, input.MediaId)
+	lookupMediaTypes := []valueobject.MediaType{valueobject.MediaType("")}
+	if input.MediaType != nil {
+		lookupMediaTypes = []valueobject.MediaType{*input.MediaType}
+	} else {
+		lookupMediaTypes = []valueobject.MediaType{valueobject.MediaTypeSeries, valueobject.MediaTypeMovie, valueobject.MediaTypeGame, valueobject.MediaType("")}
+	}
+	var trackedMedia *entity.TrackedMedia
+	var err error
+	for _, lookupMediaType := range lookupMediaTypes {
+		trackedMedia, err = uc.repository.GetByUserAndMedia(ctx, input.UserId, input.MediaId, lookupMediaType)
+		if err == nil || !errors.IsNotFound(err) {
+			break
+		}
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -51,7 +66,14 @@ func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgre
 
 	// Apply updates via aggregate commands (which produce domain events)
 	if input.Status != nil {
-		if err := agg.UpdateStatus(input.MediaId, *input.Status, input.MediaTitle); err != nil {
+		if !input.Status.IsValidForMediaType(trackedMedia.MediaType) {
+			return nil, errors.NewValidation("status", "invalid tracking status")
+		}
+		_ = agg.UpdateStatus(input.MediaId, *input.Status, input.MediaTitle)
+	}
+
+	if input.SelectedPlatform != nil || input.HoursPlayed != nil {
+		if err := agg.UpdateGameFields(input.MediaId, input.SelectedPlatform, input.HoursPlayed, input.MediaTitle); err != nil {
 			return nil, err
 		}
 	}

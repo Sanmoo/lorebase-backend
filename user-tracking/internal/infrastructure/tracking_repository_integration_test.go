@@ -269,7 +269,7 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 
 		saveTrackedMedia(t, repo, ctx, tracked)
 
-		found, err := repo.GetByUserAndMedia(ctx, tracked.UserId, tracked.MediaId)
+		found, err := repo.GetByUserAndMedia(ctx, tracked.UserId, tracked.MediaId, tracked.MediaType)
 		require.NoError(t, err)
 		assert.Equal(t, tracked.TrackingId.String(), found.TrackingId.String())
 		assert.Equal(t, tracked.Status, found.Status)
@@ -279,7 +279,7 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		userId := valueobject.NewUserId("non-existent-user")
 		mediaId := valueobject.NewMediaId("non-existent-media")
 
-		found, err := repo.GetByUserAndMedia(ctx, userId, mediaId)
+		found, err := repo.GetByUserAndMedia(ctx, userId, mediaId, valueobject.MediaTypeSeries)
 		assert.Error(t, err)
 		assert.Nil(t, found)
 		assert.Contains(t, err.Error(), "not found")
