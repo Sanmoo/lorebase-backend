@@ -1,4 +1,4 @@
-AWSTemplateFormatVersion: '2010-09-09'
+AWSTemplateFormatVersion: "2010-09-09"
 Transform: AWS::Serverless-2016-10-31
 Description: Experience BFF Service - SAM Template for Local Testing
 
@@ -43,6 +43,7 @@ Resources:
           SERIES_CATALOG_URL: http://172.17.0.1:3000
           USER_TRACKING_URL: http://172.17.0.1:3001
           RECOMMENDATION_URL: http://172.17.0.1:3002
+          GAME_CATALOG_URL: ""
       Events:
         ApiEvent:
           Type: HttpApi

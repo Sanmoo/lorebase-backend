@@ -127,6 +127,69 @@ func TestMainRouterRoutesBase64AvatarUpload(t *testing.T) {
 	assert.Equal(t, "image/png", fake.avatarContentType)
 }
 
+type fakeGameGetter struct {
+	searchCalls int
+	getCalls    int
+	searchResp  *clients.SearchResponse
+	getResp     *clients.Game
+}
+
+func (f *fakeGameGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.SearchResponse, error) {
+	f.searchCalls++
+	return f.searchResp, nil
+}
+
+func (f *fakeGameGetter) Get(ctx context.Context, gameID string, locale string) (*clients.Game, error) {
+	f.getCalls++
+	return f.getResp, nil
+}
+
+func TestMainRouterRoutesGameSearch(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeGameGetter{
+		searchResp: &clients.SearchResponse{Items: []clients.SearchResult{{Title: "Zelda"}}, Query: "zelda", Count: 1, Page: 1, Limit: 20},
+	}
+	originalHandler := gameHandler
+	gameHandler = handlers.NewGameHandler(fake, noopLogger{})
+	t.Cleanup(func() { gameHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/games", token)
+	req.QueryStringParameters = map[string]string{"q": "zelda"}
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.searchCalls)
+}
+
+func TestMainRouterRoutesGameGet(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeGameGetter{
+		getResp: &clients.Game{GameId: "1020", Title: "Zelda"},
+	}
+	originalHandler := gameHandler
+	gameHandler = handlers.NewGameHandler(fake, noopLogger{})
+	t.Cleanup(func() { gameHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/games/1020", token)
+	req.PathParameters = map[string]string{"id": "1020"}
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.getCalls)
+}
+
+func TestMainRouterGamesUnavailable(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	originalHandler := gameHandler
+	gameHandler = nil
+	t.Cleanup(func() { gameHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/games/1020", token)
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+}
+
 func TestMainRouterProfileSocialRoutes(t *testing.T) {
 	token := installTestJWKSAndCreateToken(t)
 	fake := &fakeSocialOperator{}
@@ -255,3 +318,8 @@ func testAuthTokenAndJWKS(t *testing.T) (string, auth.JWKS) {
 type roundTripperFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// noopLogger is a no-op httputil.Logger used by router tests.
+type noopLogger struct{}
+
+func (noopLogger) Error(msg string, err error, fields map[string]interface{}) {}

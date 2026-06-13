@@ -136,12 +136,14 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID, m
 	return &tracking, nil
 }
 
-// StartTracking starts tracking a media item for a user
-func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, authToken string, locale string) (*TrackedMedia, error) {
+// StartTracking starts tracking a media item for a user.
+// selectedPlatform is optional and only meaningful for game tracking.
+func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, authToken string, locale string) (*TrackedMedia, error) {
 	reqBody := StartTrackingRequest{
-		MediaId:   mediaID,
-		MediaType: mediaType,
-		Status:    status,
+		MediaId:          mediaID,
+		MediaType:        mediaType,
+		Status:           status,
+		SelectedPlatform: selectedPlatform,
 	}
 	body, _ := json.Marshal(reqBody)
 
@@ -191,8 +193,9 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, mediaID
 	return &tracking, nil
 }
 
-// DeleteTracking removes a tracking entry
-func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, mediaID string, authToken string, locale string) error {
+// DeleteTracking removes a tracking entry. mediaType is required so the
+// service can locate the correct record under the media-type-aware key.
+func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) error {
 	hdrs := buildLocaleHeaders(locale)
 	if hdrs == nil {
 		hdrs = map[string]string{}
@@ -201,7 +204,12 @@ func (c *UserTrackingClient) DeleteTracking(ctx context.Context, userID, mediaID
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/tracking/"+mediaID, nil, nil, hdrs)
+	queryParams := map[string]string{}
+	if mediaType != "" {
+		queryParams["mediaType"] = mediaType
+	}
+
+	_, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodDelete, "/tracking/"+mediaID, queryParams, nil, hdrs)
 	if err != nil {
 		return fmt.Errorf("failed to delete tracking: %w", err)
 	}
@@ -224,10 +232,11 @@ func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userID stri
 	return mediaIDs, nil
 }
 
-// RateSeries rates a series
+// RateSeries rates a series. Uses the legacy `seriesRating` alias for
+// backwards compatibility with the user-tracking service.
 func (c *UserTrackingClient) RateSeries(ctx context.Context, userID, mediaID string, rating int, authToken string, locale string) (*TrackedMedia, error) {
 	req := UpdateProgressRequest{
-		Rating: &rating,
+		SeriesRating: &rating,
 	}
 	return c.UpdateProgress(ctx, userID, mediaID, req, authToken, locale)
 }

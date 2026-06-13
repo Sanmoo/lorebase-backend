@@ -18,29 +18,65 @@ type Movie struct {
 	Status        string   `json:"status,omitempty"`
 }
 
+// Game represents a single game record returned by the game catalog.
+type Game struct {
+	GameId      string   `json:"gameId"`
+	Title       string   `json:"title"`
+	Summary     string   `json:"summary,omitempty"`
+	Genre       string   `json:"genre,omitempty"`
+	CoverUrl    string   `json:"coverUrl,omitempty"`
+	ReleaseDate string   `json:"releaseDate,omitempty"`
+	Platforms   []string `json:"platforms,omitempty"`
+	Developer   string   `json:"developer,omitempty"`
+	Publisher   string   `json:"publisher,omitempty"`
+	Franchise   string   `json:"franchise,omitempty"`
+	GameModes   []string `json:"gameModes,omitempty"`
+}
+
+// GameSearchResponse is the response from the game catalog search endpoint.
+type GameSearchResponse struct {
+	Items []Game `json:"items"`
+	Query string `json:"query"`
+	Count int    `json:"count"`
+	Page  int    `json:"page"`
+	Limit int    `json:"limit"`
+}
+
 type TrackedMedia struct {
-	TrackingId    string         `json:"trackingId"`
-	UserId        string         `json:"userId"`
-	MediaId       string         `json:"mediaId"`
-	MediaType     string         `json:"mediaType"`
-	Status        string         `json:"status"`
-	Rating        *int           `json:"rating,omitempty"`
-	Review        string         `json:"review,omitempty"`
-	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
-	MediaInfo     *MediaInfo     `json:"media,omitempty"`
-	AddedAt       string         `json:"addedAt"`
-	LastUpdated   string         `json:"lastUpdated"`
+	TrackingId       string         `json:"trackingId"`
+	UserId           string         `json:"userId"`
+	MediaId          string         `json:"mediaId"`
+	MediaType        string         `json:"mediaType"`
+	Status           string         `json:"status"`
+	Rating           *int           `json:"rating,omitempty"`
+	Review           string         `json:"review,omitempty"`
+	SelectedPlatform string         `json:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64       `json:"hoursPlayed,omitempty"`
+	SeasonRatings    []SeasonRating `json:"seasonRatings,omitempty"`
+	MediaInfo        *MediaInfo     `json:"media,omitempty"`
+	AddedAt          string         `json:"addedAt"`
+	LastUpdated      string         `json:"lastUpdated"`
 }
 
 type StartTrackingRequest struct {
-	MediaId   string `json:"mediaId"`
-	MediaType string `json:"mediaType"`
-	Status    string `json:"status"`
+	MediaId          string  `json:"mediaId"`
+	MediaType        string  `json:"mediaType"`
+	Status           string  `json:"status"`
+	SelectedPlatform *string `json:"selectedPlatform,omitempty"`
 }
 
+// UpdateProgressRequest is sent to the user-tracking service.
+// Rating (with `rating` JSON tag) is used for games; SeriesRating (with
+// `seriesRating` tag) is preserved for existing series clients. Review
+// and SeriesReview are similarly aliased.
 type UpdateProgressRequest struct {
-	Status        *string        `json:"status,omitempty"`
-	Rating        *int           `json:"seriesRating,omitempty"`
-	Review        *string        `json:"review,omitempty"`
-	SeasonRatings []SeasonRating `json:"seasonRatings,omitempty"`
+	MediaType        *string        `json:"mediaType,omitempty"`
+	Status           *string        `json:"status,omitempty"`
+	Rating           *int           `json:"rating,omitempty"`
+	SeriesRating     *int           `json:"seriesRating,omitempty"`
+	Review           *string        `json:"review,omitempty"`
+	SeriesReview     *string        `json:"seriesReview,omitempty"`
+	SelectedPlatform *string        `json:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64       `json:"hoursPlayed,omitempty"`
+	SeasonRatings    []SeasonRating `json:"seasonRatings,omitempty"`
 }

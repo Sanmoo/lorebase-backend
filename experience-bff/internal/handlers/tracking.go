@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/lorebase/lorebase-backend/experience-bff/internal/clients"
@@ -99,9 +100,10 @@ func (h *TrackingHandler) HandleGet(ctx context.Context, request events.APIGatew
 
 // CreateTrackingRequest represents a request to create tracking
 type CreateTrackingRequest struct {
-	MediaId   string `json:"mediaId"`
-	MediaType string `json:"mediaType"`
-	Status    string `json:"status"`
+	MediaId          string  `json:"mediaId"`
+	MediaType        string  `json:"mediaType"`
+	Status           string  `json:"status"`
+	SelectedPlatform *string `json:"selectedPlatform,omitempty"`
 }
 
 // HandleCreate handles POST /tracking requests
@@ -128,10 +130,14 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing mediaType"), nil
 	}
 	if req.Status == "" {
-		req.Status = "WANT_TO_WATCH"
+		if strings.EqualFold(req.MediaType, "game") {
+			req.Status = "WANT_TO_PLAY"
+		} else {
+			req.Status = "WANT_TO_WATCH"
+		}
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, authToken, locale)
+	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}
@@ -147,10 +153,13 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 
 // UpdateTrackingRequest represents a partial update to tracking
 type UpdateTrackingRequest struct {
-	Status        *string                `json:"status,omitempty"`
-	Rating        *int                   `json:"seriesRating,omitempty"`
-	Review        *string                `json:"review,omitempty"`
-	SeasonRatings []clients.SeasonRating `json:"seasonRatings,omitempty"`
+	MediaType        *string                `json:"mediaType,omitempty"`
+	Status           *string                `json:"status,omitempty"`
+	Rating           *int                   `json:"rating,omitempty"`
+	Review           *string                `json:"review,omitempty"`
+	SelectedPlatform *string                `json:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64               `json:"hoursPlayed,omitempty"`
+	SeasonRatings    []clients.SeasonRating `json:"seasonRatings,omitempty"`
 }
 
 // HandleUpdate handles PUT /tracking/{id} requests
@@ -176,10 +185,19 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 	}
 
 	updateReq := clients.UpdateProgressRequest{
-		Status:        req.Status,
-		Rating:        req.Rating,
-		Review:        req.Review,
-		SeasonRatings: req.SeasonRatings,
+		MediaType:        req.MediaType,
+		Status:           req.Status,
+		Rating:           req.Rating,
+		Review:           req.Review,
+		SelectedPlatform: req.SelectedPlatform,
+		HoursPlayed:      req.HoursPlayed,
+		SeasonRatings:    req.SeasonRatings,
+	}
+	// For series and movies, mirror `rating`/`review` into the legacy
+	// `seriesRating`/`seriesReview` aliases so existing clients keep working.
+	if req.MediaType == nil || !strings.EqualFold(*req.MediaType, "game") {
+		updateReq.SeriesRating = req.Rating
+		updateReq.SeriesReview = req.Review
 	}
 
 	tracking, err := h.client.UpdateProgress(ctx, userID, mediaID, updateReq, authToken, locale)
@@ -196,7 +214,7 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 	}, nil
 }
 
-// HandleDelete handles DELETE /tracking/{id} requests
+// HandleDelete handles DELETE /tracking/{id}?mediaType=... requests
 func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGatewayV2HTTPRequest, locale string) (events.APIGatewayV2HTTPResponse, error) {
 	userID := ""
 	authToken := ""
@@ -213,7 +231,8 @@ func (h *TrackingHandler) HandleDelete(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing media ID"), nil
 	}
 
-	if err := h.client.DeleteTracking(ctx, userID, mediaID, authToken, locale); err != nil {
+	mediaType := request.QueryStringParameters["mediaType"]
+	if err := h.client.DeleteTracking(ctx, userID, mediaID, mediaType, authToken, locale); err != nil {
 		return h.serviceError("delete tracking failed", err), nil
 	}
 

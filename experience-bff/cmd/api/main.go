@@ -25,6 +25,7 @@ var (
 	userTrackingClient   *clients.UserTrackingClient
 	recommendationClient *clients.RecommendationClient
 	socialClient         *clients.SocialClient
+	gameCatalogClient    *clients.GameCatalogClient
 
 	// Handlers
 	dashboardHandler      *handlers.DashboardHandler
@@ -33,6 +34,7 @@ var (
 	trackingHandler       *handlers.TrackingHandler
 	recommendationHandler *handlers.RecommendationHandler
 	socialHandler         *handlers.SocialHandler
+	gameHandler           *handlers.GameHandler
 )
 
 func init() {
@@ -62,6 +64,7 @@ func init() {
 	userTrackingURL := os.Getenv("USER_TRACKING_URL")
 	recommendationURL := os.Getenv("RECOMMENDATION_URL")
 	socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL")
+	gameCatalogURL := os.Getenv("GAME_CATALOG_URL")
 
 	// Initialize clients
 	if seriesCatalogURL != "" {
@@ -91,12 +94,17 @@ func init() {
 		socialClient = clients.NewSocialClient(lambdaClient, socialContextURL)
 		socialHandler = handlers.NewSocialHandler(socialClient, log)
 	}
+	if gameCatalogURL != "" {
+		gameCatalogClient = clients.NewGameCatalogClient(lambdaClient, gameCatalogURL)
+		gameHandler = handlers.NewGameHandler(gameCatalogClient, log)
+	}
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"seriesCatalogOK":  seriesCatalogClient != nil,
 		"userTrackingOK":   userTrackingClient != nil,
 		"recommendationOK": recommendationClient != nil,
 		"socialOK":         socialClient != nil,
+		"gameCatalogOK":    gameCatalogClient != nil,
 	})
 }
 
@@ -208,6 +216,29 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 	if strings.HasPrefix(path, "/series/") && method == "GET" {
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/series/")
 		resp, handlerErr := seriesHandler.HandleGet(ctx, request, locale)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+	}
+
+	// Game routes
+	if strings.HasPrefix(path, "/games") {
+		if gameHandler == nil {
+			return middleware.ApplyCORSHeaders(
+				httputil.ErrorResponseV2(503, "SERVICE_UNAVAILABLE", "game catalog not configured"),
+				origin,
+			), nil
+		}
+		if method != "GET" {
+			return middleware.ApplyCORSHeaders(
+				httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed"),
+				origin,
+			), nil
+		}
+		if request.QueryStringParameters["q"] != "" {
+			resp, handlerErr := gameHandler.HandleSearch(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+		}
+		request.PathParameters["id"] = strings.TrimPrefix(path, "/games/")
+		resp, handlerErr := gameHandler.HandleGet(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 
