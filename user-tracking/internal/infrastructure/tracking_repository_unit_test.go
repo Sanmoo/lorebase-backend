@@ -423,6 +423,54 @@ func TestTrackingRepo_Delete_Success(t *testing.T) {
 	assert.NoError(t, repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1")))
 }
 
+func TestTrackingRepo_Delete_UsesMediaTypeAwareKey(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
+
+	var capturedDeleteInput *dynamodb.DeleteItemInput
+	mc.On("DeleteItem", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			capturedDeleteInput = args.Get(1).(*dynamodb.DeleteItemInput)
+		}).
+		Return(&dynamodb.DeleteItemOutput{}, nil)
+
+	err := repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1"))
+	require.NoError(t, err)
+	require.NotNil(t, capturedDeleteInput, "expected DeleteItem to be called")
+
+	pk := capturedDeleteInput.Key["PK"].(*types.AttributeValueMemberS).Value
+	sk := capturedDeleteInput.Key["SK"].(*types.AttributeValueMemberS).Value
+	assert.Equal(t, "USER#u1", pk)
+	assert.Equal(t, "TRACKING#SERIES#s1", sk,
+		"Delete must use the same media-type-aware SK that toRecord writes, "+
+			"so the SK round-trips with what Save persisted")
+}
+
+func TestTrackingRepo_Delete_UsesGameMediaTypeAwareKey(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItemWithType("u1", "g1", "PLAYING", "GAME")}}, nil)
+
+	var capturedDeleteInput *dynamodb.DeleteItemInput
+	mc.On("DeleteItem", mock.Anything, mock.Anything).
+		Run(func(args mock.Arguments) {
+			capturedDeleteInput = args.Get(1).(*dynamodb.DeleteItemInput)
+		}).
+		Return(&dynamodb.DeleteItemOutput{}, nil)
+
+	err := repo.Delete(context.Background(), valueobject.NewTrackingId("track-g1"))
+	require.NoError(t, err)
+	require.NotNil(t, capturedDeleteInput, "expected DeleteItem to be called")
+
+	sk := capturedDeleteInput.Key["SK"].(*types.AttributeValueMemberS).Value
+	assert.Equal(t, "TRACKING#GAME#g1", sk)
+}
+
 func TestTrackingRepo_Delete_NotFound(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")

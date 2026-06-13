@@ -581,7 +581,7 @@ func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.Tr
 		TableName: aws.String(r.tableName),
 		Key: map[string]types.AttributeValue{
 			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", tracked.UserId.String())},
-			"SK": &types.AttributeValueMemberS{Value: trackingSK(valueobject.MediaType(""), tracked.MediaId)},
+			"SK": &types.AttributeValueMemberS{Value: trackingSK(tracked.MediaType, tracked.MediaId)},
 		},
 	})
 	return err
