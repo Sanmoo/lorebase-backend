@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strconv"
 	"strings"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
@@ -35,21 +34,22 @@ func (c *GameCatalogClient) MediaExists(ctx context.Context, mediaId valueobject
 		return false, fmt.Errorf("validate game exists: %w", err)
 	}
 
-	var resp interface{}
+	var resp struct {
+		Exists bool `json:"exists"`
+	}
 	if err := json.Unmarshal(body, &resp); err != nil {
 		return false, nil
 	}
-	return resp != nil, nil
+	return resp.Exists, nil
 }
 
 type gameCatalogDTO struct {
-	GameID      int      `json:"gameId"`
-	Title       string   `json:"title"`
-	CoverURL    string   `json:"coverUrl"`
-	Genres      []string `json:"genres"`
-	Overview    string   `json:"overview"`
-	Description string   `json:"description"`
-	ReleaseDate string   `json:"releaseDate"`
+	GameID      string `json:"gameId"`
+	Title       string `json:"title"`
+	Summary     string `json:"summary"`
+	Genre       string `json:"genre"`
+	CoverURL    string `json:"coverUrl"`
+	ReleaseDate string `json:"releaseDate"`
 }
 
 func (c *GameCatalogClient) GetMediaByIDs(ctx context.Context, ids []valueobject.MediaId, mediaType valueobject.MediaType, locale string) (map[string]ports.CatalogDTO, error) {
@@ -85,12 +85,11 @@ func (c *GameCatalogClient) GetMediaByIDs(ctx context.Context, ids []valueobject
 
 	result := make(map[string]ports.CatalogDTO, len(batchResp.Games))
 	for _, g := range batchResp.Games {
-		overview := g.Overview
-		if overview == "" {
-			overview = g.Description
+		var genres []string
+		if g.Genre != "" {
+			genres = []string{g.Genre}
 		}
-		id := strconv.Itoa(g.GameID)
-		result[id] = ports.CatalogDTO{TmdbID: g.GameID, Title: g.Title, PosterPath: g.CoverURL, Genres: g.Genres, Overview: overview, ReleaseDate: g.ReleaseDate}
+		result[g.GameID] = ports.CatalogDTO{MediaId: g.GameID, Title: g.Title, PosterPath: g.CoverURL, Genres: genres, Overview: g.Summary, ReleaseDate: g.ReleaseDate}
 	}
 	return result, nil
 }

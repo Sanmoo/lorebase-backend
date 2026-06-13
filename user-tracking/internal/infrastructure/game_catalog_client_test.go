@@ -9,6 +9,7 @@ import (
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -18,16 +19,28 @@ func TestNewGameCatalogClient(t *testing.T) {
 }
 
 func TestGameCatalogClient_MediaExists_GameType(t *testing.T) {
-	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		assert.Equal(t, "/validate", r.URL.Path)
-		assert.Equal(t, "mediaId=42", r.URL.RawQuery)
-		json.NewEncoder(w).Encode(map[string]any{"gameId": 42})
-	}))
-	defer ts.Close()
-	c := &GameCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
-	ok, err := c.MediaExists(context.Background(), valueobject.NewMediaId("42"), valueobject.MediaTypeGame)
-	require.NoError(t, err)
-	assert.True(t, ok)
+	for _, tc := range []struct {
+		name string
+		body string
+		want bool
+	}{
+		{"exists true", `{"exists":true}`, true},
+		{"exists false", `{"exists":false}`, false},
+		{"malformed json", `{`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				assert.Equal(t, "/validate", r.URL.Path)
+				assert.Equal(t, "mediaId=42", r.URL.RawQuery)
+				_, _ = w.Write([]byte(tc.body))
+			}))
+			defer ts.Close()
+			c := &GameCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
+			ok, err := c.MediaExists(context.Background(), valueobject.NewMediaId("42"), valueobject.MediaTypeGame)
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, ok)
+		})
+	}
 }
 
 func TestGameCatalogClient_MediaExists_NonGameType(t *testing.T) {
@@ -63,19 +76,20 @@ func TestGameCatalogClient_GetMediaByIDs_Success(t *testing.T) {
 	var gotAcceptLanguage string
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/games", r.URL.Path)
-		assert.Equal(t, "ids=1%2C2", r.URL.RawQuery)
+		assert.Equal(t, "ids=game-1%2Cgame-2", r.URL.RawQuery)
 		gotAcceptLanguage = r.Header.Get("Accept-Language")
-		json.NewEncoder(w).Encode(map[string]any{"games": []map[string]any{{"gameId": 1, "title": "Game One", "coverUrl": "cover", "genres": []string{"RPG"}, "description": "Desc", "releaseDate": "2020-01-01"}, {"gameId": 2, "title": "Game Two", "overview": "Overview"}}})
+		json.NewEncoder(w).Encode(map[string]any{"games": []map[string]any{
+			{"gameId": "game-1", "title": "Game One", "summary": "Summary one", "genre": "RPG", "coverUrl": "cover", "releaseDate": "2020-01-01"},
+			{"gameId": "game-2", "title": "Game Two", "summary": "Summary two"},
+		}})
 	}))
 	defer ts.Close()
 	c := &GameCatalogClient{lambdaClient: sharedaws.NewLambdaClientWithHTTP(ts.Client(), false), serviceURL: ts.URL}
-	result, err := c.GetMediaByIDs(context.Background(), []valueobject.MediaId{valueobject.NewMediaId("1"), valueobject.NewMediaId("2")}, valueobject.MediaTypeGame, "pt-BR")
+	result, err := c.GetMediaByIDs(context.Background(), []valueobject.MediaId{valueobject.NewMediaId("game-1"), valueobject.NewMediaId("game-2")}, valueobject.MediaTypeGame, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, "pt-BR", gotAcceptLanguage)
-	assert.Equal(t, "Game One", result["1"].Title)
-	assert.Equal(t, "cover", result["1"].PosterPath)
-	assert.Equal(t, "Desc", result["1"].Overview)
-	assert.Equal(t, "Overview", result["2"].Overview)
+	assert.Equal(t, ports.CatalogDTO{MediaId: "game-1", Title: "Game One", PosterPath: "cover", Genres: []string{"RPG"}, Overview: "Summary one", ReleaseDate: "2020-01-01"}, result["game-1"])
+	assert.Equal(t, ports.CatalogDTO{MediaId: "game-2", Title: "Game Two", Overview: "Summary two"}, result["game-2"])
 }
 
 func TestGameCatalogClient_GetMediaByIDs_EdgeCases(t *testing.T) {

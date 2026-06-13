@@ -592,8 +592,14 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 		UserId:  userIdVo,
 		MediaId: mediaIdVo,
 	}
+	mediaTypeParam := ""
 	if body.MediaType != nil {
-		mediaType, ok := valueobject.ParseMediaType(*body.MediaType)
+		mediaTypeParam = *body.MediaType
+	} else {
+		mediaTypeParam = parseQueryParams(request.RawQueryString)["mediaType"]
+	}
+	if mediaTypeParam != "" {
+		mediaType, ok := valueobject.ParseMediaType(mediaTypeParam)
 		if !ok {
 			return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid mediaType"), nil
 		}

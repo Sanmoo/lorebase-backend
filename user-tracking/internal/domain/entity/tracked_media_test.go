@@ -300,6 +300,29 @@ func TestTrackedMedia_MultipleOperations(t *testing.T) {
 	assert.Equal(t, domain.TrackingStatusCompleted, trackedMedia.Status)
 }
 
+func TestTrackedMedia_MediaAwareStatusPolicy(t *testing.T) {
+	assert.True(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.False(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.False(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeSeries))
+
+	assert.True(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.False(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.False(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeMovie))
+
+	assert.True(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.False(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.False(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeGame))
+}
+
 func TestNewTrackedMedia_InitializesSelectedPlatformEmptyAndHoursPlayedNil(t *testing.T) {
 	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
 

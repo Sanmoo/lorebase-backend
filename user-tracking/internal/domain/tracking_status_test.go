@@ -27,6 +27,18 @@ func TestMediaType_SeriesRejectsWantToPlayPlaying(t *testing.T) {
 	assert.False(t, TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeSeries))
 }
 
+func TestMediaType_MovieAllowsWantToWatchWatchingCompletedDropped(t *testing.T) {
+	assert.True(t, TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeMovie))
+}
+
+func TestMediaType_MovieRejectsWantToPlayPlaying(t *testing.T) {
+	assert.False(t, TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.False(t, TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeMovie))
+}
+
 func TestMediaType_UnknownRejectsAll(t *testing.T) {
 	assert.False(t, TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaType("BOOK")))
 	assert.False(t, TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaType("")))

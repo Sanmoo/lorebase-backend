@@ -32,6 +32,7 @@ type TrackingRepository interface {
 }
 
 type CatalogDTO struct {
+	MediaId      string   `json:"mediaId,omitempty"`
 	TmdbID       int      `json:"tmdbId"`
 	Title        string   `json:"title"`
 	Overview     string   `json:"overview,omitempty"`
