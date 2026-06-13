@@ -481,6 +481,53 @@ func TestActivityEventRecord_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestActivityEventRecord_RoundTrip_GameAndStartedPlaying(t *testing.T) {
+	mock := &mockDynamoDB{}
+	repo := &SocialDynamoRepository{client: mock, tableName: "test-table"}
+
+	now := time.Now().UTC().Truncate(time.Second)
+	eventId := valueobject.NewEventId()
+
+	event := &entity.ActivityEvent{
+		EventId:      eventId,
+		UserId:       valueobject.NewUserId("user_game"),
+		ActivityType: valueobject.ActivityTypeStartedPlaying,
+		MediaId:      valueobject.NewMediaId("game-1"),
+		MediaType:    valueobject.MediaTypeGame,
+		MediaTitle:   "Hades",
+		Metadata: map[string]interface{}{
+			"playtimeMinutes": 90.0,
+		},
+		CreatedAt: now,
+	}
+
+	record := repo.toActivityEventRecord(event)
+
+	if record.ActivityType != "STARTED_PLAYING" {
+		t.Errorf("expected ActivityType 'STARTED_PLAYING', got '%s'", record.ActivityType)
+	}
+	if record.MediaType != "GAME" {
+		t.Errorf("expected MediaType 'GAME', got '%s'", record.MediaType)
+	}
+
+	// Verify round-trip preserves GAME + STARTED_PLAYING
+	domainBack := record.toDomain()
+	recordBack := repo.toActivityEventRecord(domainBack)
+
+	if record.ActivityType != recordBack.ActivityType {
+		t.Errorf("ActivityType round-trip mismatch: '%s' vs '%s'", record.ActivityType, recordBack.ActivityType)
+	}
+	if record.MediaType != recordBack.MediaType {
+		t.Errorf("MediaType round-trip mismatch: '%s' vs '%s'", record.MediaType, recordBack.MediaType)
+	}
+	if domainBack.ActivityType != valueobject.ActivityTypeStartedPlaying {
+		t.Errorf("expected domain ActivityType 'STARTED_PLAYING', got '%s'", domainBack.ActivityType)
+	}
+	if domainBack.MediaType != valueobject.MediaTypeGame {
+		t.Errorf("expected domain MediaType 'GAME', got '%s'", domainBack.MediaType)
+	}
+}
+
 // ---------------------------------------------------------------------------
 // Repository method tests via mock DynamoDB
 // ---------------------------------------------------------------------------

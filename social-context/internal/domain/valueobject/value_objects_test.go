@@ -55,6 +55,7 @@ func TestMediaType_Valid(t *testing.T) {
 	}{
 		{"series valid", "SERIES", true},
 		{"movie valid", "MOVIE", true},
+		{"game valid", "GAME", true},
 		{"invalid", "PODCAST", false},
 		{"empty", "", false},
 	}
@@ -65,6 +66,15 @@ func TestMediaType_Valid(t *testing.T) {
 				t.Errorf("expected %v, got %v", tt.expected, mt.IsValid())
 			}
 		})
+	}
+}
+
+func TestMediaTypeGame_Constant(t *testing.T) {
+	if MediaTypeGame != "GAME" {
+		t.Errorf("expected MediaTypeGame 'GAME', got '%s'", MediaTypeGame)
+	}
+	if !MediaTypeGame.IsValid() {
+		t.Error("MediaTypeGame should be a valid MediaType")
 	}
 }
 
@@ -93,6 +103,7 @@ func TestActivityType_Valid(t *testing.T) {
 		{"completed", "COMPLETED", true},
 		{"dropped", "DROPPED", true},
 		{"added_to_list", "ADDED_TO_LIST", true},
+		{"started_playing", "STARTED_PLAYING", true},
 		{"invalid", "UNKNOWN", false},
 	}
 	for _, tt := range tests {
@@ -102,6 +113,15 @@ func TestActivityType_Valid(t *testing.T) {
 				t.Errorf("expected %v, got %v", tt.expected, at.IsValid())
 			}
 		})
+	}
+}
+
+func TestActivityTypeStartedPlaying_Constant(t *testing.T) {
+	if ActivityTypeStartedPlaying != "STARTED_PLAYING" {
+		t.Errorf("expected ActivityTypeStartedPlaying 'STARTED_PLAYING', got '%s'", ActivityTypeStartedPlaying)
+	}
+	if !ActivityTypeStartedPlaying.IsValid() {
+		t.Error("ActivityTypeStartedPlaying should be a valid ActivityType")
 	}
 }
 
