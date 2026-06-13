@@ -50,7 +50,6 @@ const (
 	mediaTypeParam = "mediaType"
 	gameMediaType  = "game"
 	seriesResponse = "SERIES"
-	gameResponse   = "GAME"
 )
 
 func (h *RecommendationHandler) HandleNextRecommendation(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
