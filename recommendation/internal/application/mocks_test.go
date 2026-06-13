@@ -9,8 +9,8 @@ type MockUserTrackingClient struct {
 	mock.Mock
 }
 
-func (m *MockUserTrackingClient) GetWantToWatchList(ctx context.Context, userId string, authToken string) ([]string, error) {
-	args := m.Called(ctx, userId, authToken)
+func (m *MockUserTrackingClient) GetListByStatus(ctx context.Context, userId, mediaType, status, authToken string) ([]string, error) {
+	args := m.Called(ctx, userId, mediaType, status, authToken)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
