@@ -654,6 +654,29 @@ func TestUpdateGameProgressAcceptsPlatformHours(t *testing.T) {
 	repo.AssertExpectations(t)
 }
 
+func TestUpdateGameProgressQueryMediaTypeOverridesBody(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	withGameHandlerTestGlobals(t, repo, nil)
+	tracked := makeTrackedMediaWithType(t, "track-game", "authenticated-user", "game-1", valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(tracked, nil)
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking/game-1",
+		RawQueryString: "mediaType=game",
+		Body:           `{"mediaType":"movie","selectedPlatform":"PC","hoursPlayed":12.5}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking/game-1", http.MethodPut, "mediaType=game").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaType":"GAME"`)
+	assert.Contains(t, resp.Body, `"selectedPlatform":"PC"`)
+	assert.Contains(t, resp.Body, `"hoursPlayed":12.5`)
+	repo.AssertExpectations(t)
+}
+
 func TestUpdateGameProgressRejectsNegativeHours(t *testing.T) {
 	repo := new(mockTrackingRepository)
 	withGameHandlerTestGlobals(t, repo, nil)

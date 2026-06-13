@@ -592,11 +592,13 @@ func handleUpdateProgress(ctx context.Context, userId string, mediaId string, re
 		UserId:  userIdVo,
 		MediaId: mediaIdVo,
 	}
+	params := parseQueryParams(request.RawQueryString)
 	mediaTypeParam := ""
 	if body.MediaType != nil {
 		mediaTypeParam = *body.MediaType
-	} else {
-		mediaTypeParam = parseQueryParams(request.RawQueryString)["mediaType"]
+	}
+	if params["mediaType"] != "" {
+		mediaTypeParam = params["mediaType"]
 	}
 	if mediaTypeParam != "" {
 		mediaType, ok := valueobject.ParseMediaType(mediaTypeParam)
