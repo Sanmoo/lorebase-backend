@@ -13,7 +13,7 @@ type MovieCatalogGetter interface {
 }
 
 type GameCatalogGetter interface {
-	Search(ctx context.Context, query string, page, limit int, locale string) (*SearchResponse, error)
+	Search(ctx context.Context, query string, page, limit int, locale string) (*GameSearchResponse, error)
 	Get(ctx context.Context, gameID string, locale string) (*Game, error)
 }
 

@@ -130,11 +130,11 @@ func TestMainRouterRoutesBase64AvatarUpload(t *testing.T) {
 type fakeGameGetter struct {
 	searchCalls int
 	getCalls    int
-	searchResp  *clients.SearchResponse
+	searchResp  *clients.GameSearchResponse
 	getResp     *clients.Game
 }
 
-func (f *fakeGameGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.SearchResponse, error) {
+func (f *fakeGameGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.GameSearchResponse, error) {
 	f.searchCalls++
 	return f.searchResp, nil
 }
@@ -147,7 +147,7 @@ func (f *fakeGameGetter) Get(ctx context.Context, gameID string, locale string) 
 func TestMainRouterRoutesGameSearch(t *testing.T) {
 	token := installTestJWKSAndCreateToken(t)
 	fake := &fakeGameGetter{
-		searchResp: &clients.SearchResponse{Items: []clients.SearchResult{{Title: "Zelda"}}, Query: "zelda", Count: 1, Page: 1, Limit: 20},
+		searchResp: &clients.GameSearchResponse{Items: []clients.Game{{GameId: "1020", Title: "Zelda"}}, Query: "zelda", Count: 1, Page: 1, Limit: 20},
 	}
 	originalHandler := gameHandler
 	gameHandler = handlers.NewGameHandler(fake, noopLogger{})

@@ -35,7 +35,7 @@ type gameSearchResponse struct {
 }
 
 // Search searches for games in the catalog.
-func (c *GameCatalogClient) Search(ctx context.Context, query string, page, limit int, locale string) (*SearchResponse, error) {
+func (c *GameCatalogClient) Search(ctx context.Context, query string, page, limit int, locale string) (*GameSearchResponse, error) {
 	if page <= 0 {
 		page = 1
 	}
@@ -57,22 +57,13 @@ func (c *GameCatalogClient) Search(ctx context.Context, query string, page, limi
 		return nil, fmt.Errorf("failed to parse game catalog response: %w", err)
 	}
 
-	response := &SearchResponse{
-		Items: make([]SearchResult, 0, len(rawResponse.Items)),
+	return &GameSearchResponse{
+		Items: rawResponse.Items,
 		Query: rawResponse.Query,
 		Count: rawResponse.Count,
 		Page:  rawResponse.Page,
 		Limit: rawResponse.Limit,
-	}
-	for _, item := range rawResponse.Items {
-		response.Items = append(response.Items, SearchResult{
-			Title:        item.Title,
-			Overview:     item.Summary,
-			FirstAirDate: item.ReleaseDate,
-		})
-	}
-
-	return response, nil
+	}, nil
 }
 
 // Get retrieves a single game by its ID.

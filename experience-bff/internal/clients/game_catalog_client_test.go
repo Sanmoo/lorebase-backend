@@ -28,7 +28,18 @@ func TestGameCatalogClient_Search(t *testing.T) {
 		assert.Equal(t, "20", r.URL.Query().Get("limit"))
 
 		resp := gameSearchResponse{
-			Items: []Game{{GameId: "1020", Title: "Test Game", Genre: "RPG"}},
+			Items: []Game{{
+				GameId:      "1020",
+				Title:       "Example Game",
+				Genre:       "RPG",
+				CoverUrl:    "https://example.com/cover.jpg",
+				Platforms:   []string{"PC"},
+				Developer:   "Dev",
+				Publisher:   "Pub",
+				Franchise:   "Franchise",
+				GameModes:   []string{"Single player"},
+				ReleaseDate: "2026-01-01",
+			}},
 			Query: "test-query",
 			Count: 1,
 			Page:  2,
@@ -46,7 +57,17 @@ func TestGameCatalogClient_Search(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
-	assert.Equal(t, "Test Game", result.Items[0].Title)
+	assert.Equal(t, "1020", result.Items[0].GameId)
+	assert.Equal(t, "Example Game", result.Items[0].Title)
+	assert.Equal(t, "RPG", result.Items[0].Genre)
+	assert.Equal(t, "https://example.com/cover.jpg", result.Items[0].CoverUrl)
+	assert.Equal(t, "PC", result.Items[0].Platforms[0])
+	assert.Equal(t, "Dev", result.Items[0].Developer)
+	assert.Equal(t, "Pub", result.Items[0].Publisher)
+	assert.Equal(t, "Franchise", result.Items[0].Franchise)
+	assert.NotEmpty(t, result.Items[0].GameModes)
+	assert.Equal(t, 2, result.Page)
+	assert.Equal(t, 20, result.Limit)
 }
 
 func TestGameCatalogClient_Search_WithLanguage(t *testing.T) {
@@ -65,6 +86,8 @@ func TestGameCatalogClient_Search_WithLanguage(t *testing.T) {
 	result, err := client.Search(context.Background(), "test", 1, 10, "en-US")
 	require.NoError(t, err)
 	require.Len(t, result.Items, 1)
+	assert.Equal(t, "1020", result.Items[0].GameId)
+	assert.Equal(t, "Test", result.Items[0].Title)
 }
 
 func TestGameCatalogClient_Search_DefaultsPageLimit(t *testing.T) {
@@ -83,6 +106,9 @@ func TestGameCatalogClient_Search_DefaultsPageLimit(t *testing.T) {
 	result, err := client.Search(context.Background(), "test", 0, 0, "")
 	require.NoError(t, err)
 	assert.NotNil(t, result)
+	assert.Empty(t, result.Items)
+	assert.Equal(t, 1, result.Page)
+	assert.Equal(t, 10, result.Limit)
 }
 
 func TestGameCatalogClient_Search_ErrorResponse(t *testing.T) {

@@ -14,12 +14,12 @@ import (
 
 type MockGameGetter struct{ mock.Mock }
 
-func (m *MockGameGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.SearchResponse, error) {
+func (m *MockGameGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.GameSearchResponse, error) {
 	args := m.Called(ctx, query, page, limit, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*clients.SearchResponse), args.Error(1)
+	return args.Get(0).(*clients.GameSearchResponse), args.Error(1)
 }
 
 func (m *MockGameGetter) Get(ctx context.Context, gameID string, locale string) (*clients.Game, error) {
@@ -32,8 +32,14 @@ func (m *MockGameGetter) Get(ctx context.Context, gameID string, locale string) 
 
 func TestHandleGameSearchSuccess(t *testing.T) {
 	mockClient := new(MockGameGetter)
-	mockClient.On("Search", mock.Anything, "test", 1, 20, "pt-BR").Return(&clients.SearchResponse{
-		Items: []clients.SearchResult{{Title: "Test Game"}},
+	mockClient.On("Search", mock.Anything, "test", 1, 20, "pt-BR").Return(&clients.GameSearchResponse{
+		Items: []clients.Game{{
+			GameId:    "1020",
+			Title:     "Test Game",
+			Genre:     "RPG",
+			CoverUrl:  "https://example.com/cover.jpg",
+			Platforms: []string{"PC", "PlayStation 5"},
+		}},
 		Query: "test", Count: 1, Page: 1, Limit: 20,
 	}, nil)
 
@@ -45,6 +51,9 @@ func TestHandleGameSearchSuccess(t *testing.T) {
 	resp, err := h.HandleSearch(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"gameId":"1020"`)
+	assert.Contains(t, resp.Body, `"genre":"RPG"`)
+	assert.Contains(t, resp.Body, `"platforms":["PC","PlayStation 5"]`)
 }
 
 func TestHandleGameSearchRequiresQ(t *testing.T) {
@@ -124,8 +133,8 @@ func TestGameHandler_internalError(t *testing.T) {
 
 func TestHandleGameSearch_DefaultsPageLimit(t *testing.T) {
 	mockClient := new(MockGameGetter)
-	mockClient.On("Search", mock.Anything, "test", 1, 20, "pt-BR").Return(&clients.SearchResponse{
-		Items: []clients.SearchResult{}, Query: "test", Count: 0, Page: 1, Limit: 20,
+	mockClient.On("Search", mock.Anything, "test", 1, 20, "pt-BR").Return(&clients.GameSearchResponse{
+		Items: []clients.Game{}, Query: "test", Count: 0, Page: 1, Limit: 20,
 	}, nil)
 	h := &GameHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
