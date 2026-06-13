@@ -11,5 +11,4 @@ skip_without_test: true
 score_threshold: 70
 exec:
   command: "go"
-  args:
-    ["test", "-count=1", "./internal/domain/...", "./internal/application/..."]
+  args: ["test", "-count=1", "./internal/domain/...", "./internal/application/..."]
