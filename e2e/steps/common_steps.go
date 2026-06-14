@@ -2,7 +2,6 @@ package steps
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"sync"
@@ -243,11 +242,11 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 				return fmt.Errorf("title %q not seeded; ensure the seed step ran first", title)
 			}
 		}
-		body, _ := json.Marshal(map[string]string{
+		body := map[string]string{
 			"mediaId":   id,
 			"mediaType": strings.ToLower(mediaType),
 			"status":    status,
-		})
+		}
 		resp, err := client.Request("POST", "/tracking", body, state.GetHeaders())
 		if err != nil {
 			return fmt.Errorf("start tracking request failed: %w", err)

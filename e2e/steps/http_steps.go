@@ -151,7 +151,7 @@ func assertBodyContains(state *support.TestState) func(ctx context.Context, body
 		if state.LastResponse == nil {
 			return fmt.Errorf("no response available")
 		}
-		return support.AssertSubsetMatch(state.LastResponse.Body, []byte(body.Content))
+		return support.AssertSubsetMatch(state.LastResponse.Body, []byte(resolveVars(body.Content, state)))
 	}
 }
 
@@ -260,14 +260,22 @@ func assertFieldContains(state *support.TestState) func(ctx context.Context, pat
 		if err != nil {
 			return err
 		}
-		strVal, ok := actual.(string)
-		if !ok {
-			return fmt.Errorf("field %q is not a string (got %T)", path, actual)
+		switch v := actual.(type) {
+		case string:
+			if !strings.Contains(v, expected) {
+				return fmt.Errorf("field %q does not contain %q\nactual: %q", path, expected, v)
+			}
+			return nil
+		case []interface{}:
+			for _, item := range v {
+				if s, ok := item.(string); ok && strings.Contains(s, expected) {
+					return nil
+				}
+			}
+			return fmt.Errorf("field %q (list) does not contain %q\nactual: %v", path, expected, v)
+		default:
+			return fmt.Errorf("field %q is not a string or list (got %T)", path, actual)
 		}
-		if !strings.Contains(strVal, expected) {
-			return fmt.Errorf("field %q does not contain %q\nactual: %q", path, expected, strVal)
-		}
-		return nil
 	}
 }
 

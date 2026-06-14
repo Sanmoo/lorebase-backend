@@ -835,7 +835,7 @@ func (d *DynamoHelper) ClearGameCatalog(ctx context.Context) error {
 	return nil
 }
 
-func (d *DynamoHelper) GetGame(ctx context.Context, gameID string) (map[string]string, error) {
+func (d *DynamoHelper) GetGame(ctx context.Context, gameID string) (map[string]interface{}, error) {
 	if err := d.ensureClient(); err != nil {
 		return nil, err
 	}
@@ -853,7 +853,7 @@ func (d *DynamoHelper) GetGame(ctx context.Context, gameID string) (map[string]s
 	if out.Item == nil {
 		return nil, fmt.Errorf("game %q not found", gameID)
 	}
-	var item map[string]string
+	var item map[string]interface{}
 	if err := attributevalue.UnmarshalMap(out.Item, &item); err != nil {
 		return nil, fmt.Errorf("unmarshal game %q: %w", gameID, err)
 	}

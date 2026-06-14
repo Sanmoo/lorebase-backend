@@ -34,22 +34,22 @@ func TestSeedGameAndClearGameCatalog(t *testing.T) {
 	if item["title"] != g.Title {
 		t.Errorf("expected title %q, got %q", g.Title, item["title"])
 	}
-	if !strings.HasPrefix(item["PK"], "GAME#") {
+	if !strings.HasPrefix(item["PK"].(string), "GAME#") {
 		t.Errorf("expected PK prefix 'GAME#', got %q", item["PK"])
 	}
 	if item["SK"] != "META#"+g.GameID {
 		t.Errorf("expected SK %q, got %q", "META#"+g.GameID, item["SK"])
 	}
-	if !strings.HasPrefix(item["GSI1PK"], "GENRE#") {
+	if !strings.HasPrefix(item["GSI1PK"].(string), "GENRE#") {
 		t.Errorf("expected GSI1PK prefix 'GENRE#', got %q", item["GSI1PK"])
 	}
-	if !strings.HasPrefix(item["GSI2PK"], "TITLE_PREFIX#") {
+	if !strings.HasPrefix(item["GSI2PK"].(string), "TITLE_PREFIX#") {
 		t.Errorf("expected GSI2PK prefix 'TITLE_PREFIX#', got %q", item["GSI2PK"])
 	}
-	if !strings.HasPrefix(item["GSI3PK"], "PLATFORM#") {
+	if !strings.HasPrefix(item["GSI3PK"].(string), "PLATFORM#") {
 		t.Errorf("expected GSI3PK prefix 'PLATFORM#', got %q", item["GSI3PK"])
 	}
-	if !strings.HasPrefix(item["coverUrl"], "https://") {
+	if !strings.HasPrefix(item["coverUrl"].(string), "https://") {
 		t.Errorf("expected coverUrl to be set, got %q", item["coverUrl"])
 	}
 

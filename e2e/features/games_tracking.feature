@@ -108,7 +108,7 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
   Cenário: Deletar tracking de jogo via mediaType query
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
     Quando faço `DELETE /tracking/<seededGame:Hades>?mediaType=game`
-    Então o status é `200`
+    Então o status é `204`
 
   Cenário: Listar tracking de jogos por mediaType
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
@@ -130,8 +130,10 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
     E o body da resposta contém:
     """
     {
-      "wantToWatchCount": 1,
-      "watchingCount": 1
+      "stats": {
+        "wantToWatchCount": 1,
+        "watchingCount": 1
+      }
     }
     """
 
