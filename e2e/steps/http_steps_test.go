@@ -61,3 +61,25 @@ func TestResolveBodyVarsLeavesNonPlaceholdersAlone(t *testing.T) {
 		t.Errorf("expected body without placeholders to be unchanged\nwant: %q\ngot:  %q", body, resolved)
 	}
 }
+
+// TestResolveBodyVarsInterpolatesUserPlaceholder verifies that the
+// `<user>` placeholder — which the new game-tracking scenarios use
+// to refer to the primary (currently authenticated) user — is
+// interpolated in JSON bodies the same way `<primary_user_id>`
+// already is. With the fix in place, the `<user>` placeholder must
+// be replaced with client.UserID() (which is empty when no
+// AuthManager has authenticated yet), not left in the body.
+func TestResolveBodyVarsInterpolatesUserPlaceholder(t *testing.T) {
+	state := support.NewTestState()
+	client := support.NewHTTPClient(&support.Config{}, support.NewAuthManager(&support.Config{}))
+
+	body := `{"viewer": "<user>"}`
+	resolved := resolveBodyVars(body, state, client)
+
+	if strings.Contains(resolved, "<user>") {
+		t.Errorf("<user> placeholder should be removed, got %q", resolved)
+	}
+	if !strings.Contains(resolved, `"viewer": ""`) {
+		t.Errorf("expected viewer to be the empty string (no auth), got %q", resolved)
+	}
+}

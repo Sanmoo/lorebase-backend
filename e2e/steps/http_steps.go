@@ -28,6 +28,9 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^obtenho o campo `([^`]+)` como `([^`]+)`$", extractTopLevelField(state))
 	sc.Step("^o campo `([^`]+)` é maior que `(\\d+)`$", assertFieldGreaterThan(state))
 	sc.Step("^o campo `([^`]+)` contém `([^`]+)`$", assertFieldContains(state))
+	sc.Step(`^o body da resposta contém (\d+) itens$`, assertBodyItemCount(state))
+	sc.Step(`^cada item do body da resposta tem "([^"]+)": "([^"]*)"$`, assertEachItemHas(state))
+	sc.Step(`^o body da resposta contém um item com "([^"]+)": "([^"]*)"$`, assertAnyItemHas(state))
 	sc.Step("^que uso o cabeçalho \"([^\"]+)\"$", useHeader(state))
 }
 
@@ -103,6 +106,7 @@ func resolveBodyVars(body string, state *support.TestState, client *support.HTTP
 	resolved := resolveVars(body, state)
 	resolved = strings.ReplaceAll(resolved, "<second_user_id>", client.UserID2())
 	resolved = strings.ReplaceAll(resolved, "<primary_user_id>", client.UserID())
+	resolved = strings.ReplaceAll(resolved, "<user>", client.UserID())
 	return resolved
 }
 
@@ -261,6 +265,68 @@ func assertFieldContains(state *support.TestState) func(ctx context.Context, pat
 			return fmt.Errorf("field %q does not contain %q\nactual: %q", path, expected, strVal)
 		}
 		return nil
+	}
+}
+
+func assertBodyItemCount(state *support.TestState) func(ctx context.Context, n int) error {
+	return func(ctx context.Context, n int) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body struct {
+			Items []interface{} `json:"items"`
+		}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("body is not a list response: %w", err)
+		}
+		if len(body.Items) != n {
+			return fmt.Errorf("expected %d items, got %d", n, len(body.Items))
+		}
+		return nil
+	}
+}
+
+func assertEachItemHas(state *support.TestState) func(ctx context.Context, key, value string) error {
+	return func(ctx context.Context, key, value string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body struct {
+			Items []map[string]interface{} `json:"items"`
+		}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("body is not a list response: %w", err)
+		}
+		for i, item := range body.Items {
+			v, ok := item[key]
+			if !ok {
+				return fmt.Errorf("item %d missing key %q", i, key)
+			}
+			if v != value {
+				return fmt.Errorf("item %d key %q: expected %q, got %v", i, key, value, v)
+			}
+		}
+		return nil
+	}
+}
+
+func assertAnyItemHas(state *support.TestState) func(ctx context.Context, key, value string) error {
+	return func(ctx context.Context, key, value string) error {
+		if state.LastResponse == nil {
+			return fmt.Errorf("no response available")
+		}
+		var body struct {
+			Items []map[string]interface{} `json:"items"`
+		}
+		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
+			return fmt.Errorf("body is not a list response: %w", err)
+		}
+		for _, item := range body.Items {
+			if v, ok := item[key]; ok && v == value {
+				return nil
+			}
+		}
+		return fmt.Errorf("no item with %q=%q in body: %s", key, value, state.LastResponse.String())
 	}
 }
 
