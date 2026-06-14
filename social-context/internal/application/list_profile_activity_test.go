@@ -187,6 +187,50 @@ func TestListProfileActivity_PrivateSelfAllowed(t *testing.T) {
 	}
 }
 
+func TestListProfileActivity_NoProfileSelfAllowed(t *testing.T) {
+	target := valueobject.NewUserId("target")
+	called := false
+	repo := &mockSocialRepository{
+		getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+			return nil, sharederrors.NewNotFound("UserProfile")
+		},
+		listActivityByUserFn: func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+			called = true
+			return &ports.ActivityPage{}, nil
+		},
+	}
+
+	out, err := NewListProfileActivityUseCase(repo, nil).Execute(context.Background(), ListProfileActivityInput{ViewerId: target, UserId: target, Limit: 20})
+	if err != nil {
+		t.Fatalf("Execute retornou erro: %v", err)
+	}
+	if !called {
+		t.Fatal("esperava chamada a ListActivityByUser")
+	}
+	if out == nil {
+		t.Fatal("expected non-nil output")
+	}
+}
+
+func TestListProfileActivity_NoProfileOtherUserReturnsNotFound(t *testing.T) {
+	target := valueobject.NewUserId("target")
+	other := valueobject.NewUserId("other")
+	repo := &mockSocialRepository{
+		getProfileFn: func(ctx context.Context, userId valueobject.UserId) (*aggregate.UserProfile, error) {
+			return nil, sharederrors.NewNotFound("UserProfile")
+		},
+		listActivityByUserFn: func(ctx context.Context, userId valueobject.UserId, limit int, cursor string) (*ports.ActivityPage, error) {
+			t.Fatal("não deveria chamar ListActivityByUser")
+			return nil, nil
+		},
+	}
+
+	_, err := NewListProfileActivityUseCase(repo, nil).Execute(context.Background(), ListProfileActivityInput{ViewerId: other, UserId: target, Limit: 20})
+	if err == nil || !sharederrors.IsNotFound(err) {
+		t.Fatalf("esperava NotFound, got %v", err)
+	}
+}
+
 func testActivityEvent(userId valueobject.UserId, mediaId, mediaType, title string, createdAt time.Time) *entity.ActivityEvent {
 	return &entity.ActivityEvent{EventId: valueobject.NewEventId(), UserId: userId, ActivityType: valueobject.ActivityTypeRated, MediaId: valueobject.NewMediaId(mediaId), MediaType: valueobject.MediaType(mediaType), MediaTitle: title, CreatedAt: createdAt}
 }

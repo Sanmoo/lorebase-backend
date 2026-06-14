@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/lorebase/lorebase-backend/game-catalog/internal/domain"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
@@ -119,6 +120,24 @@ func TestGetGameUseCase_CacheMissingProviderFailsPropagatesError(t *testing.T) {
 	assert.Nil(t, got)
 	repo.AssertExpectations(t)
 	provider.AssertExpectations(t)
+}
+
+func TestGetGameUseCase_CacheNotFoundShortCircuitsWithoutProvider(t *testing.T) {
+	repo := new(MockGameRepository)
+	provider := new(MockGameProvider)
+	uc := NewGetGameUseCase(repo, provider, 30)
+
+	id := "1020"
+	repo.On("GetById", mock.Anything, domain.NewGameId(id)).Return(nil, sharederrors.NewNotFound("Game"))
+
+	got, err := uc.Execute(context.Background(), id, "en-US")
+	assert.Error(t, err)
+	assert.True(t, sharederrors.IsNotFound(err))
+	assert.Nil(t, got)
+	repo.AssertExpectations(t)
+	// The provider must not be touched when the cache already says the
+	// game does not exist.
+	provider.AssertNotCalled(t, "GetGameDetails", mock.Anything, mock.Anything)
 }
 
 func TestGetGameUseCase_SaveErrorAfterRefreshReturnsFresh(t *testing.T) {

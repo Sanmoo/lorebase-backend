@@ -11,6 +11,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/e2e/testdata"
 )
 
 type DynamoHelper struct {
@@ -424,6 +425,8 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 			tableName = d.cfg.MovieTableName
 		} else if k.Table == "social" {
 			tableName = d.cfg.SocialTableName
+		} else if k.Table == "game" {
+			tableName = d.cfg.GameTableName
 		}
 
 		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
@@ -688,4 +691,171 @@ func (d *DynamoHelper) SeedFollowRelationship(ctx context.Context, followerId, f
 		return fmt.Errorf("failed to seed social follow: %w", err)
 	}
 	return nil
+}
+
+type GameSeedRecord struct {
+	PK          string   `dynamodbav:"PK"`
+	SK          string   `dynamodbav:"SK"`
+	GameID      string   `dynamodbav:"gameId"`
+	Title       string   `dynamodbav:"title"`
+	Summary     string   `dynamodbav:"summary,omitempty"`
+	Genre       string   `dynamodbav:"genre,omitempty"`
+	CoverURL    string   `dynamodbav:"coverUrl,omitempty"`
+	ReleaseDate string   `dynamodbav:"releaseDate,omitempty"`
+	Platforms   []string `dynamodbav:"platforms,omitempty"`
+	Developer   string   `dynamodbav:"developer,omitempty"`
+	Publisher   string   `dynamodbav:"publisher,omitempty"`
+	Franchise   string   `dynamodbav:"franchise,omitempty"`
+	GameModes   []string `dynamodbav:"gameModes,omitempty"`
+	IgdbID      string   `dynamodbav:"igdbId"`
+	LastUpdated string   `dynamodbav:"lastUpdated"`
+	GSI1PK      string   `dynamodbav:"GSI1PK"`
+	GSI1SK      string   `dynamodbav:"GSI1SK"`
+	GSI2PK      string   `dynamodbav:"GSI2PK"`
+	GSI2SK      string   `dynamodbav:"GSI2SK"`
+	GSI3PK      string   `dynamodbav:"GSI3PK"`
+	GSI3SK      string   `dynamodbav:"GSI3SK"`
+}
+
+func (r GameSeedRecord) toItem() (map[string]types.AttributeValue, error) {
+	return attributevalue.MarshalMap(r)
+}
+
+func firstPlatform(platforms []string) string {
+	if len(platforms) == 0 {
+		return "Unknown"
+	}
+	return platforms[0]
+}
+
+func (d *DynamoHelper) SeedGame(ctx context.Context, g testdata.GameFixture) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	prefix := strings.ToLower(strings.TrimSpace(g.Title))
+	if len(prefix) > 3 {
+		prefix = prefix[:3]
+	}
+	genre := g.Genre
+	if genre == "" {
+		genre = "Unknown"
+	}
+	rec := GameSeedRecord{
+		PK:          "GAME#" + g.GameID,
+		SK:          "META#" + g.GameID,
+		GameID:      g.GameID,
+		Title:       g.Title,
+		Summary:     g.Summary,
+		Genre:       genre,
+		CoverURL:    g.CoverURL,
+		ReleaseDate: g.ReleaseDate,
+		Platforms:   g.Platforms,
+		Developer:   g.Developer,
+		Publisher:   g.Publisher,
+		Franchise:   g.Franchise,
+		GameModes:   g.GameModes,
+		IgdbID:      g.GameID,
+		LastUpdated: time.Now().UTC().Format(time.RFC3339),
+		GSI1PK:      "GENRE#" + genre,
+		GSI1SK:      "TITLE#" + strings.ToLower(g.Title),
+		GSI2PK:      "TITLE_PREFIX#" + prefix,
+		GSI2SK:      "TITLE#" + strings.ToLower(g.Title),
+		GSI3PK:      "PLATFORM#" + firstPlatform(g.Platforms),
+		GSI3SK:      "TITLE#" + strings.ToLower(g.Title),
+	}
+	item, err := rec.toItem()
+	if err != nil {
+		return fmt.Errorf("marshal game record: %w", err)
+	}
+	_, err = d.client.PutItem(ctx, &dynamodb.PutItemInput{
+		TableName: aws.String(d.cfg.GameTableName),
+		Item:      item,
+	})
+	if err != nil {
+		return fmt.Errorf("put game %q: %w", g.GameID, err)
+	}
+	return nil
+}
+
+func (d *DynamoHelper) ClearGameCatalog(ctx context.Context) error {
+	if err := d.ensureClient(); err != nil {
+		return err
+	}
+
+	var items []map[string]types.AttributeValue
+	var lastKey map[string]types.AttributeValue
+	for {
+		out, err := d.client.Scan(ctx, &dynamodb.ScanInput{
+			TableName:         aws.String(d.cfg.GameTableName),
+			ExclusiveStartKey: lastKey,
+		})
+		if err != nil {
+			return fmt.Errorf("scan game catalog: %w", err)
+		}
+		items = append(items, out.Items...)
+		if len(out.LastEvaluatedKey) == 0 {
+			break
+		}
+		lastKey = out.LastEvaluatedKey
+	}
+	if len(items) == 0 {
+		return nil
+	}
+	for i := 0; i < len(items); i += 25 {
+		end := i + 25
+		if end > len(items) {
+			end = len(items)
+		}
+		chunk := items[i:end]
+		writes := make([]types.WriteRequest, 0, len(chunk))
+		for _, it := range chunk {
+			pk, _ := it["PK"].(*types.AttributeValueMemberS)
+			sk, _ := it["SK"].(*types.AttributeValueMemberS)
+			if pk == nil || sk == nil {
+				continue
+			}
+			writes = append(writes, types.WriteRequest{
+				DeleteRequest: &types.DeleteRequest{
+					Key: map[string]types.AttributeValue{"PK": pk, "SK": sk},
+				},
+			})
+		}
+		if len(writes) == 0 {
+			continue
+		}
+		if _, err := d.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{
+			RequestItems: map[string][]types.WriteRequest{
+				d.cfg.GameTableName: writes,
+			},
+		}); err != nil {
+			return fmt.Errorf("batch delete games: %w", err)
+		}
+	}
+	return nil
+}
+
+func (d *DynamoHelper) GetGame(ctx context.Context, gameID string) (map[string]interface{}, error) {
+	if err := d.ensureClient(); err != nil {
+		return nil, err
+	}
+
+	out, err := d.client.GetItem(ctx, &dynamodb.GetItemInput{
+		TableName: aws.String(d.cfg.GameTableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: "GAME#" + gameID},
+			"SK": &types.AttributeValueMemberS{Value: "META#" + gameID},
+		},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("get game %q: %w", gameID, err)
+	}
+	if out.Item == nil {
+		return nil, fmt.Errorf("game %q not found", gameID)
+	}
+	var item map[string]interface{}
+	if err := attributevalue.UnmarshalMap(out.Item, &item); err != nil {
+		return nil, fmt.Errorf("unmarshal game %q: %w", gameID, err)
+	}
+	return item, nil
 }
