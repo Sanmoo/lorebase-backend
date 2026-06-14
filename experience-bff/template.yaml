@@ -44,6 +44,8 @@ Resources:
           USER_TRACKING_URL: http://172.17.0.1:3001
           RECOMMENDATION_URL: http://172.17.0.1:3002
           GAME_CATALOG_URL: ""
+          MOVIE_CATALOG_URL: ""
+          SOCIAL_CONTEXT_URL: http://172.17.0.1:3005
       Events:
         ApiEvent:
           Type: HttpApi

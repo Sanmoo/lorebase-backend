@@ -54,10 +54,13 @@ func (uc *ListProfileActivityUseCase) Execute(ctx context.Context, input ListPro
 	}
 
 	profile, err := uc.repo.GetProfile(ctx, input.UserId)
-	if err != nil {
-		return nil, err
+	hasProfile := err == nil && profile != nil
+	if !hasProfile && input.ViewerId != input.UserId {
+		// A non-existent profile is only accessible when the viewer is
+		// the profile owner; for everyone else treat it as 404.
+		return nil, sharederrors.NewNotFound("UserProfile")
 	}
-	if !profile.IsPublic && input.ViewerId != input.UserId {
+	if hasProfile && !profile.IsPublic && input.ViewerId != input.UserId {
 		return nil, sharederrors.NewNotFound("UserProfile")
 	}
 

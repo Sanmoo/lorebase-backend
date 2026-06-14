@@ -7,6 +7,7 @@ import (
 
 	"github.com/lorebase/lorebase-backend/game-catalog/internal/domain"
 	"github.com/lorebase/lorebase-backend/game-catalog/internal/ports"
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 )
 
 // GetGameUseCase returns a single game by id, consulting the cache first
@@ -49,6 +50,13 @@ func (uc *GetGameUseCase) Execute(ctx context.Context, id string, locale string)
 
 	if cacheOK && cacheFresh {
 		return cached, nil
+	}
+
+	// If the cache is authoritative in this environment (no provider
+	// configured) or has already told us the id does not exist, honour
+	// that decision and avoid the upstream call.
+	if errors.IsNotFound(cacheErr) {
+		return nil, cacheErr
 	}
 
 	refreshed, providerErr := uc.refreshFromProvider(ctx, id)

@@ -41,6 +41,10 @@ Resources:
           USER_TRACKING_URL: http://172.17.0.1:3001
           SERIES_CATALOG_URL: http://172.17.0.1:3000
           MOVIE_CATALOG_URL: http://172.17.0.1:3004
+          GAME_CATALOG_URL: ""
+          DYNAMODB_ENDPOINT: "http://172.17.0.1:8000"
+          COGNITO_USER_POOL_ID: us-east-1_NSpmTBhly
+          COGNITO_CLIENT_ID: ""
           AVATAR_BUCKET_NAME: lorebase-social-context-avatars-local
           S3_ENDPOINT: http://172.17.0.1:4566
           AVATAR_PUBLIC_BASE_URL: http://localhost:4566/lorebase-social-context-avatars-local
