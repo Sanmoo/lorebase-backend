@@ -112,7 +112,7 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
 
   Cenário: Listar tracking de jogos por mediaType
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
-    E que eu acompanho "Zelda" como "PLAYING" com mediaType "game"
+    E que eu acompanho "The Legend of Zelda: Breath of the Wild" como "PLAYING" com mediaType "game"
     Quando faço `GET /tracking?mediaType=game`
     Então o status é `200`
     E o body da resposta contém 2 itens
@@ -124,7 +124,7 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
 
   Cenário: Dashboard de games com status mapeados
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
-    E que eu acompanho "Zelda" como "PLAYING" com mediaType "game"
+    E que eu acompanho "The Legend of Zelda: Breath of the Wild" como "PLAYING" com mediaType "game"
     Quando faço `GET /dashboard?mediaType=game`
     Então o status é `200`
     E o body da resposta contém:
@@ -137,7 +137,7 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
 
   Cenário: Listar tracking de jogos por status
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
-    E que eu acompanho "Zelda" como "PLAYING" com mediaType "game"
+    E que eu acompanho "The Legend of Zelda: Breath of the Wild" como "PLAYING" com mediaType "game"
     E que eu acompanho "Stardew Valley" como "PLAYING" com mediaType "game"
     Quando faço `GET /tracking?mediaType=game&status=PLAYING`
     Então o status é `200`
