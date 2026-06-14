@@ -86,8 +86,9 @@ func doRequestWithJSONBody(state *support.TestState, client *support.HTTPClient,
 	resolvedPath := resolveVars(rawPath, state)
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+	resolvedBody := resolveBodyVars(body.Content, state, client)
 	var bodyObj interface{}
-	if err := json.Unmarshal([]byte(body.Content), &bodyObj); err != nil {
+	if err := json.Unmarshal([]byte(resolvedBody), &bodyObj); err != nil {
 		return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
 	}
 	resp, err := client.Request(method, resolvedPath, bodyObj, state.GetHeaders())
@@ -96,6 +97,13 @@ func doRequestWithJSONBody(state *support.TestState, client *support.HTTPClient,
 	}
 	state.LastResponse = resp
 	return nil
+}
+
+func resolveBodyVars(body string, state *support.TestState, client *support.HTTPClient) string {
+	resolved := resolveVars(body, state)
+	resolved = strings.ReplaceAll(resolved, "<second_user_id>", client.UserID2())
+	resolved = strings.ReplaceAll(resolved, "<primary_user_id>", client.UserID())
+	return resolved
 }
 
 func useHeader(state *support.TestState) func(ctx context.Context, header string) error {
