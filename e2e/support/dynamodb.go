@@ -425,6 +425,8 @@ func (d *DynamoHelper) Cleanup(ctx context.Context, keys []CleanupKey) {
 			tableName = d.cfg.MovieTableName
 		} else if k.Table == "social" {
 			tableName = d.cfg.SocialTableName
+		} else if k.Table == "game" {
+			tableName = d.cfg.GameTableName
 		}
 
 		_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{

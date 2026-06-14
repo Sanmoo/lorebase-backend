@@ -226,6 +226,7 @@ func RegisterCommonSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		if err := dynamo.SeedGame(ctx, g); err != nil {
 			return fmt.Errorf("failed to seed game %q: %w", title, err)
 		}
+		state.TrackCleanup("game", "GAME#"+g.GameID, "META#"+g.GameID)
 		state.Set("seededGame:"+title, g.GameID)
 		return nil
 	})
