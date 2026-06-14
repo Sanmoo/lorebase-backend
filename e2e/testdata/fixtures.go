@@ -121,3 +121,72 @@ func FindMovie(title string) (MovieFixture, bool) {
 func Now() time.Time {
 	return time.Now().UTC().Truncate(time.Second)
 }
+
+type GameFixture struct {
+	GameID      string
+	Title       string
+	Summary     string
+	Genre       string
+	CoverURL    string
+	ReleaseDate string
+	Platforms   []string
+	Developer   string
+	Publisher   string
+	Franchise   string
+	GameModes   []string
+	IgdbID      string
+}
+
+var TestGames = []GameFixture{
+	{
+		GameID:      "1234",
+		Title:       "The Legend of Zelda: Breath of the Wild",
+		Summary:     "Uma aventura em mundo aberto pela vasta regiao de Hyrule, com dungeons, shrines e combate em tempo real.",
+		Genre:       "Action",
+		CoverURL:    "https://images.igdb.com/igdb/image/upload/t_cover_big/co234.jpg",
+		ReleaseDate: "2017-03-03",
+		Platforms:   []string{"Switch", "Wii U"},
+		Developer:   "Nintendo EPD",
+		Publisher:   "Nintendo",
+		Franchise:   "The Legend of Zelda",
+		GameModes:   []string{"Single player"},
+		IgdbID:      "1234",
+	},
+	{
+		GameID:      "5678",
+		Title:       "Hades",
+		Summary:     "Um roguelike de acao com combate rapido e uma narrativa mitologica grega envolvente.",
+		Genre:       "Action",
+		CoverURL:    "https://images.igdb.com/igdb/image/upload/t_cover_big/co5678.jpg",
+		ReleaseDate: "2020-09-17",
+		Platforms:   []string{"PC", "Switch", "PS5"},
+		Developer:   "Supergiant Games",
+		Publisher:   "Supergiant Games",
+		Franchise:   "Hades",
+		GameModes:   []string{"Single player"},
+		IgdbID:      "5678",
+	},
+	{
+		GameID:      "9012",
+		Title:       "Stardew Valley",
+		Summary:     "Um RPG de simulacao de vida no campo, com fazenda, pesca, mineracao e relacionamentos.",
+		Genre:       "Simulation",
+		CoverURL:    "https://images.igdb.com/igdb/image/upload/t_cover_big/co9012.jpg",
+		ReleaseDate: "2016-02-27",
+		Platforms:   []string{"PC", "Switch", "PS4", "Xbox One"},
+		Developer:   "ConcernedApe",
+		Publisher:   "ConcernedApe",
+		Franchise:   "Stardew Valley",
+		GameModes:   []string{"Single player", "Multiplayer"},
+		IgdbID:      "9012",
+	},
+}
+
+func FindGame(title string) (GameFixture, bool) {
+	for _, g := range TestGames {
+		if g.Title == title {
+			return g, true
+		}
+	}
+	return GameFixture{}, false
+}
