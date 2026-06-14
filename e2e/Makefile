@@ -7,6 +7,7 @@ E2E_LOCAL_ENV := E2E_ENVIRONMENT=local \
 	E2E_DYNAMODB_ENDPOINT=http://localhost:8000 \
 	E2E_SERIES_TABLE_NAME=series-catalog-local \
 	E2E_MOVIE_TABLE_NAME=movie-catalog-local \
+	E2E_GAME_TABLE_NAME=game-catalog-local \
 	E2E_TRACKING_TABLE_NAME=user-tracking-local \
 	E2E_SOCIAL_TABLE_NAME=social-context-local \
 	GODOG_TAGS="~@aws-only"
