@@ -372,4 +372,23 @@ func RegisterSocialSteps(sc *godog.ScenarioContext, state *support.TestState, cl
 		return nil
 	})
 
+	// "Quando consulto a atividade de <user>" — used by the game social
+	// activity feature to fetch the authenticated user's own activity
+	// feed. <user> is the existing path-interpolation placeholder that
+	// resolves to the primary user id in doRequest.
+	sc.Step(`^consulto a atividade de <user>$`, func(ctx context.Context) error {
+		return consultUserActivity(state, client)
+	})
+
+}
+
+// consultUserActivity issues `GET /profiles/<user>/activity` against the
+// BFF, using the primary user id resolved by doRequest's path
+// interpolation. The response is stored in state.LastResponse so the
+// subsequent assertion steps (e.g. "o body da resposta contém um item
+// com ...") can read it. Extracted as a package-level function so the
+// unit tests in social_steps_test.go can drive it without a godog
+// scenario context.
+func consultUserActivity(state *support.TestState, client *support.HTTPClient) error {
+	return doRequest(state, client, "GET", "/profiles/<user>/activity", nil)
 }

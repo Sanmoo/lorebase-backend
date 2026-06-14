@@ -51,6 +51,7 @@ func doRequest(state *support.TestState, client *support.HTTPClient, method, raw
 	resolvedPath := resolveVars(rawPath, state)
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<user>", client.UserID())
 	resp, err := client.Request(method, resolvedPath, body, state.GetHeaders())
 	if err != nil {
 		return err
@@ -64,6 +65,7 @@ func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func
 		resolvedPath := resolveVars(rawPath, state)
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+		resolvedPath = strings.ReplaceAll(resolvedPath, "<user>", client.UserID())
 		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, map[string]string{headerKey: headerValue})
 		if err != nil {
 			return err
@@ -89,6 +91,7 @@ func doRequestWithJSONBody(state *support.TestState, client *support.HTTPClient,
 	resolvedPath := resolveVars(rawPath, state)
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
+	resolvedPath = strings.ReplaceAll(resolvedPath, "<user>", client.UserID())
 	resolvedBody := resolveBodyVars(body.Content, state, client)
 	var bodyObj interface{}
 	if err := json.Unmarshal([]byte(resolvedBody), &bodyObj); err != nil {
