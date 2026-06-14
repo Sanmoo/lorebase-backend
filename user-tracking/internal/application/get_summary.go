@@ -16,6 +16,7 @@ type GetSummaryUseCase struct {
 	repository             ports.TrackingRepository
 	seriesCatalogClient    ports.CatalogClient
 	movieCatalogClient     ports.CatalogClient
+	gameCatalogClient      ports.CatalogClient
 	summaryRepository      ports.SummaryRepository
 	summaryQueue           ports.SummaryRefreshQueue
 	summaryDebounceSeconds int
@@ -33,6 +34,8 @@ func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClie
 	}
 	for _, dep := range optionalDeps {
 		switch v := dep.(type) {
+		case ports.CatalogClient:
+			uc.gameCatalogClient = v
 		case ports.SummaryRepository:
 			uc.summaryRepository = v
 		case ports.SummaryRefreshQueue:
@@ -191,12 +194,15 @@ func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobjec
 
 	seriesIDs := make([]valueobject.MediaId, 0)
 	movieIDs := make([]valueobject.MediaId, 0)
+	gameIDs := make([]valueobject.MediaId, 0)
 	for _, t := range trackings {
 		switch t.MediaType {
 		case valueobject.MediaTypeSeries:
 			seriesIDs = append(seriesIDs, t.MediaId)
 		case valueobject.MediaTypeMovie:
 			movieIDs = append(movieIDs, t.MediaId)
+		case valueobject.MediaTypeGame:
+			gameIDs = append(gameIDs, t.MediaId)
 		}
 	}
 
@@ -220,6 +226,21 @@ func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobjec
 
 	if len(movieIDs) > 0 && uc.movieCatalogClient != nil {
 		result, err := uc.movieCatalogClient.GetMediaByIDs(ctx, movieIDs, valueobject.MediaTypeMovie, "pt-BR")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+		if err == nil {
+			for k, v := range result {
+				mediaInfo[k] = v
+				for _, g := range v.Genres {
+					genreMap[g]++
+				}
+			}
+		}
+	}
+
+	if len(gameIDs) > 0 && uc.gameCatalogClient != nil {
+		result, err := uc.gameCatalogClient.GetMediaByIDs(ctx, gameIDs, valueobject.MediaTypeGame, "pt-BR")
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}

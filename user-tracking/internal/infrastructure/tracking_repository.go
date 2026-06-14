@@ -53,24 +53,26 @@ type outboxRecord struct {
 }
 
 type trackingRecord struct {
-	PK            string               `dynamodbav:"PK"`
-	SK            string               `dynamodbav:"SK"`
-	GSI1PK        string               `dynamodbav:"GSI1PK"`
-	GSI1SK        string               `dynamodbav:"GSI1SK"`
-	GSI2PK        string               `dynamodbav:"GSI2PK"`
-	GSI2SK        string               `dynamodbav:"GSI2SK"`
-	GSI3PK        string               `dynamodbav:"GSI3PK"`
-	GSI3SK        string               `dynamodbav:"GSI3SK"`
-	TrackingId    string               `dynamodbav:"trackingId"`
-	UserId        string               `dynamodbav:"userId"`
-	MediaId       string               `dynamodbav:"mediaId"`
-	MediaType     string               `dynamodbav:"mediaType"`
-	Status        string               `dynamodbav:"status"`
-	Rating        *int                 `dynamodbav:"rating,omitempty"`
-	Review        string               `dynamodbav:"review,omitempty"`
-	SeasonRatings []seasonRatingRecord `dynamodbav:"seasonRatings,omitempty"`
-	AddedAt       time.Time            `dynamodbav:"addedAt"`
-	LastUpdated   time.Time            `dynamodbav:"lastUpdated"`
+	PK               string               `dynamodbav:"PK"`
+	SK               string               `dynamodbav:"SK"`
+	GSI1PK           string               `dynamodbav:"GSI1PK"`
+	GSI1SK           string               `dynamodbav:"GSI1SK"`
+	GSI2PK           string               `dynamodbav:"GSI2PK"`
+	GSI2SK           string               `dynamodbav:"GSI2SK"`
+	GSI3PK           string               `dynamodbav:"GSI3PK"`
+	GSI3SK           string               `dynamodbav:"GSI3SK"`
+	TrackingId       string               `dynamodbav:"trackingId"`
+	UserId           string               `dynamodbav:"userId"`
+	MediaId          string               `dynamodbav:"mediaId"`
+	MediaType        string               `dynamodbav:"mediaType"`
+	Status           string               `dynamodbav:"status"`
+	Rating           *int                 `dynamodbav:"rating,omitempty"`
+	Review           string               `dynamodbav:"review,omitempty"`
+	SelectedPlatform string               `dynamodbav:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64             `dynamodbav:"hoursPlayed,omitempty"`
+	SeasonRatings    []seasonRatingRecord `dynamodbav:"seasonRatings,omitempty"`
+	AddedAt          time.Time            `dynamodbav:"addedAt"`
+	LastUpdated      time.Time            `dynamodbav:"lastUpdated"`
 }
 
 type seasonRatingRecord struct {
@@ -104,29 +106,45 @@ func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.T
 	return r.toDomain(record), nil
 }
 
-func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId) (*entity.TrackedMedia, error) {
-	result, err := r.client.GetItem(ctx, &dynamodb.GetItemInput{
-		TableName: aws.String(r.tableName),
-		Key: map[string]types.AttributeValue{
-			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
-			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", mediaId.String())},
-		},
-	})
-	if err != nil {
-		return nil, err
+func trackingSK(mediaType valueobject.MediaType, mediaId valueobject.MediaId) string {
+	if mediaType.IsValid() {
+		return fmt.Sprintf("TRACKING#%s#%s", mediaType.String(), mediaId.String())
+	}
+	return fmt.Sprintf("TRACKING#%s", mediaId.String())
+}
+
+func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (*entity.TrackedMedia, error) {
+	pk := fmt.Sprintf("USER#%s", userId.String())
+	keys := []string{trackingSK(mediaType, mediaId)}
+	legacySK := trackingSK(valueobject.MediaType(""), mediaId)
+	if keys[0] != legacySK {
+		keys = append(keys, legacySK)
 	}
 
-	if result.Item == nil {
-		return nil, errors.NewNotFound("TrackedMedia")
+	for _, sk := range keys {
+		result, err := r.client.GetItem(ctx, &dynamodb.GetItemInput{
+			TableName: aws.String(r.tableName),
+			Key: map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: pk},
+				"SK": &types.AttributeValueMemberS{Value: sk},
+			},
+		})
+		if err != nil {
+			return nil, err
+		}
+		if result.Item == nil {
+			continue
+		}
+
+		var record trackingRecord
+		err = attributevalue.UnmarshalMap(result.Item, &record)
+		if err != nil {
+			return nil, err
+		}
+		return r.toDomain(record), nil
 	}
 
-	var record trackingRecord
-	err = attributevalue.UnmarshalMap(result.Item, &record)
-	if err != nil {
-		return nil, err
-	}
-
-	return r.toDomain(record), nil
+	return nil, errors.NewNotFound("TrackedMedia")
 }
 
 func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
@@ -563,7 +581,18 @@ func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.Tr
 		TableName: aws.String(r.tableName),
 		Key: map[string]types.AttributeValue{
 			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", tracked.UserId.String())},
-			"SK": &types.AttributeValueMemberS{Value: fmt.Sprintf("TRACKING#%s", tracked.MediaId.String())},
+			"SK": &types.AttributeValueMemberS{Value: trackingSK(tracked.MediaType, tracked.MediaId)},
+		},
+	})
+	return err
+}
+
+func (r *TrackingDynamoRepository) DeleteByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) error {
+	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+			"SK": &types.AttributeValueMemberS{Value: trackingSK(mediaType, mediaId)},
 		},
 	})
 	return err
@@ -609,24 +638,26 @@ func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingReco
 	}
 
 	return trackingRecord{
-		PK:            fmt.Sprintf("USER#%s", t.UserId.String()),
-		SK:            fmt.Sprintf("TRACKING#%s", t.MediaId.String()),
-		GSI1PK:        fmt.Sprintf("MEDIA#%s", t.MediaId.String()),
-		GSI1SK:        fmt.Sprintf("USER#%s", t.UserId.String()),
-		GSI2PK:        fmt.Sprintf("STATUS#%s", t.Status),
-		GSI2SK:        fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#MEDIA#%s", t.MediaType.String(), t.UserId.String(), t.MediaId.String()),
-		GSI3PK:        fmt.Sprintf("USER#%s", t.UserId.String()),
-		GSI3SK:        fmt.Sprintf("UPDATED#%s#MEDIA#%s", t.LastUpdated.Format(time.RFC3339Nano), t.MediaId.String()),
-		TrackingId:    t.TrackingId.String(),
-		UserId:        t.UserId.String(),
-		MediaId:       t.MediaId.String(),
-		MediaType:     t.MediaType.String(),
-		Status:        string(t.Status),
-		Rating:        t.Rating,
-		Review:        t.Review,
-		SeasonRatings: seasonRatings,
-		AddedAt:       t.AddedAt,
-		LastUpdated:   t.LastUpdated,
+		PK:               fmt.Sprintf("USER#%s", t.UserId.String()),
+		SK:               trackingSK(t.MediaType, t.MediaId),
+		GSI1PK:           fmt.Sprintf("MEDIA#%s", t.MediaId.String()),
+		GSI1SK:           fmt.Sprintf("USER#%s", t.UserId.String()),
+		GSI2PK:           fmt.Sprintf("STATUS#%s", t.Status),
+		GSI2SK:           fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#MEDIA#%s", t.MediaType.String(), t.UserId.String(), t.MediaId.String()),
+		GSI3PK:           fmt.Sprintf("USER#%s", t.UserId.String()),
+		GSI3SK:           fmt.Sprintf("UPDATED#%s#MEDIA#%s", t.LastUpdated.Format(time.RFC3339Nano), t.MediaId.String()),
+		TrackingId:       t.TrackingId.String(),
+		UserId:           t.UserId.String(),
+		MediaId:          t.MediaId.String(),
+		MediaType:        t.MediaType.String(),
+		Status:           string(t.Status),
+		Rating:           t.Rating,
+		Review:           t.Review,
+		SelectedPlatform: t.SelectedPlatform,
+		HoursPlayed:      t.HoursPlayed,
+		SeasonRatings:    seasonRatings,
+		AddedAt:          t.AddedAt,
+		LastUpdated:      t.LastUpdated,
 	}
 }
 
@@ -641,15 +672,17 @@ func (r *TrackingDynamoRepository) toDomain(record trackingRecord) *entity.Track
 	}
 
 	return &entity.TrackedMedia{
-		TrackingId:    valueobject.NewTrackingId(record.TrackingId),
-		UserId:        valueobject.NewUserId(record.UserId),
-		MediaId:       valueobject.NewMediaId(record.MediaId),
-		MediaType:     valueobject.MediaType(record.MediaType),
-		Status:        domain.TrackingStatus(record.Status),
-		Rating:        record.Rating,
-		Review:        record.Review,
-		SeasonRatings: seasonRatings,
-		AddedAt:       record.AddedAt,
-		LastUpdated:   record.LastUpdated,
+		TrackingId:       valueobject.NewTrackingId(record.TrackingId),
+		UserId:           valueobject.NewUserId(record.UserId),
+		MediaId:          valueobject.NewMediaId(record.MediaId),
+		MediaType:        valueobject.MediaType(record.MediaType),
+		Status:           domain.TrackingStatus(record.Status),
+		Rating:           record.Rating,
+		Review:           record.Review,
+		SelectedPlatform: record.SelectedPlatform,
+		HoursPlayed:      record.HoursPlayed,
+		SeasonRatings:    seasonRatings,
+		AddedAt:          record.AddedAt,
+		LastUpdated:      record.LastUpdated,
 	}
 }

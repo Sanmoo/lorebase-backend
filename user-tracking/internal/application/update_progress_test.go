@@ -266,3 +266,56 @@ func TestUpdateProgressUseCase_Execute_UpdateRatingUpdatesLastUpdated(t *testing
 		"lastUpdated should be updated after rating change")
 	mockRepo.AssertExpectations(t)
 }
+
+func TestUpdateProgressUseCase_Execute_UpdateGameFields(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	uc := NewUpdateProgressUseCase(mockRepo)
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("game-1")
+	existing := entity.NewTrackedMedia(valueobject.NewTrackingId("track-1"), userId, mediaId, valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+	mediaType := valueobject.MediaTypeGame
+	platform := "PC"
+	hours := 42.0
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	out, err := uc.Execute(ctx, UpdateProgressInput{UserId: userId, MediaId: mediaId, MediaType: &mediaType, SelectedPlatform: &platform, HoursPlayed: &hours})
+
+	assert.NoError(t, err)
+	assert.Equal(t, "PC", out.Tracking.SelectedPlatform)
+	assert.Equal(t, 42.0, *out.Tracking.HoursPlayed)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateProgressUseCase_Execute_RejectsGameStatusForSeries(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	uc := NewUpdateProgressUseCase(mockRepo)
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("series-1")
+	existing := entity.NewTrackedMedia(valueobject.NewTrackingId("track-1"), userId, mediaId, valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
+	status := domain.TrackingStatusPlaying
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+
+	_, err := uc.Execute(ctx, UpdateProgressInput{UserId: userId, MediaId: mediaId, Status: &status})
+
+	assert.Error(t, err)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateProgressUseCase_Execute_GameFieldsRejectNonGame(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	uc := NewUpdateProgressUseCase(mockRepo)
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("series-1")
+	existing := entity.NewTrackedMedia(valueobject.NewTrackingId("track-1"), userId, mediaId, valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
+	platform := "PC"
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil)
+
+	_, err := uc.Execute(ctx, UpdateProgressInput{UserId: userId, MediaId: mediaId, SelectedPlatform: &platform})
+
+	assert.Error(t, err)
+	mockRepo.AssertExpectations(t)
+}

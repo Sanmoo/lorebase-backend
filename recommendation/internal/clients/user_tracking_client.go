@@ -31,16 +31,20 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 	}
 }
 
-// GetWantToWatchList retrieves the list of series IDs the user wants to watch
-func (c *UserTrackingClient) GetWantToWatchList(ctx context.Context, userId string, authToken string) ([]string, error) {
+// GetListByStatus retrieves the list of media IDs the user has stored for the
+// given status/mediaType combination. The userId is forwarded as a query
+// parameter for traceability, even though the downstream endpoint derives the
+// authenticated user from the bearer token.
+func (c *UserTrackingClient) GetListByStatus(ctx context.Context, userId, mediaType, status, authToken string) ([]string, error) {
 	headers := map[string]string{}
 	if authToken != "" {
 		headers["Authorization"] = "Bearer " + authToken
 	}
 
 	queryParams := map[string]string{
-		"status": "WANT_TO_WATCH",
-		"userId": userId,
+		"status":    status,
+		"userId":    userId,
+		"mediaType": mediaType,
 	}
 
 	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodGet, "/tracking", queryParams, nil, headers)

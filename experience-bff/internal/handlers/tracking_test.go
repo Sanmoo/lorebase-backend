@@ -17,7 +17,7 @@ func TestTrackingHandler_HandleList_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR").
 		Return(&clients.ListTrackingResponse{
-			Items: []clients.TrackedMedia{{TrackingId: "t-1", MediaId: "m-1"}},
+			Items:      []clients.TrackedMedia{{TrackingId: "t-1", MediaId: "m-1"}},
 			TotalCount: 1, Page: 1, PageSize: 10,
 		}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
@@ -83,7 +83,7 @@ func TestTrackingHandler_HandleList_InvalidPageParams(t *testing.T) {
 
 func TestTrackingHandler_HandleCreate_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", "tok", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), "tok", "pt-BR").
 		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "m-1"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "SERIES"})
@@ -144,7 +144,7 @@ func TestTrackingHandler_HandleCreate_MissingMediaType(t *testing.T) {
 
 func TestTrackingHandler_HandleCreate_ClientError(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", "", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), "", "pt-BR").
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "SERIES"})
@@ -281,13 +281,14 @@ func TestTrackingHandler_HandleUpdate_ClientError(t *testing.T) {
 
 func TestTrackingHandler_HandleDelete_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("DeleteTracking", mock.Anything, "u1", "m-1", "tok", "pt-BR").Return(nil)
+	mockClient.On("DeleteTracking", mock.Anything, "u1", "m-1", "series", "tok", "pt-BR").Return(nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
 		},
-		PathParameters: map[string]string{"id": "m-1"},
+		PathParameters:        map[string]string{"id": "m-1"},
+		QueryStringParameters: map[string]string{"mediaType": "series"},
 	}
 	resp, err := h.HandleDelete(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
@@ -314,13 +315,14 @@ func TestTrackingHandler_HandleDelete_MissingID(t *testing.T) {
 
 func TestTrackingHandler_HandleDelete_ClientError(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("DeleteTracking", mock.Anything, "u1", "m-1", "", "pt-BR").Return(assert.AnError)
+	mockClient.On("DeleteTracking", mock.Anything, "u1", "m-1", "series", "", "pt-BR").Return(assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
 			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
 		},
-		PathParameters: map[string]string{"id": "m-1"},
+		PathParameters:        map[string]string{"id": "m-1"},
+		QueryStringParameters: map[string]string{"mediaType": "series"},
 	}
 	resp, _ := h.HandleDelete(context.Background(), req, "pt-BR")
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
@@ -335,4 +337,124 @@ func TestTrackingHandler_internalError(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
 	resp := h.internalError("test msg", assert.AnError)
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
+}
+
+func TestCreateTrackingGameDefaultsToWantToPlay(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	platform := "PC"
+	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "GAME", "WANT_TO_PLAY", &platform, "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "1020", Status: "WANT_TO_PLAY"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "1020", MediaType: "GAME", SelectedPlatform: &platform})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		Body: string(body),
+	}
+	resp, err := h.HandleCreate(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+}
+
+func TestCreateTrackingGamePassesSelectedPlatform(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	platform := "PlayStation 5"
+	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "game", "WANT_TO_PLAY", &platform, "", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "1020"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "1020", MediaType: "game", SelectedPlatform: &platform})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1"}}},
+		},
+		Body: string(body),
+	}
+	resp, _ := h.HandleCreate(context.Background(), req, "pt-BR")
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+}
+
+func TestUpdateTrackingGamePassesAllFields(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mediaType := "GAME"
+	status := "PLAYING"
+	rating := 9
+	platform := "PC"
+	review := "Great combat"
+	hours := 42.5
+
+	expectedReq := clients.UpdateProgressRequest{
+		MediaType:        &mediaType,
+		Status:           &status,
+		Rating:           &rating,
+		Review:           &review,
+		SelectedPlatform: &platform,
+		HoursPlayed:      &hours,
+	}
+	mockClient.On("UpdateProgress", mock.Anything, "u1", "1020", expectedReq, "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "1020", Status: "PLAYING"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(UpdateTrackingRequest{
+		MediaType:        &mediaType,
+		Status:           &status,
+		Rating:           &rating,
+		Review:           &review,
+		SelectedPlatform: &platform,
+		HoursPlayed:      &hours,
+	})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		PathParameters: map[string]string{"id": "1020"},
+		Body:           string(body),
+	}
+	resp, err := h.HandleUpdate(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestUpdateTrackingSeriesMirrorsRatingToSeriesRating(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	status := "WATCHING"
+	rating := 8
+	review := "Solid"
+
+	expectedReq := clients.UpdateProgressRequest{
+		Status:       &status,
+		Rating:       &rating,
+		Review:       &review,
+		SeriesRating: &rating,
+		SeriesReview: &review,
+	}
+	mockClient.On("UpdateProgress", mock.Anything, "u1", "s-1", expectedReq, "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "s-1"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(UpdateTrackingRequest{Status: &status, Rating: &rating, Review: &review})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		PathParameters: map[string]string{"id": "s-1"},
+		Body:           string(body),
+	}
+	resp, err := h.HandleUpdate(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+}
+
+func TestDeleteTrackingPassesMediaTypeQuery(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mockClient.On("DeleteTracking", mock.Anything, "u1", "1020", "game", "tok", "pt-BR").Return(nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		PathParameters:        map[string]string{"id": "1020"},
+		QueryStringParameters: map[string]string{"mediaType": "game"},
+	}
+	resp, err := h.HandleDelete(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
 }

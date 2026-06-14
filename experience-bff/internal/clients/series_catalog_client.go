@@ -27,26 +27,26 @@ type EpisodeAirInfo struct {
 
 // Series represents a series in the catalog
 type Series struct {
-	SeriesID         string         `json:"seriesId"`
-	TmdbID           int            `json:"tmdbId"`
-	Title            string         `json:"title"`
-	Overview         string         `json:"overview"`
-	PosterPath       string         `json:"posterPath,omitempty"`
-	BackdropPath     string         `json:"backdropPath,omitempty"`
-	FirstAirDate     string         `json:"firstAirDate,omitempty"`
-	Genres           []string       `json:"genres,omitempty"`
-	Networks         []string       `json:"networks,omitempty"`
-	SeasonCount      int            `json:"seasonCount"`
-	Status           string         `json:"status,omitempty"`
-	CreatedAt        string         `json:"createdAt"`
-	VoteAverage      float64        `json:"voteAverage,omitempty"`
-	VoteCount        int            `json:"voteCount,omitempty"`
-	Popularity       float64        `json:"popularity,omitempty"`
-	OriginCountry    []string       `json:"originCountry,omitempty"`
-	EpisodeRunTime   []int          `json:"episodeRunTime,omitempty"`
-	NumberOfEpisodes int            `json:"numberOfEpisodes,omitempty"`
-	CreatedBy        []string       `json:"createdBy,omitempty"`
-	Type             string         `json:"type,omitempty"`
+	SeriesID         string          `json:"seriesId"`
+	TmdbID           int             `json:"tmdbId"`
+	Title            string          `json:"title"`
+	Overview         string          `json:"overview"`
+	PosterPath       string          `json:"posterPath,omitempty"`
+	BackdropPath     string          `json:"backdropPath,omitempty"`
+	FirstAirDate     string          `json:"firstAirDate,omitempty"`
+	Genres           []string        `json:"genres,omitempty"`
+	Networks         []string        `json:"networks,omitempty"`
+	SeasonCount      int             `json:"seasonCount"`
+	Status           string          `json:"status,omitempty"`
+	CreatedAt        string          `json:"createdAt"`
+	VoteAverage      float64         `json:"voteAverage,omitempty"`
+	VoteCount        int             `json:"voteCount,omitempty"`
+	Popularity       float64         `json:"popularity,omitempty"`
+	OriginCountry    []string        `json:"originCountry,omitempty"`
+	EpisodeRunTime   []int           `json:"episodeRunTime,omitempty"`
+	NumberOfEpisodes int             `json:"numberOfEpisodes,omitempty"`
+	CreatedBy        []string        `json:"createdBy,omitempty"`
+	Type             string          `json:"type,omitempty"`
 	LastEpisodeToAir *EpisodeAirInfo `json:"lastEpisodeToAir,omitempty"`
 	NextEpisodeToAir *EpisodeAirInfo `json:"nextEpisodeToAir,omitempty"`
 }
@@ -72,6 +72,8 @@ type SearchResponse struct {
 	Items []SearchResult `json:"items"`
 	Query string         `json:"query"`
 	Count int            `json:"count"`
+	Page  int            `json:"page,omitempty"`
+	Limit int            `json:"limit,omitempty"`
 }
 
 // NewSeriesCatalogClient creates a new SeriesCatalogClient

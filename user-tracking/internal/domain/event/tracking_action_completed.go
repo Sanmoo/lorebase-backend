@@ -11,6 +11,7 @@ type ActivityType string
 
 const (
 	ActivityTypeStartedWatching ActivityType = "STARTED_WATCHING"
+	ActivityTypeStartedPlaying  ActivityType = "STARTED_PLAYING"
 	ActivityTypeRated           ActivityType = "RATED"
 	ActivityTypeReviewed        ActivityType = "REVIEWED"
 	ActivityTypeCompleted       ActivityType = "COMPLETED"

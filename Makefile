@@ -1,6 +1,6 @@
-SERVICES := series-catalog user-tracking recommendation experience-bff movie-catalog social-context
+SERVICES := game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context
 ALL_MODULES := $(SERVICES) shared
-MUTATION_MODULES := shared series-catalog user-tracking recommendation experience-bff movie-catalog social-context
+MUTATION_MODULES := shared game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context
 MUTATION_JOBS ?= 2
 
 DYNAMODB_CONTAINER := dynamodb-local
@@ -18,12 +18,14 @@ TF_TMPDIR          ?= $(CURDIR)/.tmp/terraform
 .PHONY: $(addprefix build/,$(SERVICES))
 .PHONY: build-all _validate-deploy-env
 .PHONY: $(addprefix deploy-,$(SERVICES))
-.PHONY: deploy-movie-catalog terraform-init-all terraform-clean-local
+.PHONY: deploy-movie-catalog deploy-game-catalog terraform-init-all terraform-clean-local
 
 # Run all unit tests (coverage gate applies)
 test-unit:
 	@echo "=== Running shared unit tests ==="
 	cd shared && $(MAKE) test-unit
+	@echo "=== Running game-catalog unit tests ==="
+	cd game-catalog && $(MAKE) test-unit
 	@echo "=== Running series-catalog unit tests ==="
 	cd series-catalog && $(MAKE) test-unit
 	@echo "=== Running user-tracking unit tests ==="
@@ -90,16 +92,13 @@ test/movie-catalog:
 test/social-context:
 	cd social-context && $(MAKE) test-unit
 
-# Build all services
-build:
-	cd series-catalog && $(MAKE) build
-	cd user-tracking && $(MAKE) build
-	cd recommendation && $(MAKE) build
-	cd experience-bff && $(MAKE) build
-	cd movie-catalog && $(MAKE) build
-	cd social-context && $(MAKE) build
+test/game-catalog:
+	cd game-catalog && $(MAKE) test-unit
 
 # Build specific service
+build/game-catalog:
+	$(MAKE) -C game-catalog build
+
 build/series-catalog:
 	$(MAKE) -C series-catalog build
 
@@ -117,6 +116,16 @@ build/movie-catalog:
 
 build/social-context:
 	$(MAKE) -C social-context build
+
+# Build all services
+build:
+	cd game-catalog && $(MAKE) build
+	cd series-catalog && $(MAKE) build
+	cd user-tracking && $(MAKE) build
+	cd recommendation && $(MAKE) build
+	cd experience-bff && $(MAKE) build
+	cd movie-catalog && $(MAKE) build
+	cd social-context && $(MAKE) build
 
 # Build all services in parallel (via make -j)
 build-all: $(addprefix build/,$(SERVICES))
@@ -201,6 +210,24 @@ dynamo-create-tables: dynamo-start
 		--global-secondary-indexes \
 			"[{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== Creating game-catalog-local table ==="
+	@aws dynamodb create-table --table-name game-catalog-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+			AttributeName=GSI3PK,AttributeType=S \
+			AttributeName=GSI3SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"genre-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"platform-index\",\"KeySchema\":[{\"AttributeName\":\"GSI3PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI3SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== Creating social-context-local table ==="
 	@aws dynamodb create-table --table-name social-context-local \
 		--attribute-definitions \
@@ -267,6 +294,7 @@ deploy: _validate-deploy-env
 	@echo "=== Building all services ==="
 	@$(MAKE) -j4 build-all
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
+	@$(MAKE) deploy-game-catalog
 	@$(MAKE) deploy-series-catalog
 	@$(MAKE) deploy-user-tracking
 	@$(MAKE) deploy-movie-catalog
@@ -280,6 +308,7 @@ deploy-qa: _validate-deploy-env
 	@echo "=== Building all services ==="
 	@$(MAKE) -j4 build-all
 	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-game-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
@@ -287,6 +316,7 @@ deploy-qa: _validate-deploy-env
 	@TF_WORKSPACE=qa $(MAKE) deploy-recommendation || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-experience-bff || true
 	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
+	@TF_WORKSPACE=qa $(MAKE) deploy-game-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
@@ -365,6 +395,17 @@ deploy-movie-catalog:
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
 
+deploy-game-catalog:
+	@echo "=== Deploying game-catalog ==="
+	cd game-catalog/terraform && \
+		[ -d .terraform ] || terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
+		terraform plan -out=tfplan -input=false \
+			-var="twitch_client_id=$(TWITCH_CLIENT_ID)" \
+			-var="twitch_client_secret=$(TWITCH_CLIENT_SECRET)" && \
+		terraform apply -input=false tfplan && \
+		rm -f tfplan
+
 deploy-social-context:
 	@echo "=== Deploying social-context ==="
 	cd social-context/terraform && \
@@ -382,7 +423,7 @@ deploy-parallel: _validate-deploy-env
 	@$(MAKE) -j4 build-all
 	@$(MAKE) terraform-init-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
-	@$(MAKE) -j4 deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
+	@$(MAKE) -j4 deploy-game-catalog deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
 	@$(MAKE) deploy-social-context
 	@echo "=== All services deployed successfully ==="
 
@@ -396,7 +437,7 @@ help:
 	@echo "Available targets:"
 	@echo ""
 	@echo "  Local Dev (start everything with one command):"
-	@echo "    make start-all          Build -> DynamoDB -> all 6 services (goreman)"
+	@echo "    make start-all          Build -> DynamoDB -> all 7 services (goreman)"
 	@echo "    make stop-all           Stop all services + DynamoDB"
 	@echo "    make dynamo-start       Start DynamoDB Local (persistent storage)"
 	@echo "    make dynamo-create-tables  Create all tables + GSIs"

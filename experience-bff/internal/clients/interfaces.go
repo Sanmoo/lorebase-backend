@@ -12,12 +12,17 @@ type MovieCatalogGetter interface {
 	Get(ctx context.Context, movieID string, locale string) (*Movie, error)
 }
 
+type GameCatalogGetter interface {
+	Search(ctx context.Context, query string, page, limit int, locale string) (*GameSearchResponse, error)
+	Get(ctx context.Context, gameID string, locale string) (*Game, error)
+}
+
 type UserTrackingOperator interface {
 	ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*ListTrackingResponse, error)
 	GetTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) (*TrackedMedia, error)
-	StartTracking(ctx context.Context, userID, mediaID, mediaType, status, authToken string, locale string) (*TrackedMedia, error)
+	StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, authToken string, locale string) (*TrackedMedia, error)
 	UpdateProgress(ctx context.Context, userID, mediaID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedMedia, error)
-	DeleteTracking(ctx context.Context, userID, mediaID, authToken string, locale string) error
+	DeleteTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) error
 }
 
 type RecommendationGetter interface {

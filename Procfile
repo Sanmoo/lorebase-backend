@@ -4,3 +4,4 @@ recommend:  cd recommendation && sam local start-api --env-vars env.json --port 
 bff:        cd experience-bff  && sam local start-api --env-vars env.json --port 3003 --host 0.0.0.0
 movie-cat:  cd movie-catalog   && sam local start-api --env-vars env.json --port 3004 --host 0.0.0.0
 social:     cd social-context  && sam local start-api --env-vars env.json --port 3005 --host 0.0.0.0
+game-cat:   cd game-catalog   && sam local start-api --env-vars env.json --port 3006 --host 0.0.0.0

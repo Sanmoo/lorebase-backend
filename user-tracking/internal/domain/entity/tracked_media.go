@@ -8,16 +8,18 @@ import (
 )
 
 type TrackedMedia struct {
-	TrackingId    valueobject.TrackingId
-	UserId        valueobject.UserId
-	MediaId       valueobject.MediaId
-	MediaType     valueobject.MediaType
-	Status        domain.TrackingStatus
-	Rating        *int // Optional, 1-10
-	Review        string
-	SeasonRatings []valueobject.SeasonRating
-	AddedAt       time.Time
-	LastUpdated   time.Time
+	TrackingId       valueobject.TrackingId
+	UserId           valueobject.UserId
+	MediaId          valueobject.MediaId
+	MediaType        valueobject.MediaType
+	Status           domain.TrackingStatus
+	Rating           *int // Optional, 1-10
+	Review           string
+	SelectedPlatform string
+	HoursPlayed      *float64
+	SeasonRatings    []valueobject.SeasonRating
+	AddedAt          time.Time
+	LastUpdated      time.Time
 }
 
 func NewTrackedMedia(trackingId valueobject.TrackingId, userId valueobject.UserId,
@@ -59,6 +61,21 @@ func (t *TrackedMedia) UpdateRating(rating int) error {
 func (t *TrackedMedia) UpdateReview(review string) {
 	t.Review = review
 	t.LastUpdated = time.Now().UTC()
+}
+
+func (t *TrackedMedia) UpdateSelectedPlatform(platform string) {
+	t.SelectedPlatform = platform
+	t.LastUpdated = time.Now().UTC()
+}
+
+func (t *TrackedMedia) UpdateHoursPlayed(hours float64) error {
+	if hours < 0 {
+		return errors.NewValidation("hoursPlayed", "must be non-negative")
+	}
+
+	t.HoursPlayed = &hours
+	t.LastUpdated = time.Now().UTC()
+	return nil
 }
 
 func (t *TrackedMedia) AddSeasonRating(rating valueobject.SeasonRating) {

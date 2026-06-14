@@ -1,14 +1,25 @@
 package valueobject
 
+import "strings"
+
 type MediaType string
 
 const (
-    MediaTypeSeries MediaType = "SERIES"
-    MediaTypeMovie  MediaType = "MOVIE"
+	MediaTypeSeries MediaType = "SERIES"
+	MediaTypeMovie  MediaType = "MOVIE"
+	MediaTypeGame   MediaType = "GAME"
 )
 
+func ParseMediaType(raw string) (MediaType, bool) {
+	mediaType := MediaType(strings.ToUpper(strings.TrimSpace(raw)))
+	if mediaType.IsValid() {
+		return mediaType, true
+	}
+	return "", false
+}
+
 func (m MediaType) IsValid() bool {
-    return m == MediaTypeSeries || m == MediaTypeMovie
+	return m == MediaTypeSeries || m == MediaTypeMovie || m == MediaTypeGame
 }
 
 func (m MediaType) String() string { return string(m) }

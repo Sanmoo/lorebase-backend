@@ -36,6 +36,10 @@ func mapTrackingStatusToActivityType(status domain.TrackingStatus) event.Activit
 		return event.ActivityTypeAddedToList
 	case domain.TrackingStatusWatching:
 		return event.ActivityTypeStartedWatching
+	case domain.TrackingStatusPlaying:
+		return event.ActivityTypeStartedPlaying
+	case domain.TrackingStatusWantToPlay:
+		return event.ActivityTypeAddedToList
 	case domain.TrackingStatusCompleted:
 		return event.ActivityTypeCompleted
 	case domain.TrackingStatusDropped:
@@ -48,6 +52,9 @@ func metadataForTrackingStatus(status domain.TrackingStatus) map[string]interfac
 	metadata := map[string]interface{}{"status": string(status)}
 	if status == domain.TrackingStatusWantToWatch {
 		metadata["listName"] = "Quero assistir"
+	}
+	if status == domain.TrackingStatusWantToPlay {
+		metadata["listName"] = "Quero jogar"
 	}
 	return metadata
 }
@@ -150,6 +157,33 @@ func (a *UserMediaTracking) AddSeasonRating(mediaId valueobject.MediaId, sr valu
 		a.UserId, event.ActivityTypeRated, mediaId, tm.MediaType, mediaTitle,
 		map[string]interface{}{"seasonNumber": sr.SeasonNumber, "rating": sr.Rating},
 	))
+}
+
+func (a *UserMediaTracking) UpdateGameFields(mediaId valueobject.MediaId, selectedPlatform *string, hoursPlayed *float64, mediaTitle string) error {
+	tm := a.GetTrackingByMediaId(mediaId)
+	if tm == nil {
+		return domain.ErrTrackingNotFound
+	}
+	if tm.MediaType != valueobject.MediaTypeGame {
+		return domain.ErrInvalidMediaType
+	}
+
+	metadata := map[string]interface{}{}
+	if selectedPlatform != nil {
+		tm.UpdateSelectedPlatform(*selectedPlatform)
+		metadata["selectedPlatform"] = *selectedPlatform
+	}
+	if hoursPlayed != nil {
+		if err := tm.UpdateHoursPlayed(*hoursPlayed); err != nil {
+			return err
+		}
+		metadata["hoursPlayed"] = *hoursPlayed
+	}
+
+	a.domainEvents = append(a.domainEvents, event.NewTrackingActionCompleted(
+		a.UserId, event.ActivityTypeReviewed, mediaId, tm.MediaType, mediaTitle, metadata,
+	))
+	return nil
 }
 
 // GetTrackingByMediaId finds a tracked media by media ID

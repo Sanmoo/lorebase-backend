@@ -21,10 +21,10 @@ func TestNewRecommendationHandler(t *testing.T) {
 	assert.NotNil(t, h)
 }
 
-func TestHandleNextRecommendation_Success(t *testing.T) {
+func TestHandleNextRecommendation_SeriesReturnsMediaId(t *testing.T) {
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok"}).
-		Return(&application.NextRecommendationOutput{SeriesId: "s-1"}, nil)
+		Return(&application.NextRecommendationOutput{MediaId: "s-1", MediaType: "SERIES"}, nil)
 
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
 	req := events.APIGatewayV2HTTPRequest{
@@ -43,7 +43,37 @@ func TestHandleNextRecommendation_Success(t *testing.T) {
 
 	var body RecommendationResponse
 	json.Unmarshal([]byte(resp.Body), &body)
-	assert.Equal(t, "s-1", body.SeriesId)
+	assert.Equal(t, "s-1", body.MediaId)
+	assert.Equal(t, "s-1", body.SeriesId) // backward-compat alias
+	assert.Equal(t, "SERIES", body.MediaType)
+}
+
+func TestHandleNextRecommendation_GameReturnsGameId(t *testing.T) {
+	mockUC := new(MockRecommendationUseCase)
+	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok", MediaType: "game"}).
+		Return(&application.NextRecommendationOutput{MediaId: "g-1", MediaType: "GAME"}, nil)
+
+	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"userId": "u1", "authToken": "tok"},
+				},
+			},
+		},
+		QueryStringParameters: map[string]string{"mediaType": "game"},
+	}
+
+	resp, err := h.HandleNextRecommendation(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body RecommendationResponse
+	json.Unmarshal([]byte(resp.Body), &body)
+	assert.Equal(t, "g-1", body.MediaId)
+	assert.Equal(t, "GAME", body.MediaType)
+	assert.Empty(t, body.SeriesId, "game responses should not include the seriesId alias")
 }
 
 func TestHandleNextRecommendation_MissingUser(t *testing.T) {
@@ -70,7 +100,7 @@ func TestHandleNextRecommendation_UseCaseError(t *testing.T) {
 	assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 }
 
-func TestHandleNextRecommendation_EmptyList(t *testing.T) {
+func TestHandleNextRecommendation_EmptyListReturnsNoRecommendations(t *testing.T) {
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, mock.Anything).Return(nil, nil)
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
@@ -85,6 +115,27 @@ func TestHandleNextRecommendation_EmptyList(t *testing.T) {
 	}
 	resp, _ := h.HandleNextRecommendation(context.Background(), req)
 	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Contains(t, resp.Body, "NO_RECOMMENDATIONS")
+}
+
+func TestHandleNextRecommendation_EmptyListGameMessageMentionsPlay(t *testing.T) {
+	mockUC := new(MockRecommendationUseCase)
+	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok", MediaType: "game"}).
+		Return(nil, nil)
+	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{
+				JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{
+					Claims: map[string]string{"userId": "u1", "authToken": "tok"},
+				},
+			},
+		},
+		QueryStringParameters: map[string]string{"mediaType": "game"},
+	}
+	resp, _ := h.HandleNextRecommendation(context.Background(), req)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Contains(t, resp.Body, "Want to Play")
 }
 
 func TestHandleNextRecommendation_WithLocale(t *testing.T) {
@@ -93,7 +144,7 @@ func TestHandleNextRecommendation_WithLocale(t *testing.T) {
 
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok"}).
-		Return(&application.NextRecommendationOutput{SeriesId: "s-1", Reason: "reason.from_watchlist"}, nil)
+		Return(&application.NextRecommendationOutput{MediaId: "s-1", MediaType: "SERIES", Reason: "reason.from_watchlist"}, nil)
 
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t"), bundle: bundle}
 	req := events.APIGatewayV2HTTPRequest{
@@ -113,14 +164,14 @@ func TestHandleNextRecommendation_WithLocale(t *testing.T) {
 
 	var body RecommendationResponse
 	json.Unmarshal([]byte(resp.Body), &body)
-	assert.Equal(t, "s-1", body.SeriesId)
+	assert.Equal(t, "s-1", body.MediaId)
 	assert.Equal(t, "From your Want to Watch list", body.Reason)
 }
 
 func TestHandleNextRecommendation_WithNonLocaleHeaders(t *testing.T) {
 	mockUC := new(MockRecommendationUseCase)
 	mockUC.On("Execute", mock.Anything, application.NextRecommendationInput{UserId: "u1", AuthToken: "tok"}).
-		Return(&application.NextRecommendationOutput{SeriesId: "s-2"}, nil)
+		Return(&application.NextRecommendationOutput{MediaId: "s-2", MediaType: "SERIES"}, nil)
 
 	h := &RecommendationHandler{useCase: mockUC, log: logger.New("t")}
 	req := events.APIGatewayV2HTTPRequest{
@@ -140,5 +191,5 @@ func TestHandleNextRecommendation_WithNonLocaleHeaders(t *testing.T) {
 
 	var body RecommendationResponse
 	json.Unmarshal([]byte(resp.Body), &body)
-	assert.Equal(t, "s-2", body.SeriesId)
+	assert.Equal(t, "s-2", body.MediaId)
 }

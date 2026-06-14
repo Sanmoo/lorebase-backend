@@ -54,8 +54,8 @@ func (m *MockTrackingOperator) GetTracking(ctx context.Context, userID, mediaID,
 	return args.Get(0).(*clients.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, mediaID, mediaType, status, authToken string, locale string) (*clients.TrackedMedia, error) {
-	args := m.Called(ctx, userID, mediaID, mediaType, status, authToken, locale)
+func (m *MockTrackingOperator) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, authToken string, locale string) (*clients.TrackedMedia, error) {
+	args := m.Called(ctx, userID, mediaID, mediaType, status, selectedPlatform, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -70,8 +70,8 @@ func (m *MockTrackingOperator) UpdateProgress(ctx context.Context, userID, media
 	return args.Get(0).(*clients.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, mediaID, authToken string, locale string) error {
-	args := m.Called(ctx, userID, mediaID, authToken, locale)
+func (m *MockTrackingOperator) DeleteTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) error {
+	args := m.Called(ctx, userID, mediaID, mediaType, authToken, locale)
 	return args.Error(0)
 }
 

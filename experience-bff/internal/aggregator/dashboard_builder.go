@@ -59,6 +59,13 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 	var wg sync.WaitGroup
 
 	statuses := []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"}
+	if strings.EqualFold(mediaType, "game") {
+		// Game media uses PLAYING / WANT_TO_PLAY vocabulary. Results are mapped
+		// to the existing `watching` / `wantToWatch` response sections for
+		// backwards compatibility with the Flutter client (spec is silent on
+		// new dashboard field names for MVP).
+		statuses = []string{"PLAYING", "WANT_TO_PLAY", "COMPLETED", "DROPPED"}
+	}
 	for _, status := range statuses {
 		wg.Add(1)
 		go func(s string) {
@@ -83,9 +90,9 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		}
 
 		switch result.status {
-		case "WATCHING":
+		case "WATCHING", "PLAYING":
 			dashboard.Watching = result.section
-		case "WANT_TO_WATCH":
+		case "WANT_TO_WATCH", "WANT_TO_PLAY":
 			dashboard.WantToWatch = result.section
 		case "COMPLETED":
 			dashboard.Completed = result.section

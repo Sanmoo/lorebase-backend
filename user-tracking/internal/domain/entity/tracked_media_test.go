@@ -299,3 +299,60 @@ func TestTrackedMedia_MultipleOperations(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, domain.TrackingStatusCompleted, trackedMedia.Status)
 }
+
+func TestTrackedMedia_MediaAwareStatusPolicy(t *testing.T) {
+	assert.True(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.False(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeSeries))
+	assert.False(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeSeries))
+
+	assert.True(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.False(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeMovie))
+	assert.False(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeMovie))
+
+	assert.True(t, domain.TrackingStatusWantToPlay.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusPlaying.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusCompleted.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.True(t, domain.TrackingStatusDropped.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.False(t, domain.TrackingStatusWantToWatch.IsValidForMediaType(valueobject.MediaTypeGame))
+	assert.False(t, domain.TrackingStatusWatching.IsValidForMediaType(valueobject.MediaTypeGame))
+}
+
+func TestNewTrackedMedia_InitializesSelectedPlatformEmptyAndHoursPlayedNil(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
+
+	assert.Empty(t, trackedMedia.SelectedPlatform)
+	assert.Nil(t, trackedMedia.HoursPlayed)
+}
+
+func TestTrackedMedia_UpdateSelectedPlatform_StoresPlatform(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
+
+	trackedMedia.UpdateSelectedPlatform("Nintendo Switch")
+
+	assert.Equal(t, "Nintendo Switch", trackedMedia.SelectedPlatform)
+}
+
+func TestTrackedMedia_UpdateHoursPlayed_StoresPositiveValue(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+
+	err := trackedMedia.UpdateHoursPlayed(12.5)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, trackedMedia.HoursPlayed)
+	assert.Equal(t, 12.5, *trackedMedia.HoursPlayed)
+}
+
+func TestTrackedMedia_UpdateHoursPlayed_RejectsNegative(t *testing.T) {
+	trackedMedia := NewTrackedMedia(valueobject.NewTrackingId("tracking-123"), valueobject.NewUserId("user-456"), valueobject.NewMediaId("game-789"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+
+	err := trackedMedia.UpdateHoursPlayed(-0.1)
+
+	assert.Error(t, err)
+	assert.Nil(t, trackedMedia.HoursPlayed)
+}

@@ -1,6 +1,10 @@
 package domain
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+)
 
 var (
 	ErrInvalidStatus    = errors.New("invalid tracking status")
@@ -13,6 +17,8 @@ type TrackingStatus string
 const (
 	TrackingStatusWantToWatch TrackingStatus = "WANT_TO_WATCH"
 	TrackingStatusWatching    TrackingStatus = "WATCHING"
+	TrackingStatusWantToPlay  TrackingStatus = "WANT_TO_PLAY"
+	TrackingStatusPlaying     TrackingStatus = "PLAYING"
 	TrackingStatusCompleted   TrackingStatus = "COMPLETED"
 	TrackingStatusDropped     TrackingStatus = "DROPPED"
 )
@@ -20,8 +26,25 @@ const (
 func (t TrackingStatus) IsValid() bool {
 	switch t {
 	case TrackingStatusWantToWatch, TrackingStatusWatching,
+		TrackingStatusWantToPlay, TrackingStatusPlaying,
 		TrackingStatusCompleted, TrackingStatusDropped:
 		return true
+	}
+	return false
+}
+
+func (t TrackingStatus) IsValidForMediaType(m valueobject.MediaType) bool {
+	switch m {
+	case valueobject.MediaTypeSeries, valueobject.MediaTypeMovie:
+		switch t {
+		case TrackingStatusWantToWatch, TrackingStatusWatching, TrackingStatusCompleted, TrackingStatusDropped:
+			return true
+		}
+	case valueobject.MediaTypeGame:
+		switch t {
+		case TrackingStatusWantToPlay, TrackingStatusPlaying, TrackingStatusCompleted, TrackingStatusDropped:
+			return true
+		}
 	}
 	return false
 }

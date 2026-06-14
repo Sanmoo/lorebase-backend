@@ -62,6 +62,7 @@ func init() {
 
 	var seriesCatalogClient ports.CatalogClient
 	var movieCatalogClient ports.CatalogClient
+	var gameCatalogClient ports.CatalogClient
 	lambdaClient, err := sharedaws.NewLambdaClient(cfg)
 	if err == nil && lambdaClient != nil {
 		if url := os.Getenv("SERIES_CATALOG_URL"); url != "" {
@@ -70,9 +71,12 @@ func init() {
 		if url := os.Getenv("MOVIE_CATALOG_URL"); url != "" {
 			movieCatalogClient = infrastructure.NewMovieCatalogClient(lambdaClient, url)
 		}
+		if url := os.Getenv("GAME_CATALOG_URL"); url != "" {
+			gameCatalogClient = infrastructure.NewGameCatalogClient(lambdaClient, url)
+		}
 	}
 
-	getSummary := application.NewGetSummaryUseCase(infrastructure.NewTrackingDynamoRepository(dynamoClient, table), seriesCatalogClient, movieCatalogClient)
+	getSummary := application.NewGetSummaryUseCase(infrastructure.NewTrackingDynamoRepository(dynamoClient, table), seriesCatalogClient, movieCatalogClient, gameCatalogClient)
 	refreshUC = application.NewRefreshSummaryUseCase(summaryRepo, queue, getSummary, envInt("SUMMARY_DEBOUNCE_SECONDS", 30), envInt("SUMMARY_RECOMPUTE_LOCK_SECONDS", 120), nil)
 }
 

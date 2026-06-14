@@ -792,3 +792,44 @@ func (f *fakeSummaryRepoWithErrors) GetSummaries(ctx context.Context, userIds []
 func (f *fakeSummaryRepoWithErrors) MarkDirty(ctx context.Context, userId valueobject.UserId, now time.Time, recomputeAfter time.Time) error {
 	return f.markErr
 }
+
+func TestGetSummaryUseCase_ComputeFresh_IncludesGameCatalog(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	seriesCatalog := new(MockSeriesCatalogClient)
+	movieCatalog := new(MockSeriesCatalogClient)
+	gameCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	rating := 9
+	game := entity.NewTrackedMedia(valueobject.NewTrackingId("track-game"), userId, valueobject.NewMediaId("1020"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+	game.Rating = &rating
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{game}, nil)
+	gameCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("1020")}, valueobject.MediaTypeGame, "pt-BR").Return(map[string]ports.CatalogDTO{"1020": {TmdbID: 1020, Title: "Game", PosterPath: "cover", Genres: []string{"RPG"}}}, nil)
+
+	uc := NewGetSummaryUseCase(mockRepo, seriesCatalog, movieCatalog, gameCatalog)
+	out, err := uc.ComputeFresh(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 1, out.Genres["RPG"])
+	assert.Equal(t, "Game", out.RecentMedia[0].Title)
+	assert.Equal(t, "GAME", out.RecentMedia[0].MediaType)
+	mockRepo.AssertExpectations(t)
+	gameCatalog.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_GameCatalogCanceled(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	gameCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	game := entity.NewTrackedMedia(valueobject.NewTrackingId("track-game"), userId, valueobject.NewMediaId("1020"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{game}, nil)
+	gameCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("1020")}, valueobject.MediaTypeGame, "pt-BR").Return(nil, context.Canceled)
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, gameCatalog)
+	_, err := uc.ComputeFresh(ctx, userId)
+
+	assert.ErrorIs(t, err, context.Canceled)
+	mockRepo.AssertExpectations(t)
+	gameCatalog.AssertExpectations(t)
+}
