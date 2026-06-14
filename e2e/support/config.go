@@ -17,6 +17,7 @@ type Config struct {
 	DynamoEndpoint      string
 	SeriesTableName     string
 	MovieTableName      string
+	GameTableName       string
 	TrackingTableName   string
 	SocialTableName     string
 	AvatarBucketName    string
@@ -37,6 +38,7 @@ func LoadConfig() (*Config, error) {
 		DynamoEndpoint:      os.Getenv("E2E_DYNAMODB_ENDPOINT"),
 		SeriesTableName:     getEnv("E2E_SERIES_TABLE_NAME", "series-catalog-local"),
 		MovieTableName:      getEnv("E2E_MOVIE_TABLE_NAME", "movie-catalog-local"),
+		GameTableName:       getEnv("E2E_GAME_TABLE_NAME", "game-catalog-local"),
 		TrackingTableName:   getEnv("E2E_TRACKING_TABLE_NAME", "user-tracking-local"),
 		SocialTableName:     getEnv("E2E_SOCIAL_TABLE_NAME", "social-context-local"),
 		AvatarBucketName:    os.Getenv("E2E_AVATAR_BUCKET_NAME"),

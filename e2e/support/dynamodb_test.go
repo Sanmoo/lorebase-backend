@@ -1,0 +1,62 @@
+package support
+
+import (
+	"context"
+	"strings"
+	"testing"
+
+	"github.com/lorebase/lorebase-backend/e2e/testdata"
+)
+
+func TestSeedGameAndClearGameCatalog(t *testing.T) {
+	cfg := &Config{
+		GameTableName:  "game-catalog-local",
+		AWSRegion:      "us-east-1",
+		DynamoEndpoint: "http://localhost:8000",
+	}
+	d := NewDynamoHelper(cfg)
+
+	ctx := context.Background()
+
+	if err := d.ClearGameCatalog(ctx); err != nil {
+		t.Fatalf("ClearGameCatalog precondition failed: %v", err)
+	}
+
+	g := testdata.TestGames[0] // "The Legend of Zelda: Breath of the Wild"
+	if err := d.SeedGame(ctx, g); err != nil {
+		t.Fatalf("SeedGame failed: %v", err)
+	}
+
+	item, err := d.GetGame(ctx, g.GameID)
+	if err != nil {
+		t.Fatalf("GetGame failed: %v", err)
+	}
+	if item["title"] != g.Title {
+		t.Errorf("expected title %q, got %q", g.Title, item["title"])
+	}
+	if !strings.HasPrefix(item["PK"], "GAME#") {
+		t.Errorf("expected PK prefix 'GAME#', got %q", item["PK"])
+	}
+	if item["SK"] != "META#"+g.GameID {
+		t.Errorf("expected SK %q, got %q", "META#"+g.GameID, item["SK"])
+	}
+	if !strings.HasPrefix(item["GSI1PK"], "GENRE#") {
+		t.Errorf("expected GSI1PK prefix 'GENRE#', got %q", item["GSI1PK"])
+	}
+	if !strings.HasPrefix(item["GSI2PK"], "TITLE_PREFIX#") {
+		t.Errorf("expected GSI2PK prefix 'TITLE_PREFIX#', got %q", item["GSI2PK"])
+	}
+	if !strings.HasPrefix(item["GSI3PK"], "PLATFORM#") {
+		t.Errorf("expected GSI3PK prefix 'PLATFORM#', got %q", item["GSI3PK"])
+	}
+	if !strings.HasPrefix(item["coverUrl"], "https://") {
+		t.Errorf("expected coverUrl to be set, got %q", item["coverUrl"])
+	}
+
+	if err := d.ClearGameCatalog(ctx); err != nil {
+		t.Fatalf("ClearGameCatalog teardown failed: %v", err)
+	}
+	if _, err := d.GetGame(ctx, g.GameID); err == nil {
+		t.Error("expected GetGame to fail after ClearGameCatalog, got nil")
+	}
+}
