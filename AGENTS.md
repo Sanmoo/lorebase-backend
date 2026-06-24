@@ -109,6 +109,8 @@
   Makefile → `e2e/Makefile`). This sources `scripts/e2e-qa-env.sh`, which
   reads `terraform output` from each service to derive base URLs and table
   names, plus the S3 avatar bucket.
+- **Default for QA E2E**: When the user asks to run E2E tests in QA,
+  always use `make test-e2e-qa` (root Makefile).
 
 ## Deploy
 
@@ -126,9 +128,13 @@
 - `make deploy-qa` and `make deploy-qa-parallel` deploy to the `qa`
   Terraform workspace using a deliberate 2-pass strategy: pass 1 creates
   resources (errors are tolerated for already-existing infra), pass 2 applies
-  cross-service permissions that depend on pass 1's outputs. Use the parallel
-  variant only after the sequential one has been run at least once for a
-  given environment.
+  cross-service permissions that depend on pass 1's outputs.
+- **Default deploy strategy for QA**: Always prefer `make deploy-qa-parallel`.
+  Only fall back to sequential `make deploy-qa` if the parallel deploy fails
+  specifically due to ordering/dependency issues between services.
+- **Default deploy strategy for dev**: Similarly prefer parallel deploy
+  (`make deploy-parallel`). Only fall back to sequential `make deploy` if
+  ordering issues arise.
 - Required deploy env for catalog services: `TMDB_API_KEY`,
   `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`.
 - `game-catalog` additionally requires `TWITCH_CLIENT_ID` and

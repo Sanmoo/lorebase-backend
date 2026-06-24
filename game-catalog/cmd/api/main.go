@@ -61,29 +61,30 @@ func init() {
 
 	tableName := getEnv("TABLE_NAME", "game-catalog-local")
 
-	clientID := os.Getenv("TWITCH_CLIENT_ID")
-	clientSecret := os.Getenv("TWITCH_CLIENT_SECRET")
-	if clientID == "" || clientSecret == "" {
-		log.Error("TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET environment variables are required", nil, nil)
-		os.Exit(1)
-	}
-
-	igdbClient := infrastructure.NewIgdbClient(clientID, clientSecret)
 	repository := infrastructure.NewGameDynamoRepository(rawClient, tableName)
 	gamePortRepo = repository
 
-	ttlDays := 30
-	if ttlStr := os.Getenv("GAME_CACHE_TTL_DAYS"); ttlStr != "" {
-		if parsed, err := strconv.Atoi(ttlStr); err == nil && parsed > 0 {
-			ttlDays = parsed
+	clientID := os.Getenv("TWITCH_CLIENT_ID")
+	clientSecret := os.Getenv("TWITCH_CLIENT_SECRET")
+	if clientID == "" || clientSecret == "" {
+		log.Info("TWITCH_CLIENT_ID and TWITCH_CLIENT_SECRET not set — IGDB-dependent endpoints (/search, /<id>, /games) will be unavailable; /validate will still work", nil)
+	} else {
+		igdbClient := infrastructure.NewIgdbClient(clientID, clientSecret)
+
+		ttlDays := 30
+		if ttlStr := os.Getenv("GAME_CACHE_TTL_DAYS"); ttlStr != "" {
+			if parsed, err := strconv.Atoi(ttlStr); err == nil && parsed > 0 {
+				ttlDays = parsed
+			}
 		}
+
+		searchUseCase = application.NewSearchGamesUseCase(repository, igdbClient)
+		getGameUseCase = application.NewGetGameUseCase(repository, igdbClient, ttlDays)
 	}
 
-	searchUseCase = application.NewSearchGamesUseCase(repository, igdbClient)
-	getGameUseCase = application.NewGetGameUseCase(repository, igdbClient, ttlDays)
-
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
-		"tableName": tableName,
+		"tableName":     tableName,
+		"igdbAvailable": clientID != "" && clientSecret != "",
 	})
 }
 

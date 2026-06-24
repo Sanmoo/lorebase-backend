@@ -30,7 +30,9 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^o campo `([^`]+)` contém `([^`]+)`$", assertFieldContains(state))
 	sc.Step(`^o body da resposta contém (\d+) itens$`, assertBodyItemCount(state))
 	sc.Step(`^cada item do body da resposta tem "([^"]+)": "([^"]*)"$`, assertEachItemHas(state))
+	sc.Step(`^cada item do body da resposta tem `+"`"+`"([^"]+)": "([^"]*)"`+"`"+`$`, assertEachItemHas(state))
 	sc.Step(`^o body da resposta contém um item com "([^"]+)": "([^"]*)"$`, assertAnyItemHas(state))
+	sc.Step(`^o body da resposta contém um item com `+"`"+`"([^"]+)": "([^"]*)"`+"`"+`$`, assertAnyItemHas(state))
 	sc.Step("^que uso o cabeçalho \"([^\"]+)\"$", useHeader(state))
 }
 

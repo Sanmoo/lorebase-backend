@@ -233,7 +233,7 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 				origin,
 			), nil
 		}
-		if request.QueryStringParameters["q"] != "" {
+		if path == "/games" || strings.HasSuffix(path, "/search") || request.QueryStringParameters["q"] != "" {
 			resp, handlerErr := gameHandler.HandleSearch(ctx, request, locale)
 			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 		}

@@ -156,7 +156,9 @@ type UpdateTrackingRequest struct {
 	MediaType        *string                `json:"mediaType,omitempty"`
 	Status           *string                `json:"status,omitempty"`
 	Rating           *int                   `json:"rating,omitempty"`
+	SeriesRating     *int                   `json:"seriesRating,omitempty"`
 	Review           *string                `json:"review,omitempty"`
+	SeriesReview     *string                `json:"seriesReview,omitempty"`
 	SelectedPlatform *string                `json:"selectedPlatform,omitempty"`
 	HoursPlayed      *float64               `json:"hoursPlayed,omitempty"`
 	SeasonRatings    []clients.SeasonRating `json:"seasonRatings,omitempty"`
@@ -184,11 +186,21 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "Invalid request body"), nil
 	}
 
+	// Merge rating/review: prefer modern field names, fall back to legacy aliases.
+	rating := req.Rating
+	if rating == nil {
+		rating = req.SeriesRating
+	}
+	review := req.Review
+	if review == nil {
+		review = req.SeriesReview
+	}
+
 	updateReq := clients.UpdateProgressRequest{
 		MediaType:        req.MediaType,
 		Status:           req.Status,
-		Rating:           req.Rating,
-		Review:           req.Review,
+		Rating:           rating,
+		Review:           review,
 		SelectedPlatform: req.SelectedPlatform,
 		HoursPlayed:      req.HoursPlayed,
 		SeasonRatings:    req.SeasonRatings,
@@ -196,8 +208,8 @@ func (h *TrackingHandler) HandleUpdate(ctx context.Context, request events.APIGa
 	// For series and movies, mirror `rating`/`review` into the legacy
 	// `seriesRating`/`seriesReview` aliases so existing clients keep working.
 	if req.MediaType == nil || !strings.EqualFold(*req.MediaType, "game") {
-		updateReq.SeriesRating = req.Rating
-		updateReq.SeriesReview = req.Review
+		updateReq.SeriesRating = rating
+		updateReq.SeriesReview = review
 	}
 
 	tracking, err := h.client.UpdateProgress(ctx, userID, mediaID, updateReq, authToken, locale)

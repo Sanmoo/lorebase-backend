@@ -12,12 +12,12 @@ Funcionalidade: Busca de Jogos via BFF
     E que o jogo "Stardew Valley" existe no catálogo
 
   Cenário: Buscar jogos por query
-    Quando faço `GET /games?q=Ha&page=1&limit=20`
+    Quando faço `GET /games?q=Had&page=1&limit=20`
     Então o status é `200`
     E o body da resposta contém:
     """
     {
-      "query": "Ha"
+      "query": "Had"
     }
     """
     E o body da resposta contém um item com `"title": "Hades"`
