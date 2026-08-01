@@ -9,6 +9,7 @@ import (
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"net/http"
 )
 
 func TestSearchSeriesUseCase_CacheOnly(t *testing.T) {
@@ -857,6 +858,101 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_EnrichmentAndSearchFail_Keeps
 	assert.Equal(t, "Breaking Bad - E01-dj smith", results[0].Title)
 	assert.Equal(t, "Breaking Bad - E01-dj smith", results[0].Series.Title)
 	assert.True(t, results[0].InCache)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDB404_DeletesCachedSeries(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("1396"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+			Localized: map[string]domain.LocalizedData{
+				"pt-BR": {Title: "Breaking Bad PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+			},
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+	// TMDB 404: item removed from TMDB (like QA seriesId=308197)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1396, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId("1396")).Return(nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	// fallback kept in the current response
+	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
+	assert.True(t, results[0].InCache)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBError_DoesNotDelete(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("1396"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+			Localized: map[string]domain.LocalizedData{
+				"pt-BR": {Title: "Breaking Bad PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+			},
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+	// 429 = temporary failure; must NOT delete
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1396, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusTooManyRequests})
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	mockRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheHitMissingLocale_DeleteFails_KeepsSearchAlive(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("1396"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+			Localized: map[string]domain.LocalizedData{
+				"pt-BR": {Title: "Breaking Bad PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+			},
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1396, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId("1396")).Return(assert.AnError)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
 }

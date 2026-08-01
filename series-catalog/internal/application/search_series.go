@@ -68,7 +68,15 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 
 		details, detailsErr := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, locale)
 		if detailsErr != nil {
-			fmt.Printf("[search_series] TMDB details failed for cached seriesId=%s locale=%s; keeping cached result: %v\n", series.SeriesId.String(), locale, detailsErr)
+			if isTmdbNotFound(detailsErr) {
+				if delErr := uc.repository.Delete(ctx, series.SeriesId); delErr != nil {
+					fmt.Printf("[search_series] cleanup delete failed for seriesId=%s: %v\n", series.SeriesId.String(), delErr)
+				} else {
+					fmt.Printf("[search_series] cached seriesId=%s removed from cache (TMDB 404); keeping cached result in current response\n", series.SeriesId.String())
+				}
+			} else {
+				fmt.Printf("[search_series] TMDB details failed for cached seriesId=%s locale=%s; keeping cached result: %v\n", series.SeriesId.String(), locale, detailsErr)
+			}
 			continue
 		}
 
