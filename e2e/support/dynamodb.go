@@ -302,38 +302,26 @@ func (d *DynamoHelper) SeedMovie(ctx context.Context, movieId, title, overview, 
 	return nil
 }
 
+// ClearMovieCatalog removes only the movie fixtures defined in testdata
+// (plus whatever a scenario seeded under those same keys). It deliberately
+// does NOT wipe the whole table: in QA the catalog may hold real backfilled
+// data that must survive E2E runs. Search scenarios are deterministic via
+// subset-match asserts and artificial queries, so a full wipe is unnecessary.
 func (d *DynamoHelper) ClearMovieCatalog(ctx context.Context) error {
 	if err := d.ensureClient(); err != nil {
 		return err
 	}
 
-	var lastKey map[string]types.AttributeValue
-	for {
-		out, err := d.client.Scan(ctx, &dynamodb.ScanInput{
-			TableName:            aws.String(d.cfg.MovieTableName),
-			ProjectionExpression: aws.String("PK,SK"),
-			ExclusiveStartKey:    lastKey,
-		})
-		if err != nil {
-			return fmt.Errorf("failed to scan movie table: %w", err)
+	for _, m := range testdata.TestMovies {
+		if _, err := d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: aws.String(d.cfg.MovieTableName),
+			Key: map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: "MOVIE#" + m.MovieID},
+				"SK": &types.AttributeValueMemberS{Value: "META#" + m.MovieID},
+			},
+		}); err != nil {
+			return fmt.Errorf("failed to delete movie fixture %q: %w", m.MovieID, err)
 		}
-
-		for _, item := range out.Items {
-			pk := item["PK"].(*types.AttributeValueMemberS).Value
-			sk := item["SK"].(*types.AttributeValueMemberS).Value
-			_, _ = d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-				TableName: aws.String(d.cfg.MovieTableName),
-				Key: map[string]types.AttributeValue{
-					"PK": &types.AttributeValueMemberS{Value: pk},
-					"SK": &types.AttributeValueMemberS{Value: sk},
-				},
-			})
-		}
-
-		if out.LastEvaluatedKey == nil {
-			break
-		}
-		lastKey = out.LastEvaluatedKey
 	}
 
 	return nil
@@ -778,60 +766,27 @@ func (d *DynamoHelper) SeedGame(ctx context.Context, g testdata.GameFixture) err
 	return nil
 }
 
+// ClearGameCatalog removes only the game fixtures defined in testdata
+// (plus whatever a scenario seeded under those same keys). It deliberately
+// does NOT wipe the whole table: in QA the catalog may hold real backfilled
+// data that must survive E2E runs.
 func (d *DynamoHelper) ClearGameCatalog(ctx context.Context) error {
 	if err := d.ensureClient(); err != nil {
 		return err
 	}
 
-	var items []map[string]types.AttributeValue
-	var lastKey map[string]types.AttributeValue
-	for {
-		out, err := d.client.Scan(ctx, &dynamodb.ScanInput{
-			TableName:         aws.String(d.cfg.GameTableName),
-			ExclusiveStartKey: lastKey,
-		})
-		if err != nil {
-			return fmt.Errorf("scan game catalog: %w", err)
-		}
-		items = append(items, out.Items...)
-		if len(out.LastEvaluatedKey) == 0 {
-			break
-		}
-		lastKey = out.LastEvaluatedKey
-	}
-	if len(items) == 0 {
-		return nil
-	}
-	for i := 0; i < len(items); i += 25 {
-		end := i + 25
-		if end > len(items) {
-			end = len(items)
-		}
-		chunk := items[i:end]
-		writes := make([]types.WriteRequest, 0, len(chunk))
-		for _, it := range chunk {
-			pk, _ := it["PK"].(*types.AttributeValueMemberS)
-			sk, _ := it["SK"].(*types.AttributeValueMemberS)
-			if pk == nil || sk == nil {
-				continue
-			}
-			writes = append(writes, types.WriteRequest{
-				DeleteRequest: &types.DeleteRequest{
-					Key: map[string]types.AttributeValue{"PK": pk, "SK": sk},
-				},
-			})
-		}
-		if len(writes) == 0 {
-			continue
-		}
-		if _, err := d.client.BatchWriteItem(ctx, &dynamodb.BatchWriteItemInput{
-			RequestItems: map[string][]types.WriteRequest{
-				d.cfg.GameTableName: writes,
+	for _, g := range testdata.TestGames {
+		if _, err := d.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+			TableName: aws.String(d.cfg.GameTableName),
+			Key: map[string]types.AttributeValue{
+				"PK": &types.AttributeValueMemberS{Value: "GAME#" + g.GameID},
+				"SK": &types.AttributeValueMemberS{Value: "META#" + g.GameID},
 			},
 		}); err != nil {
-			return fmt.Errorf("batch delete games: %w", err)
+			return fmt.Errorf("failed to delete game fixture %q: %w", g.GameID, err)
 		}
 	}
+
 	return nil
 }
 

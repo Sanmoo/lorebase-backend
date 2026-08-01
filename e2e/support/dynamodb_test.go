@@ -2,11 +2,25 @@ package support
 
 import (
 	"context"
+	"os"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/lorebase/lorebase-backend/e2e/testdata"
 )
+
+func isLocalDynamoAvailable(ctx context.Context, d *DynamoHelper) bool {
+	timeoutCtx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+
+	if err := d.ensureClient(); err != nil {
+		return false
+	}
+	_, err := d.client.ListTables(timeoutCtx, &dynamodb.ListTablesInput{})
+	return err == nil
+}
 
 func TestSeedGameAndClearGameCatalog(t *testing.T) {
 	cfg := &Config{
@@ -17,6 +31,13 @@ func TestSeedGameAndClearGameCatalog(t *testing.T) {
 	d := NewDynamoHelper(cfg)
 
 	ctx := context.Background()
+
+	// Skip if DynamoDB Local is not available (same convention as the service
+	// integration tests). This test exercises local seed/cleanup helpers and
+	// must not fail QA E2E runs, which target AWS.
+	if os.Getenv("FORCE_DYNAMODB_LOCAL") == "" && !isLocalDynamoAvailable(ctx, d) {
+		t.Skip("DynamoDB Local is not available. Set FORCE_DYNAMODB_LOCAL=1 to force run or start DynamoDB Local on port 8000")
+	}
 
 	if err := d.ClearGameCatalog(ctx); err != nil {
 		t.Fatalf("ClearGameCatalog precondition failed: %v", err)

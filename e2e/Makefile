@@ -19,7 +19,7 @@ test-e2e-local:
 
 test-e2e-qa:
 	@cd .. && . scripts/e2e-qa-env.sh && cd e2e && \
-		go test -v -count=1 ./...
+		go test -v -count=1 . ./steps
 
 test-e2e-scenario:
 	@if [ "$(ENV)" = "local" ]; then \
