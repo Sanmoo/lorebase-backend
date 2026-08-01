@@ -520,7 +520,7 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_EnrichesFromTMDB(t *testing.T
 	mockTmdb.AssertExpectations(t)
 }
 
-func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBFails(t *testing.T) {
+func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBFails_KeepsCachedResult(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)
 
@@ -537,13 +537,17 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBFails(t *testing.T) {
 	}
 
 	mockRepo.On("SearchByTitle", mock.Anything, query, 1).Return(cachedSeries, nil)
+	// TMDB details 404s (item removed from TMDB, like QA seriesId=308197)
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1396, "en-US").Return(nil, assert.AnError)
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
 	results, err := uc.Execute(context.Background(), query, 1, "en-US")
-	assert.Error(t, err)
-	assert.Nil(t, results)
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Breaking Bad", results[0].Title)
+	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
+	assert.True(t, results[0].InCache)
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
 }
@@ -718,7 +722,7 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_UsesNumericSeriesIDWhenTmdbID
 	mockTmdb.AssertExpectations(t)
 }
 
-func TestSearchSeriesUseCase_CacheHitMissingLocale_InvalidSeriesIDFails(t *testing.T) {
+func TestSearchSeriesUseCase_CacheHitMissingLocale_InvalidSeriesID_KeepsCachedResult(t *testing.T) {
 	mockRepo := new(MockSeriesRepository)
 	mockTmdb := new(MockTmdbClient)
 
@@ -738,8 +742,121 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_InvalidSeriesIDFails(t *testi
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
 	results, err := uc.Execute(context.Background(), query, 1, "en-US")
-	assert.Error(t, err)
-	assert.Nil(t, results)
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Breaking Bad", results[0].Title)
+	assert.Equal(t, "Breaking Bad", results[0].Series.Title)
+	assert.True(t, results[0].InCache)
 	mockTmdb.AssertNotCalled(t, "GetSeriesDetails", mock.Anything, mock.Anything, mock.Anything)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheHitMissingLocale_OneBrokenOneOk_KeepsBoth(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("308197"),
+			Title:    "Breaking Bad - E01-dj smith",
+			TmdbId:   "308197",
+			Localized: map[string]domain.LocalizedData{
+				"en-US": {Title: "Breaking Bad - E01-dj smith"},
+			},
+		},
+		{
+			SeriesId: domain.NewSeriesId("1396"),
+			Title:    "Breaking Bad",
+			TmdbId:   "1396",
+			Localized: map[string]domain.LocalizedData{
+				"en-US": {Title: "Breaking Bad EN", Description: "Desc EN", PosterUrl: "/en.jpg"},
+			},
+		},
+	}
+
+	// TMDB removed the first series (404, like QA seriesId=308197)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 308197, "pt-BR").Return(nil, assert.AnError)
+
+	details, err := domain.NewSeries(
+		domain.NewSeriesId("1396"),
+		"Breaking Bad PT",
+		"Desc PT",
+		domain.Genre("Drama"),
+		5,
+		"/pt.jpg",
+		"/pt-b.jpg",
+		"2008-01-20",
+		nil,
+		"1396",
+		"Ended",
+	)
+	assert.NoError(t, err)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1396, "pt-BR").Return(details, nil)
+	mockRepo.On("SaveLocalized", mock.Anything, domain.NewSeriesId("1396"), "pt-BR", domain.LocalizedData{
+		Title:       "Breaking Bad PT",
+		Description: "Desc PT",
+		PosterUrl:   "/pt.jpg",
+	}).Return(nil)
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
+	mockTmdb.On("SearchSeries", mock.Anything, query, "pt-BR").Return([]ports.TmdbSearchResult{
+		{Id: 999, Title: "Fresh From TMDB", Description: "New", Genre: "Drama"},
+	}, nil)
+	mockRepo.On("Save", mock.Anything, mock.MatchedBy(func(s *domain.Series) bool {
+		return s.TmdbId == "999"
+	})).Return(nil)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	assert.NoError(t, err)
+	// one broken cached item must not kill the enriched one nor the TMDB fallback
+	assert.Len(t, results, 3)
+
+	byTitle := make(map[string]SearchResult, len(results))
+	for _, r := range results {
+		byTitle[r.Title] = r
+	}
+	broken, ok := byTitle["Breaking Bad - E01-dj smith"]
+	assert.True(t, ok, "broken cached item should still be returned with cached title")
+	assert.True(t, broken.InCache)
+	enriched, ok := byTitle["Breaking Bad PT"]
+	assert.True(t, ok, "enriched item should keep its localized title")
+	assert.True(t, enriched.InCache)
+	assert.Contains(t, byTitle, "Fresh From TMDB")
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
+}
+
+func TestSearchSeriesUseCase_CacheHitMissingLocale_EnrichmentAndSearchFail_KeepsCached(t *testing.T) {
+	mockRepo := new(MockSeriesRepository)
+	mockTmdb := new(MockTmdbClient)
+
+	query := "breaking bad"
+	cachedSeries := []*domain.Series{
+		{
+			SeriesId: domain.NewSeriesId("308197"),
+			Title:    "Breaking Bad - E01-dj smith",
+			TmdbId:   "308197",
+			Localized: map[string]domain.LocalizedData{
+				"en-US": {Title: "Breaking Bad - E01-dj smith"},
+			},
+		},
+	}
+
+	mockRepo.On("SearchByTitle", mock.Anything, query, 10).Return(cachedSeries, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 308197, "pt-BR").Return(nil, assert.AnError)
+	mockTmdb.On("SearchSeries", mock.Anything, query, "pt-BR").Return([]ports.TmdbSearchResult{}, assert.AnError)
+
+	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
+
+	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	assert.NoError(t, err)
+	assert.Len(t, results, 1)
+	assert.Equal(t, "Breaking Bad - E01-dj smith", results[0].Title)
+	assert.Equal(t, "Breaking Bad - E01-dj smith", results[0].Series.Title)
+	assert.True(t, results[0].InCache)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
 }

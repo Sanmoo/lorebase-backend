@@ -62,13 +62,14 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 
 		tmdbId, convErr := strconv.Atoi(tmdbIdStr)
 		if convErr != nil {
-			return nil, fmt.Errorf("locale %s could not be resolved for cached series: %v", locale, []string{key})
+			fmt.Printf("[search_series] invalid tmdbId=%q for cached seriesId=%s locale=%s; keeping cached result\n", tmdbIdStr, series.SeriesId.String(), locale)
+			continue
 		}
 
 		details, detailsErr := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, locale)
 		if detailsErr != nil {
-			fmt.Printf("[search_series] TMDB details failed for cached seriesId=%s locale=%s: %v\n", series.SeriesId.String(), locale, detailsErr)
-			return nil, fmt.Errorf("failed to resolve locale for cached results: %w", detailsErr)
+			fmt.Printf("[search_series] TMDB details failed for cached seriesId=%s locale=%s; keeping cached result: %v\n", series.SeriesId.String(), locale, detailsErr)
+			continue
 		}
 
 		ld := domain.LocalizedData{
@@ -77,7 +78,7 @@ func (uc *SearchSeriesUseCase) Execute(ctx context.Context, query string, limit 
 			PosterUrl:   details.PosterUrl,
 		}
 		if saveErr := uc.repository.SaveLocalized(ctx, series.SeriesId, locale, ld); saveErr != nil {
-			_, _, _, _ = fmt.Printf, series.SeriesId.String, locale, saveErr
+			fmt.Printf("[search_series] SaveLocalized error for seriesId=%s locale=%s: %v\n", series.SeriesId.String(), locale, saveErr)
 		}
 		series.SetLocalizedData(locale, details.Title, details.Description, details.PosterUrl)
 		series.ApplyLocale(locale)
