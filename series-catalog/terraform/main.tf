@@ -27,8 +27,8 @@ data "aws_caller_identity" "current" {}
 resource "aws_dynamodb_table" "series_catalog" {
   name         = "series-catalog-${terraform.workspace}"
   billing_mode = "PAY_PER_REQUEST"
-  hash_key       = "PK"
-  range_key      = "SK"
+  hash_key     = "PK"
+  range_key    = "SK"
 
   attribute {
     name = "PK"
@@ -116,6 +116,7 @@ resource "aws_iam_policy" "dynamodb_access" {
           "dynamodb:BatchGetItem",
           "dynamodb:GetItem",
           "dynamodb:PutItem",
+          "dynamodb:UpdateItem",
           "dynamodb:Query",
           "dynamodb:DeleteItem"
         ]
