@@ -142,7 +142,7 @@ func (c *HttpTmdbClient) SearchSeries(ctx context.Context, query string, locale 
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("TMDB API returned status %d", resp.StatusCode)
+		return nil, &ports.TmdbApiError{StatusCode: resp.StatusCode}
 	}
 
 	var tmdbResp tmdbSearchResponse
@@ -181,7 +181,7 @@ func (c *HttpTmdbClient) GetSeriesDetails(ctx context.Context, tmdbId int, local
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("TMDB API returned status %d", resp.StatusCode)
+		return nil, &ports.TmdbApiError{StatusCode: resp.StatusCode}
 	}
 
 	var details tmdbSeriesDetails

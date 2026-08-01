@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -137,6 +138,12 @@ func TestHttpTmdbClient_SearchSeries_Non200(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "401")
 	assert.Nil(t, results)
+
+	var apiErr *ports.TmdbApiError
+	assert.ErrorAs(t, err, &apiErr)
+	if assert.NotNil(t, apiErr) {
+		assert.Equal(t, http.StatusUnauthorized, apiErr.StatusCode)
+	}
 }
 
 func TestHttpTmdbClient_SearchSeries_WithJWT(t *testing.T) {
@@ -326,6 +333,12 @@ func TestHttpTmdbClient_GetSeriesDetails_Non200(t *testing.T) {
 	assert.Error(t, err)
 	assert.Contains(t, err.Error(), "404")
 	assert.Nil(t, series)
+
+	var apiErr *ports.TmdbApiError
+	assert.ErrorAs(t, err, &apiErr)
+	if assert.NotNil(t, apiErr) {
+		assert.Equal(t, http.StatusNotFound, apiErr.StatusCode)
+	}
 }
 
 func TestMapGenreIds(t *testing.T) {
