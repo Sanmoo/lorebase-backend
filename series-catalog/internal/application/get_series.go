@@ -46,6 +46,10 @@ func (uc *GetSeriesUseCase) Execute(ctx context.Context, id string, locale strin
 	if _, hasLocale := series.Localized[locale]; !hasLocale {
 		enriched, enrichErr := uc.refreshFromTmdb(ctx, id, locale)
 		if enrichErr != nil {
+			if errors.IsNotFound(enrichErr) {
+				// Orphan removed from TMDB; cache was deleted — serve cached data one last time.
+				return series, nil
+			}
 			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
 		}
 		return enriched, nil
@@ -136,6 +140,15 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 
 	details, err := uc.tmdbClient.GetSeriesDetails(ctx, tmdbId, locale)
 	if err != nil {
+		if isTmdbNotFound(err) {
+			sid := domain.NewSeriesId(seriesIdStr)
+			if delErr := uc.repository.Delete(ctx, sid); delErr != nil {
+				fmt.Printf("[get_series] cleanup delete failed for seriesId=%s: %v\n", seriesIdStr, delErr)
+			} else {
+				fmt.Printf("[get_series] cached seriesId=%s removed from cache (TMDB 404)\n", seriesIdStr)
+			}
+			return nil, errors.NewNotFound("series")
+		}
 		return nil, err
 	}
 

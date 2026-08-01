@@ -11,6 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/lorebase/lorebase-backend/series-catalog/internal/domain"
+	"github.com/lorebase/lorebase-backend/series-catalog/internal/ports"
+	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
+	"net/http"
 )
 
 func TestGetSeriesUseCase_CompleteAndFresh(t *testing.T) {
@@ -1763,4 +1766,209 @@ func TestGetSeriesUseCase_BackgroundTimeoutUsedInGoroutine(t *testing.T) {
 	// The goroutine fires with uc.backgroundTimeout. With 50ms, context expires quickly.
 	// The test verifies the goroutine doesn't panic and the main flow returns correctly.
 	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_LocaleMiss_TMDB404_DeletesAndReturnsCached(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "12345"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Original Title",
+		Description:   "Original description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Original", Description: "Descrição", PosterUrl: "http://poster-pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 12345, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "en-US")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "Original Title", result.Title) // cached, served one last time
+	mockRepo.AssertCalled(t, "Delete", mock.Anything, domain.NewSeriesId(id))
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_NotInCache_TMDB404_ReturnsNotFound(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(nil, errors.New("not found"))
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+
+	assert.Error(t, err)
+	assert.Nil(t, result)
+	assert.True(t, sharederrors.IsNotFound(err))
+	mockRepo.AssertCalled(t, "Delete", mock.Anything, domain.NewSeriesId(id))
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_Enrichment_TMDB404_DeletesAndReturnsCached(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	// TotalSeasons == 0 triggers NeedsMetadataEnrichment
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Cached Title",
+		TotalSeasons:  0,
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Cached Title", Description: "Desc", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(nil)
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "Cached Title", result.Title)
+	mockRepo.AssertCalled(t, "Delete", mock.Anything, domain.NewSeriesId(id))
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_StaleBackground_TMDB404_Deletes(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "123"
+
+	staleSeries := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Stale Series",
+		Description:   "Stale description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC().AddDate(0, 0, -31),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Stale Series", Description: "Stale description", PosterUrl: "http://poster.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(staleSeries, nil).Maybe()
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 123, mock.Anything).
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(nil).Maybe()
+
+	result, err := uc.Execute(ctx, id, "pt-BR")
+	time.Sleep(100 * time.Millisecond)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	mockRepo.AssertCalled(t, "Delete", mock.Anything, domain.NewSeriesId(id))
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_TMDB429_DoesNotDelete(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "12345"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Original Title",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Original", Description: "Descrição", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 12345, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusTooManyRequests})
+
+	result, err := uc.Execute(ctx, id, "en-US")
+
+	assert.Error(t, err) // today's hard error is preserved for non-404
+	assert.Nil(t, result)
+	mockRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_LocaleMiss_TMDB404_DeleteFails_StillServesCached(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	id := "12345"
+
+	series := &domain.Series{
+		SeriesId:      domain.NewSeriesId(id),
+		Title:         "Original Title",
+		Description:   "Original description",
+		Genre:         domain.GenreDrama,
+		TotalSeasons:  5,
+		PosterUrl:     "http://poster.jpg",
+		TmdbId:        id,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título Original", Description: "Descrição", PosterUrl: "http://poster-pt.jpg"},
+		},
+	}
+
+	mockRepo.On("GetById", mock.Anything, domain.NewSeriesId(id)).Return(series, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 12345, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	// cleanup delete fails: must only log, never fail the request
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(assert.AnError)
+
+	result, err := uc.Execute(ctx, id, "en-US")
+
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Equal(t, "Original Title", result.Title)
+	mockRepo.AssertExpectations(t)
+	mockTmdb.AssertExpectations(t)
 }
