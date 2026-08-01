@@ -11,7 +11,7 @@ Funcionalidade: Busca de Séries
   Cenário: Buscar série existente
     Dado que a série "Naruto" existe no catálogo
     E que uso o cabeçalho "Accept-Language: en-US"
-    Quando faço `GET /series?q=Naruto`
+    Quando faço `GET /series?q=Naruto&limit=50`
     Então o status é `200`
     E o body da resposta contém:
     """
