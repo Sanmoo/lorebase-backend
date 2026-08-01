@@ -1796,8 +1796,12 @@ func TestGetSeriesUseCase_LocaleMiss_TMDB404_DeletesAndReturnsCached(t *testing.
 		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
 	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(nil)
 
-	result, err := uc.Execute(ctx, id, "en-US")
-
+	var result *domain.Series
+	var err error
+	stdout := captureStdout(t, func() {
+		result, err = uc.Execute(ctx, id, "en-US")
+	})
+	assert.Contains(t, stdout, "[get_series] cached seriesId=12345 removed from cache (TMDB 404)")
 	assert.NoError(t, err)
 	assert.NotNil(t, result)
 	assert.Equal(t, "Original Title", result.Title) // cached, served one last time
@@ -1964,7 +1968,12 @@ func TestGetSeriesUseCase_LocaleMiss_TMDB404_DeleteFails_StillServesCached(t *te
 	// cleanup delete fails: must only log, never fail the request
 	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId(id)).Return(assert.AnError)
 
-	result, err := uc.Execute(ctx, id, "en-US")
+	var result *domain.Series
+	var err error
+	stdout := captureStdout(t, func() {
+		result, err = uc.Execute(ctx, id, "en-US")
+	})
+	assert.Contains(t, stdout, "[get_series] cleanup delete failed for seriesId=12345")
 
 	assert.NoError(t, err)
 	assert.NotNil(t, result)

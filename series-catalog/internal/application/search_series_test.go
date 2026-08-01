@@ -109,7 +109,12 @@ func TestSearchSeriesUseCase_CacheError(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 10, "pt-BR")
+	})
+	assert.Contains(t, stdout, "[search_series] SearchByTitle error")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Only from TMDB", results[0].Series.Title)
@@ -543,7 +548,12 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDBFails_KeepsCachedResult(t
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 1, "en-US")
+	})
+	assert.Contains(t, stdout, "[search_series] TMDB details failed for cached seriesId=1396")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Breaking Bad", results[0].Title)
@@ -589,7 +599,11 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_SaveLocalizedFails(t *testing
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	var results []SearchResult
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 1, "en-US")
+	})
+	assert.Contains(t, stdout, "[search_series] SaveLocalized error for seriesId=1396")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Breaking Bad EN", results[0].Title)
@@ -611,7 +625,12 @@ func TestSearchSeriesUseCase_TMDBFallbackSaveFails(t *testing.T) {
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 10, "pt-BR")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 10, "pt-BR")
+	})
+	assert.Contains(t, stdout, "[search_series] Save error for new series tmdbId=999")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Unknown Series", results[0].Title)
@@ -742,7 +761,12 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_InvalidSeriesID_KeepsCachedRe
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 1, "en-US")
+	})
+	assert.Contains(t, stdout, "[search_series] invalid tmdbId")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	assert.Equal(t, "Breaking Bad", results[0].Title)
@@ -886,7 +910,12 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_TMDB404_DeletesCachedSeries(t
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 1, "en-US")
+	})
+	assert.Contains(t, stdout, "[search_series] cached seriesId=1396 removed from cache (TMDB 404)")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	// fallback kept in the current response
@@ -950,7 +979,12 @@ func TestSearchSeriesUseCase_CacheHitMissingLocale_DeleteFails_KeepsSearchAlive(
 
 	uc := NewSearchSeriesUseCase(mockTmdb, mockRepo)
 
-	results, err := uc.Execute(context.Background(), query, 1, "en-US")
+	var results []SearchResult
+	var err error
+	stdout := captureStdout(t, func() {
+		results, err = uc.Execute(context.Background(), query, 1, "en-US")
+	})
+	assert.Contains(t, stdout, "[search_series] cleanup delete failed for seriesId=1396")
 	assert.NoError(t, err)
 	assert.Len(t, results, 1)
 	mockRepo.AssertExpectations(t)
