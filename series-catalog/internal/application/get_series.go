@@ -114,6 +114,10 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 				result[id] = enriched
 				continue
 			}
+			if errors.IsNotFound(enrichErr) {
+				// Orphan removed from TMDB; cache already deleted — omit from the grid.
+				continue
+			}
 			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
 		}
 

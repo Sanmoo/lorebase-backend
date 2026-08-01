@@ -1972,3 +1972,86 @@ func TestGetSeriesUseCase_LocaleMiss_TMDB404_DeleteFails_StillServesCached(t *te
 	mockRepo.AssertExpectations(t)
 	mockTmdb.AssertExpectations(t)
 }
+
+func TestGetSeriesUseCase_GetSeriesByIDs_LocaleMiss_TMDB404_Skips(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	ids := []string{"1", "2"}
+
+	// "1" lacks en-US (orphan path); "2" is a complete cache hit
+	series1 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Orphan",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Órfão", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+	series2 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("2"),
+		Title:         "Healthy",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"en-US": {Title: "Healthy", Description: "Desc EN", PosterUrl: "/en.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series1,
+		domain.NewSeriesId("2"): series2,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusNotFound})
+	mockRepo.On("Delete", mock.Anything, domain.NewSeriesId("1")).Return(nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, ids, "en-US")
+
+	assert.NoError(t, err)
+	assert.Len(t, result, 1)
+	_, ok := result["2"]
+	assert.True(t, ok)
+	mockRepo.AssertCalled(t, "Delete", mock.Anything, domain.NewSeriesId("1"))
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSeriesUseCase_GetSeriesByIDs_TMDB429_DoesNotDelete(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	ids := []string{"1"}
+
+	series1 := &domain.Series{
+		SeriesId:      domain.NewSeriesId("1"),
+		Title:         "Original Title",
+		TotalSeasons:  5,
+		LastUpdated:   time.Now().UTC(),
+		SchemaVersion: domain.CurrentSchemaVersion,
+		Localized: map[string]domain.LocalizedData{
+			"pt-BR": {Title: "Título PT", Description: "Desc PT", PosterUrl: "/pt.jpg"},
+		},
+	}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, mock.Anything).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series1,
+	}, nil)
+	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").
+		Return(nil, &ports.TmdbApiError{StatusCode: http.StatusTooManyRequests})
+
+	result, err := uc.GetSeriesByIDs(ctx, ids, "en-US")
+
+	assert.Error(t, err) // today's hard error is preserved for non-404
+	assert.Nil(t, result)
+	mockRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
+	mockTmdb.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
