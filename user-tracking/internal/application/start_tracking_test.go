@@ -12,6 +12,7 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
@@ -549,4 +550,147 @@ func TestStartTrackingUseCase_Execute_AllStatuses(t *testing.T) {
 			mockRepo.AssertExpectations(t)
 		})
 	}
+}
+
+func TestStartTrackingUseCase_Execute_WithRatingAndReview(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("game-456")
+	status := domain.TrackingStatusWantToPlay
+
+	rating := 9
+	review := "Combate fluido e história envolvente."
+	platform := "PC"
+	hours := 12.5
+	input := StartTrackingInput{
+		UserId:           userId,
+		MediaId:          mediaId,
+		MediaType:        valueobject.MediaTypeGame,
+		Status:           status,
+		SelectedPlatform: &platform,
+		HoursPlayed:      &hours,
+		Rating:           &rating,
+		Review:           &review,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeGame).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	var savedAgg *aggregate.UserMediaTracking
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Run(func(args mock.Arguments) {
+		savedAgg = args.Get(1).(*aggregate.UserMediaTracking)
+	}).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	require.NotNil(t, output)
+	require.NotNil(t, output.Tracking)
+	require.NotNil(t, output.Tracking.Rating)
+	assert.Equal(t, 9, *output.Tracking.Rating)
+	assert.Equal(t, review, output.Tracking.Review)
+	require.NotNil(t, output.Tracking.HoursPlayed)
+	assert.Equal(t, 12.5, *output.Tracking.HoursPlayed)
+	assert.Equal(t, "PC", output.Tracking.SelectedPlatform)
+
+	require.NotNil(t, savedAgg)
+	tracked := savedAgg.GetAllTracking()
+	require.Len(t, tracked, 1)
+	require.NotNil(t, tracked[0].Rating)
+	assert.Equal(t, 9, *tracked[0].Rating)
+	assert.Equal(t, review, tracked[0].Review)
+
+	// Domain events: added + rated + reviewed. UpdateGameFields also emits a
+	// REVIEWED event when game fields are set (unchanged from the update-progress
+	// flow), so the combined case yields 4 events total.
+	activityTypes := make([]event.ActivityType, 0)
+	for _, ev := range savedAgg.DomainEvents() {
+		if tac, ok := ev.(*event.TrackingActionCompleted); ok {
+			activityTypes = append(activityTypes, tac.ActivityType)
+		}
+	}
+	assert.Len(t, activityTypes, 4)
+	assert.Contains(t, activityTypes, event.ActivityTypeRated)
+	assert.Contains(t, activityTypes, event.ActivityTypeReviewed)
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestStartTrackingUseCase_Execute_InvalidRatingRejected(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("game-456")
+
+	rating := 11
+	input := StartTrackingInput{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeGame,
+		Status:    domain.TrackingStatusWantToPlay,
+		Rating:    &rating,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeGame).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "between 1 and 10")
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "Save")
+}
+
+func TestStartTrackingUseCase_Execute_ReviewOnly(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("series-456")
+
+	review := "Ótima obra."
+	input := StartTrackingInput{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeSeries,
+		Status:    domain.TrackingStatusWantToWatch,
+		Review:    &review,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	var savedAgg *aggregate.UserMediaTracking
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Run(func(args mock.Arguments) {
+		savedAgg = args.Get(1).(*aggregate.UserMediaTracking)
+	}).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	require.NotNil(t, output)
+	assert.Equal(t, review, output.Tracking.Review)
+	assert.Nil(t, output.Tracking.Rating)
+	require.NotNil(t, savedAgg)
+	// Exactly 2 events: added + reviewed (no Rated without rating).
+	activityTypes := make([]event.ActivityType, 0)
+	for _, ev := range savedAgg.DomainEvents() {
+		if tac, ok := ev.(*event.TrackingActionCompleted); ok {
+			activityTypes = append(activityTypes, tac.ActivityType)
+		}
+	}
+	assert.Len(t, activityTypes, 2)
+	assert.Contains(t, activityTypes, event.ActivityTypeReviewed)
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
 }

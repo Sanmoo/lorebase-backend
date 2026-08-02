@@ -33,6 +33,8 @@ type StartTrackingInput struct {
 	MediaTitle       string
 	SelectedPlatform *string  // Optional: only valid for games
 	HoursPlayed      *float64 // Optional: only valid for games
+	Rating           *int     // Optional: 1-10
+	Review           *string  // Optional: free text
 }
 
 type StartTrackingOutput struct {
@@ -87,6 +89,20 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 		// Re-fetch from the aggregate: StartTracking returns a pointer to the
 		// pre-slice entity, so mutations applied through the aggregate are not
 		// visible on the original pointer.
+		trackedMedia = agg.GetTrackingByMediaId(input.MediaId)
+	}
+
+	// Apply optional rating/review at creation time, mirroring the update
+	// progress flow (RateMedia/ReviewMedia emit Rated/Reviewed domain events).
+	if input.Rating != nil {
+		if err := agg.RateMedia(input.MediaId, *input.Rating, input.MediaTitle); err != nil {
+			return nil, err
+		}
+		trackedMedia = agg.GetTrackingByMediaId(input.MediaId)
+	}
+
+	if input.Review != nil {
+		agg.ReviewMedia(input.MediaId, *input.Review, input.MediaTitle)
 		trackedMedia = agg.GetTrackingByMediaId(input.MediaId)
 	}
 
