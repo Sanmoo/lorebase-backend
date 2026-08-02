@@ -795,3 +795,102 @@ func TestGetTrackingGame(t *testing.T) {
 	assert.Contains(t, resp.Body, `"hoursPlayed":32.25`)
 	repo.AssertExpectations(t)
 }
+
+func TestStartTrackingGameWithRatingAndReview(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	gameClient := new(mockCatalogClient)
+	withGameHandlerTestGlobals(t, repo, gameClient)
+
+	gameClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(nil, errors.NewNotFound("TrackedMedia"))
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"game-1","mediaType":"game","status":"WANT_TO_PLAY","selectedPlatform":"PC","hoursPlayed":12.5,"rating":9,"review":"Combate fluido."}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"rating":9`)
+	assert.Contains(t, resp.Body, `"review":"Combate fluido."`)
+	assert.Contains(t, resp.Body, `"hoursPlayed":12.5`)
+	assert.Contains(t, resp.Body, `"selectedPlatform":"PC"`)
+	repo.AssertExpectations(t)
+	gameClient.AssertExpectations(t)
+}
+
+func TestStartTrackingSeriesAcceptsLegacyAliases(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	seriesClient := new(mockCatalogClient)
+	previousSeriesClient := seriesCatalogClient
+	seriesCatalogClient = seriesClient
+	t.Cleanup(func() { seriesCatalogClient = previousSeriesClient })
+	withGameHandlerTestGlobals(t, repo, nil)
+
+	seriesClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("1396"), valueobject.MediaTypeSeries).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("1396"), valueobject.MediaTypeSeries).Return(nil, errors.NewNotFound("TrackedMedia"))
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"1396","mediaType":"SERIES","status":"WANT_TO_WATCH","seriesRating":8,"seriesReview":"Ótima obra."}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"rating":8`)
+	assert.Contains(t, resp.Body, `"review":"Ótima obra."`)
+	repo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+}
+
+func TestStartTrackingModernRatingWinsOverLegacy(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	gameClient := new(mockCatalogClient)
+	withGameHandlerTestGlobals(t, repo, gameClient)
+
+	gameClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(nil, errors.NewNotFound("TrackedMedia"))
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"game-1","mediaType":"game","status":"WANT_TO_PLAY","rating":5,"seriesRating":8}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"rating":5`)
+	assert.NotContains(t, resp.Body, `"rating":8`)
+	repo.AssertExpectations(t)
+	gameClient.AssertExpectations(t)
+}
+
+func TestStartTrackingRejectsInvalidRating(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	gameClient := new(mockCatalogClient)
+	withGameHandlerTestGlobals(t, repo, gameClient)
+
+	gameClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("game-1"), valueobject.MediaTypeGame).Return(nil, errors.NewNotFound("TrackedMedia"))
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"game-1","mediaType":"game","status":"WANT_TO_PLAY","rating":11}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, "rating")
+	repo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything)
+	gameClient.AssertExpectations(t)
+}

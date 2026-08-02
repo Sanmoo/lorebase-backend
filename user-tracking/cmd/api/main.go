@@ -507,6 +507,10 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		Status           string   `json:"status"`
 		SelectedPlatform *string  `json:"selectedPlatform"`
 		HoursPlayed      *float64 `json:"hoursPlayed"`
+		Rating           *int     `json:"rating"`
+		Review           *string  `json:"review"`
+		SeriesRating     *int     `json:"seriesRating"`
+		SeriesReview     *string  `json:"seriesReview"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
@@ -550,6 +554,19 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		Status:           status,
 		SelectedPlatform: body.SelectedPlatform,
 		HoursPlayed:      body.HoursPlayed,
+	}
+
+	// Merge rating/review: prefer modern field names, fall back to legacy
+	// aliases (same precedence as handleUpdateProgress).
+	if body.Rating != nil {
+		input.Rating = body.Rating
+	} else {
+		input.Rating = body.SeriesRating
+	}
+	if body.Review != nil {
+		input.Review = body.Review
+	} else {
+		input.Review = body.SeriesReview
 	}
 
 	output, err := startTrackingUseCase.Execute(ctx, input)
