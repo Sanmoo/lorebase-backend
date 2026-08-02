@@ -4,9 +4,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/http"
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/cucumber/godog"
 	"github.com/lorebase/lorebase-backend/e2e/support"
@@ -22,7 +24,7 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step("^faço `(GET|DELETE) ([^`]+)` com header \"([^:]+): ([^\"]+)\"$", httpDoWithHeader(state, client))
 	sc.Step("^o status é `(\\d+)`$", assertStatus(state))
 	sc.Step("^o body da resposta é:$", assertBodyExact(state))
-	sc.Step("^o body da resposta contém:$", assertBodyContains(state))
+	sc.Step("^o body da resposta contém:$", assertBodyContains(state, client))
 	sc.Step("^o body da resposta não contém o campo `([^`]+)`$", assertBodyDoesNotContainTopLevelField(state))
 	sc.Step("^obtenho o `([^`]+)` do primeiro item como `([^`]+)`$", extractFromFirstItem(state))
 	sc.Step("^obtenho o campo `([^`]+)` como `([^`]+)`$", extractTopLevelField(state))
@@ -31,8 +33,8 @@ func RegisterHTTPSteps(sc *godog.ScenarioContext, state *support.TestState, clie
 	sc.Step(`^o body da resposta contém (\d+) itens$`, assertBodyItemCount(state))
 	sc.Step(`^cada item do body da resposta tem "([^"]+)": "([^"]*)"$`, assertEachItemHas(state))
 	sc.Step(`^cada item do body da resposta tem `+"`"+`"([^"]+)": "([^"]*)"`+"`"+`$`, assertEachItemHas(state))
-	sc.Step(`^o body da resposta contém um item com "([^"]+)": "([^"]*)"$`, assertAnyItemHas(state))
-	sc.Step(`^o body da resposta contém um item com `+"`"+`"([^"]+)": "([^"]*)"`+"`"+`$`, assertAnyItemHas(state))
+	sc.Step(`^o body da resposta contém um item com "([^"]+)": "([^"]*)"$`, assertAnyItemHas(state, client))
+	sc.Step(`^o body da resposta contém um item com `+"`"+`"([^"]+)": "([^"]*)"`+"`"+`$`, assertAnyItemHas(state, client))
 	sc.Step("^que uso o cabeçalho \"([^\"]+)\"$", useHeader(state))
 }
 
@@ -54,11 +56,13 @@ func doRequest(state *support.TestState, client *support.HTTPClient, method, raw
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
 	resolvedPath = strings.ReplaceAll(resolvedPath, "<user>", client.UserID())
-	resp, err := client.Request(method, resolvedPath, body, state.GetHeaders())
+	headers := state.GetHeaders()
+	resp, err := client.Request(method, resolvedPath, body, headers)
 	if err != nil {
 		return err
 	}
 	state.LastResponse = resp
+	state.RecordRequest(method, resolvedPath, headers)
 	return nil
 }
 
@@ -68,11 +72,13 @@ func httpDoWithHeader(state *support.TestState, client *support.HTTPClient) func
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<second_user_id>", client.UserID2())
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<primary_user_id>", client.UserID())
 		resolvedPath = strings.ReplaceAll(resolvedPath, "<user>", client.UserID())
-		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, map[string]string{headerKey: headerValue})
+		headers := map[string]string{headerKey: headerValue}
+		resp, err := client.RequestWithHeaders(method, resolvedPath, nil, headers)
 		if err != nil {
 			return err
 		}
 		state.LastResponse = resp
+		state.RecordRequest(method, resolvedPath, headers)
 		return nil
 	}
 }
@@ -99,11 +105,13 @@ func doRequestWithJSONBody(state *support.TestState, client *support.HTTPClient,
 	if err := json.Unmarshal([]byte(resolvedBody), &bodyObj); err != nil {
 		return fmt.Errorf("failed to parse request body JSON: %w\n%s", err, body.Content)
 	}
-	resp, err := client.Request(method, resolvedPath, bodyObj, state.GetHeaders())
+	headers := state.GetHeaders()
+	resp, err := client.Request(method, resolvedPath, bodyObj, headers)
 	if err != nil {
 		return err
 	}
 	state.LastResponse = resp
+	state.RecordRequest(method, resolvedPath, headers)
 	return nil
 }
 
@@ -148,12 +156,54 @@ func assertBodyExact(state *support.TestState) func(ctx context.Context, body *g
 	}
 }
 
-func assertBodyContains(state *support.TestState) func(ctx context.Context, body *godog.DocString) error {
+const (
+	// readRetryAttempts and readRetryInterval bound how long a read assertion
+	// replays the last GET when just-written data is not visible yet
+	// (DynamoDB eventually-consistent reads can lag briefly).
+	readRetryAttempts = 20
+	readRetryInterval = 150 * time.Millisecond
+)
+
+// isReplayableRead reports whether the last request was a GET that can be
+// safely re-issued to wait out eventual-consistency lag.
+func isReplayableRead(state *support.TestState) bool {
+	return state.LastRequestMethod == http.MethodGet && state.LastRequestPath != ""
+}
+
+// retryReadAssertion replays the last GET request until match succeeds or the
+// retry budget is exhausted, returning the last match error.
+func retryReadAssertion(state *support.TestState, client *support.HTTPClient, match func(body []byte) error) error {
+	var lastErr error
+	for i := 0; i < readRetryAttempts; i++ {
+		time.Sleep(readRetryInterval)
+		resp, err := client.Request(http.MethodGet, state.LastRequestPath, nil, state.LastRequestHeaders)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		state.LastResponse = resp
+		if err := match(resp.Body); err != nil {
+			lastErr = err
+			continue
+		}
+		return nil
+	}
+	return lastErr
+}
+
+func assertBodyContains(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, body *godog.DocString) error {
 	return func(ctx context.Context, body *godog.DocString) error {
 		if state.LastResponse == nil {
 			return fmt.Errorf("no response available")
 		}
-		return support.AssertSubsetMatch(state.LastResponse.Body, []byte(resolveVars(body.Content, state)))
+		expected := []byte(resolveVars(body.Content, state))
+		err := support.AssertSubsetMatch(state.LastResponse.Body, expected)
+		if err == nil || !isReplayableRead(state) {
+			return err
+		}
+		return retryReadAssertion(state, client, func(body []byte) error {
+			return support.AssertSubsetMatch(body, expected)
+		})
 	}
 }
 
@@ -323,24 +373,38 @@ func assertEachItemHas(state *support.TestState) func(ctx context.Context, key, 
 	}
 }
 
-func assertAnyItemHas(state *support.TestState) func(ctx context.Context, key, value string) error {
+func assertAnyItemHas(state *support.TestState, client *support.HTTPClient) func(ctx context.Context, key, value string) error {
 	return func(ctx context.Context, key, value string) error {
 		if state.LastResponse == nil {
 			return fmt.Errorf("no response available")
 		}
-		var body struct {
-			Items []map[string]interface{} `json:"items"`
+		err := matchAnyItemHas(state, key, value)
+		if err == nil || !isReplayableRead(state) {
+			return err
 		}
-		if err := json.Unmarshal(state.LastResponse.Body, &body); err != nil {
-			return fmt.Errorf("body is not a list response: %w", err)
-		}
-		for _, item := range body.Items {
-			if v, ok := item[key]; ok && v == value {
-				return nil
-			}
-		}
-		return fmt.Errorf("no item with %q=%q in body: %s", key, value, state.LastResponse.String())
+		return retryReadAssertion(state, client, func(body []byte) error {
+			return matchAnyItemHasBytes(body, key, value)
+		})
 	}
+}
+
+func matchAnyItemHas(state *support.TestState, key, value string) error {
+	return matchAnyItemHasBytes(state.LastResponse.Body, key, value)
+}
+
+func matchAnyItemHasBytes(body []byte, key, value string) error {
+	var parsed struct {
+		Items []map[string]interface{} `json:"items"`
+	}
+	if err := json.Unmarshal(body, &parsed); err != nil {
+		return fmt.Errorf("body is not a list response: %w", err)
+	}
+	for _, item := range parsed.Items {
+		if v, ok := item[key]; ok && v == value {
+			return nil
+		}
+	}
+	return fmt.Errorf("no item with %q=%q in body: %s", key, value, string(body))
 }
 
 func resolveJSONPath(body interface{}, path string) (interface{}, error) {

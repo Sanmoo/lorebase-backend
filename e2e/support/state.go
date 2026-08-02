@@ -2,6 +2,9 @@ package support
 
 type TestState struct {
 	LastResponse        *APIResponse
+	LastRequestMethod   string
+	LastRequestPath     string
+	LastRequestHeaders  map[string]string
 	Data                map[string]string
 	CleanupKeys         []CleanupKey
 	S3CleanupObjects    []S3CleanupObject
@@ -47,11 +50,26 @@ func (s *TestState) TrackS3Cleanup(bucket, key string) {
 
 func (s *TestState) Reset() {
 	s.LastResponse = nil
+	s.LastRequestMethod = ""
+	s.LastRequestPath = ""
+	s.LastRequestHeaders = nil
 	s.Data = make(map[string]string)
 	s.CleanupKeys = make([]CleanupKey, 0)
 	s.S3CleanupObjects = make([]S3CleanupObject, 0)
 	s.LastTrackedSeriesID = ""
 	s.Headers = make(map[string]string)
+}
+
+// RecordRequest stores the last HTTP request so read assertions can replay it
+// when eventually-consistent reads need a bounded retry.
+func (s *TestState) RecordRequest(method, path string, headers map[string]string) {
+	s.LastRequestMethod = method
+	s.LastRequestPath = path
+	cloned := make(map[string]string, len(headers))
+	for k, v := range headers {
+		cloned[k] = v
+	}
+	s.LastRequestHeaders = cloned
 }
 
 func (s *TestState) SetHeader(key, value string) {

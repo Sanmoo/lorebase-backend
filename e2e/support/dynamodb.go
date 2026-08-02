@@ -475,6 +475,7 @@ func (d *DynamoHelper) ClearUserTracking(ctx context.Context, userId string) err
 	result, err := d.client.Query(ctx, &dynamodb.QueryInput{
 		TableName:              aws.String(d.cfg.TrackingTableName),
 		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :sk)"),
+		ConsistentRead:         aws.Bool(true),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":pk": &types.AttributeValueMemberS{Value: "USER#" + userId},
 			":sk": &types.AttributeValueMemberS{Value: "TRACKING#"},
