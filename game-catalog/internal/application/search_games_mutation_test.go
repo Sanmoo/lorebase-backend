@@ -56,6 +56,10 @@ func TestSearchGamesUseCase_CacheErrorLogsDiagnostic(t *testing.T) {
 	provider.On("SearchGames", mock.Anything, "q", 1, 5).Return([]ports.GameSearchResult{
 		{GameId: "1", Title: "P", IgdbId: "1"},
 	}, nil)
+	// The provider hit is persisted (cache-as-you-go).
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	out := captureStdout(t, func() {

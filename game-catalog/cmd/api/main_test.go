@@ -51,6 +51,10 @@ func (p *fakeProvider) GetGameDetails(ctx context.Context, providerGameId string
 	if p.detailsErr != nil {
 		return nil, p.detailsErr
 	}
+	if p.details == nil {
+		// No pre-seeded details means the upstream has no such game.
+		return nil, sharedErr.NewNotFound("Game")
+	}
 	return p.details, nil
 }
 
@@ -269,22 +273,49 @@ func TestHandleValidateReturnsExistsTrue(t *testing.T) {
 	repo := newFakeRepository()
 	g := newTestDomainGame(t, "1020", "Zelda")
 	repo.byID[g.GameId] = g
-	withGlobals(t, &fakeProvider{}, repo)
+	provider := &fakeProvider{}
+	withGlobals(t, provider, repo)
 
 	resp, err := handler(context.Background(), request("GET", "/validate", "mediaId=1020"))
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Contains(t, resp.Body, `"exists":true`)
+	// Fresh cache hit: the provider must not be consulted.
+	assert.Equal(t, 0, provider.detailsCalls)
 }
 
 func TestHandleValidateReturnsExistsFalse(t *testing.T) {
 	repo := newFakeRepository()
-	withGlobals(t, &fakeProvider{}, repo)
+	provider := &fakeProvider{}
+	withGlobals(t, provider, repo)
 
 	resp, err := handler(context.Background(), request("GET", "/validate", "mediaId=99999"))
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Contains(t, resp.Body, `"exists":false`)
+	// The provider was consulted and confirmed the game does not exist.
+	assert.Equal(t, 1, provider.detailsCalls)
+	assert.Equal(t, "99999", provider.lastProviderID)
+}
+
+// TestHandleValidateFallsBackToProvider pins the regression behind the
+// QA games-catalog bug: with an empty cache table, /validate must still
+// answer exists=true for a real game by consulting the provider (and
+// warm the cache), so user-tracking can create game tracking entries.
+func TestHandleValidateFallsBackToProvider(t *testing.T) {
+	game := newTestDomainGame(t, "113112", "Hades")
+	provider := &fakeProvider{details: game}
+	repo := newFakeRepository()
+	withGlobals(t, provider, repo)
+
+	resp, err := handler(context.Background(), request("GET", "/validate", "mediaId=113112"))
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"exists":true`)
+	assert.Equal(t, 1, provider.detailsCalls)
+	// The provider hit was persisted, warming the cache for later
+	// detail/batch lookups.
+	assert.NotNil(t, repo.byID[domain.NewGameId("113112")])
 }
 
 func TestHandleValidateRequiresMediaId(t *testing.T) {

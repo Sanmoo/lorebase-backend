@@ -122,22 +122,45 @@ func TestGetGameUseCase_CacheMissingProviderFailsPropagatesError(t *testing.T) {
 	provider.AssertExpectations(t)
 }
 
-func TestGetGameUseCase_CacheNotFoundShortCircuitsWithoutProvider(t *testing.T) {
+func TestGetGameUseCase_CacheNotFoundFallsBackToProvider(t *testing.T) {
+	repo := new(MockGameRepository)
+	provider := new(MockGameProvider)
+	uc := NewGetGameUseCase(repo, provider, 30)
+
+	id := "1020"
+	// A NotFound from the repository means "not cached yet" — the
+	// repository never persists negative entries. Treating it as
+	// authoritative would 404 every detail request on a cold/empty
+	// table forever, so the use case must consult the provider.
+	repo.On("GetById", mock.Anything, domain.NewGameId(id)).Return(nil, sharederrors.NewNotFound("Game"))
+	fresh := newTestGame(t, id, "Provider", time.Now().UTC())
+	provider.On("GetGameDetails", mock.Anything, id).Return(fresh, nil)
+	repo.On("Save", mock.Anything, fresh).Return(nil)
+
+	got, err := uc.Execute(context.Background(), id, "en-US")
+	require.NoError(t, err)
+	assert.Equal(t, "Provider", got.Title)
+	repo.AssertExpectations(t)
+	provider.AssertExpectations(t)
+}
+
+func TestGetGameUseCase_CacheNotFoundProviderNotFoundReturnsNotFound(t *testing.T) {
 	repo := new(MockGameRepository)
 	provider := new(MockGameProvider)
 	uc := NewGetGameUseCase(repo, provider, 30)
 
 	id := "1020"
 	repo.On("GetById", mock.Anything, domain.NewGameId(id)).Return(nil, sharederrors.NewNotFound("Game"))
+	// The upstream really has no such game: the typed NotFound from
+	// the provider must propagate so callers still see a clean 404.
+	provider.On("GetGameDetails", mock.Anything, id).Return(nil, sharederrors.NewNotFound("Game"))
 
 	got, err := uc.Execute(context.Background(), id, "en-US")
 	assert.Error(t, err)
 	assert.True(t, sharederrors.IsNotFound(err))
 	assert.Nil(t, got)
 	repo.AssertExpectations(t)
-	// The provider must not be touched when the cache already says the
-	// game does not exist.
-	provider.AssertNotCalled(t, "GetGameDetails", mock.Anything, mock.Anything)
+	provider.AssertExpectations(t)
 }
 
 func TestGetGameUseCase_SaveErrorAfterRefreshReturnsFresh(t *testing.T) {

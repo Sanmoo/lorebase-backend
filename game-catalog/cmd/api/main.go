@@ -236,17 +236,26 @@ func handleBatchGet(ctx context.Context, request events.APIGatewayV2HTTPRequest)
 }
 
 func handleValidate(ctx context.Context, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
-	if gamePortRepo == nil {
-		return httputil.ErrorResponseV2(http.StatusInternalServerError, "INTERNAL_ERROR", "repository not configured"), nil
-	}
 	params := parseQueryParams(request.RawQueryString)
 	mediaID := params["mediaId"]
 	if mediaID == "" {
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "query parameter 'mediaId' is required"), nil
 	}
 
-	_, err := gamePortRepo.GetById(ctx, domain.NewGameId(mediaID))
-	exists := err == nil
+	exists := false
+	if getGameUseCase != nil {
+		// Provider-aware existence check: a missing cache row falls back
+		// to the IGDB provider (and warms the cache), so a cold catalog
+		// table does not make every game look nonexistent. Any error
+		// (provider 404, provider outage) maps to exists=false, keeping
+		// the endpoint's contract: it never 5xxes for an unknown game.
+		_, err := getGameUseCase.Execute(ctx, mediaID, "")
+		exists = err == nil
+	} else if gamePortRepo != nil {
+		// No provider configured: fall back to the raw cache check.
+		_, err := gamePortRepo.GetById(ctx, domain.NewGameId(mediaID))
+		exists = err == nil
+	}
 
 	return jsonResponse(http.StatusOK, map[string]bool{"exists": exists})
 }

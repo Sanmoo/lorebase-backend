@@ -85,6 +85,16 @@ func (uc *SearchGamesUseCase) Execute(ctx context.Context, query string, page, l
 					continue
 				}
 				g.LastUpdated = now
+				// Cache-as-you-go: persist provider hits so the id
+				// materializes as a detail-able row (search and detail share
+				// the same id space). Ids already served from the cache are
+				// not overwritten. Save failures are tolerated: the result
+				// is still returned to the caller.
+				if _, exists := results[g.GameId.String()]; !exists {
+					if saveErr := uc.repository.Save(ctx, g); saveErr != nil {
+						fmt.Printf("[search_games] failed to cache provider result gameId=%s: %v\n", g.GameId.String(), saveErr)
+					}
+				}
 				add(g)
 			}
 		}

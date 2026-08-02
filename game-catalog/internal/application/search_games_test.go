@@ -43,6 +43,12 @@ func TestSearchGamesUseCase_CacheFallsBackToProvider(t *testing.T) {
 		{GameId: "2", Title: "Metroid Dread", IgdbId: "2"},
 	}
 	provider.On("SearchGames", mock.Anything, "metroid", 1, 5).Return(providerResults, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1" && g.Title == "Metroid Prime"
+	})).Return(nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "2" && g.Title == "Metroid Dread"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "metroid", 1, 5)
@@ -68,6 +74,11 @@ func TestSearchGamesUseCase_DedupesByGameId(t *testing.T) {
 		{GameId: "2", Title: "Provider New", IgdbId: "2"},
 	}
 	provider.On("SearchGames", mock.Anything, "zelda", 1, 10).Return(providerResults, nil)
+	// Only the id NOT already served from the cache is persisted;
+	// cached rows are never overwritten by a search.
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "2"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "zelda", 1, 10)
@@ -78,6 +89,7 @@ func TestSearchGamesUseCase_DedupesByGameId(t *testing.T) {
 	assert.Equal(t, "Cached One", got[0].Title)
 	// Second result is the new provider entry
 	assert.Equal(t, "Provider New", got[1].Title)
+	repo.AssertNumberOfCalls(t, "Save", 1)
 	repo.AssertExpectations(t)
 	provider.AssertExpectations(t)
 }
@@ -115,6 +127,9 @@ func TestSearchGamesUseCase_QueryStringAndPagePassedToProvider(t *testing.T) {
 	provider.On("SearchGames", mock.Anything, "halo", 3, 20).Return([]ports.GameSearchResult{
 		{GameId: "1", Title: "Halo"},
 	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "halo", 3, 20)
@@ -134,6 +149,9 @@ func TestSearchGamesUseCase_CacheErrorToleratedAndProviderUsed(t *testing.T) {
 	provider.On("SearchGames", mock.Anything, "q", 1, 5).Return([]ports.GameSearchResult{
 		{GameId: "1", Title: "Provider Only", IgdbId: "1"},
 	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "q", 1, 5)
@@ -194,6 +212,12 @@ func TestSearchGamesUseCase_ProviderSupplementsWhenCacheBelowLimit(t *testing.T)
 		{GameId: "2", Title: "Provider Two", IgdbId: "2"},
 		{GameId: "3", Title: "Provider Three", IgdbId: "3"},
 	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "2"
+	})).Return(nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "3"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "q", 1, 3)
@@ -217,6 +241,9 @@ func TestSearchGamesUseCase_ProviderSkipsEmptyIdAndTitle(t *testing.T) {
 		{GameId: "x", Title: "", IgdbId: "x"},
 		{GameId: "1", Title: "Valid", IgdbId: "1"},
 	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "q", 1, 5)
@@ -224,6 +251,31 @@ func TestSearchGamesUseCase_ProviderSkipsEmptyIdAndTitle(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "Valid", got[0].Title)
+	repo.AssertNumberOfCalls(t, "Save", 1)
+	repo.AssertExpectations(t)
+	provider.AssertExpectations(t)
+}
+
+func TestSearchGamesUseCase_ProviderSaveErrorTolerated(t *testing.T) {
+	// Persisting provider hits is best-effort: a Save failure must not
+	// degrade the search response.
+	repo := new(MockGameRepository)
+	provider := new(MockGameProvider)
+
+	repo.On("SearchByTitle", mock.Anything, "q", 5).Return([]*domain.Game{}, nil)
+	provider.On("SearchGames", mock.Anything, "q", 1, 5).Return([]ports.GameSearchResult{
+		{GameId: "1", Title: "Provider Only", IgdbId: "1"},
+	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(errors.New("dynamo error"))
+
+	uc := NewSearchGamesUseCase(repo, provider)
+	got, err := uc.Execute(context.Background(), "q", 1, 5)
+
+	require.NoError(t, err)
+	require.Len(t, got, 1)
+	assert.Equal(t, "Provider Only", got[0].Title)
 	repo.AssertExpectations(t)
 	provider.AssertExpectations(t)
 }
@@ -239,6 +291,9 @@ func TestSearchGamesUseCase_ProviderSkipsWhitespaceOnlyId(t *testing.T) {
 		{GameId: "   ", Title: "Whitespace Id", IgdbId: "ws"},
 		{GameId: "1", Title: "Valid", IgdbId: "1"},
 	}, nil)
+	repo.On("Save", mock.Anything, mock.MatchedBy(func(g *domain.Game) bool {
+		return g.GameId.String() == "1"
+	})).Return(nil)
 
 	uc := NewSearchGamesUseCase(repo, provider)
 	got, err := uc.Execute(context.Background(), "q", 1, 5)
@@ -246,6 +301,7 @@ func TestSearchGamesUseCase_ProviderSkipsWhitespaceOnlyId(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, got, 1)
 	assert.Equal(t, "Valid", got[0].Title)
+	repo.AssertNumberOfCalls(t, "Save", 1)
 	repo.AssertExpectations(t)
 	provider.AssertExpectations(t)
 }
