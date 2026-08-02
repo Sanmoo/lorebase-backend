@@ -137,13 +137,14 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID, m
 }
 
 // StartTracking starts tracking a media item for a user.
-// selectedPlatform is optional and only meaningful for game tracking.
-func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, authToken string, locale string) (*TrackedMedia, error) {
+// selectedPlatform and hoursPlayed are optional and only meaningful for game tracking.
+func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, hoursPlayed *float64, authToken string, locale string) (*TrackedMedia, error) {
 	reqBody := StartTrackingRequest{
 		MediaId:          mediaID,
 		MediaType:        mediaType,
 		Status:           status,
 		SelectedPlatform: selectedPlatform,
+		HoursPlayed:      hoursPlayed,
 	}
 	body, _ := json.Marshal(reqBody)
 
@@ -168,7 +169,10 @@ func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID,
 	return &tracking, nil
 }
 
-// UpdateProgress updates the progress of a tracked media item
+// UpdateProgress updates the progress of a tracked media item.
+// When req.MediaType is set it is propagated as a query parameter (same
+// pattern as GetTracking/DeleteTracking) so the downstream service can
+// locate the record without relying solely on the request body.
 func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, mediaID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedMedia, error) {
 	body, _ := json.Marshal(req)
 
@@ -180,7 +184,12 @@ func (c *UserTrackingClient) UpdateProgress(ctx context.Context, userID, mediaID
 		hdrs["Authorization"] = "Bearer " + authToken
 	}
 
-	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/tracking/"+mediaID, nil, body, hdrs)
+	queryParams := map[string]string{}
+	if req.MediaType != nil {
+		queryParams["mediaType"] = *req.MediaType
+	}
+
+	responseBody, err := c.lambdaClient.Invoke(ctx, c.serviceURL, http.MethodPut, "/tracking/"+mediaID, queryParams, body, hdrs)
 	if err != nil {
 		return nil, fmt.Errorf("failed to update progress: %w", err)
 	}

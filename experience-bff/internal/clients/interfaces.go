@@ -20,7 +20,7 @@ type GameCatalogGetter interface {
 type UserTrackingOperator interface {
 	ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*ListTrackingResponse, error)
 	GetTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) (*TrackedMedia, error)
-	StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, authToken string, locale string) (*TrackedMedia, error)
+	StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, hoursPlayed *float64, authToken string, locale string) (*TrackedMedia, error)
 	UpdateProgress(ctx context.Context, userID, mediaID string, req UpdateProgressRequest, authToken string, locale string) (*TrackedMedia, error)
 	DeleteTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) error
 }

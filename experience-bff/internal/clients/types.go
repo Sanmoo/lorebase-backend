@@ -59,10 +59,11 @@ type TrackedMedia struct {
 }
 
 type StartTrackingRequest struct {
-	MediaId          string  `json:"mediaId"`
-	MediaType        string  `json:"mediaType"`
-	Status           string  `json:"status"`
-	SelectedPlatform *string `json:"selectedPlatform,omitempty"`
+	MediaId          string   `json:"mediaId"`
+	MediaType        string   `json:"mediaType"`
+	Status           string   `json:"status"`
+	SelectedPlatform *string  `json:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64 `json:"hoursPlayed,omitempty"`
 }
 
 // UpdateProgressRequest is sent to the user-tracking service.

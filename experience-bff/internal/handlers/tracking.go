@@ -100,10 +100,11 @@ func (h *TrackingHandler) HandleGet(ctx context.Context, request events.APIGatew
 
 // CreateTrackingRequest represents a request to create tracking
 type CreateTrackingRequest struct {
-	MediaId          string  `json:"mediaId"`
-	MediaType        string  `json:"mediaType"`
-	Status           string  `json:"status"`
-	SelectedPlatform *string `json:"selectedPlatform,omitempty"`
+	MediaId          string   `json:"mediaId"`
+	MediaType        string   `json:"mediaType"`
+	Status           string   `json:"status"`
+	SelectedPlatform *string  `json:"selectedPlatform,omitempty"`
+	HoursPlayed      *float64 `json:"hoursPlayed,omitempty"`
 }
 
 // HandleCreate handles POST /tracking requests
@@ -137,7 +138,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		}
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, authToken, locale)
+	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, req.HoursPlayed, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}

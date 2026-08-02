@@ -26,7 +26,6 @@ import (
 	"github.com/lorebase/lorebase-backend/shared/pkg/logger"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/application"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
-	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/aggregate"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/infrastructure"
@@ -503,10 +502,11 @@ func parseMediaTypeParam(raw string) (valueobject.MediaType, bool) {
 
 func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	var body struct {
-		MediaId          string `json:"mediaId"`
-		MediaType        string `json:"mediaType"`
-		Status           string `json:"status"`
-		SelectedPlatform string `json:"selectedPlatform"`
+		MediaId          string   `json:"mediaId"`
+		MediaType        string   `json:"mediaType"`
+		Status           string   `json:"status"`
+		SelectedPlatform *string  `json:"selectedPlatform"`
+		HoursPlayed      *float64 `json:"hoursPlayed"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
@@ -544,23 +544,17 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 	startTrackingUseCase := application.NewStartTrackingUseCase(trackingRepo, catalogClient)
 
 	input := application.StartTrackingInput{
-		UserId:    valueobject.NewUserId(userId),
-		MediaId:   valueobject.NewMediaId(body.MediaId),
-		MediaType: mediaType,
-		Status:    status,
+		UserId:           valueobject.NewUserId(userId),
+		MediaId:          valueobject.NewMediaId(body.MediaId),
+		MediaType:        mediaType,
+		Status:           status,
+		SelectedPlatform: body.SelectedPlatform,
+		HoursPlayed:      body.HoursPlayed,
 	}
 
 	output, err := startTrackingUseCase.Execute(ctx, input)
 	if err != nil {
 		return mapErrorToResponse(err), nil
-	}
-	if mediaType == valueobject.MediaTypeGame && body.SelectedPlatform != "" {
-		output.Tracking.UpdateSelectedPlatform(body.SelectedPlatform)
-		agg := aggregate.NewUserMediaTracking(valueobject.NewUserId(userId))
-		agg.AddTracking(*output.Tracking)
-		if err := trackingRepo.Save(ctx, agg); err != nil {
-			return mapErrorToResponse(err), nil
-		}
 	}
 
 	trackingCache.InvalidateByUser(userId)

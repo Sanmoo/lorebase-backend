@@ -26,11 +26,13 @@ func NewStartTrackingUseCase(
 }
 
 type StartTrackingInput struct {
-	UserId     valueobject.UserId
-	MediaId    valueobject.MediaId
-	MediaType  valueobject.MediaType
-	Status     domain.TrackingStatus
-	MediaTitle string
+	UserId           valueobject.UserId
+	MediaId          valueobject.MediaId
+	MediaType        valueobject.MediaType
+	Status           domain.TrackingStatus
+	MediaTitle       string
+	SelectedPlatform *string  // Optional: only valid for games
+	HoursPlayed      *float64 // Optional: only valid for games
 }
 
 type StartTrackingOutput struct {
@@ -72,6 +74,21 @@ func (uc *StartTrackingUseCase) Execute(ctx context.Context, input StartTracking
 		input.Status,
 		input.MediaTitle,
 	)
+
+	// Apply optional game fields (selectedPlatform / hoursPlayed) at creation
+	// time, mirroring the update progress flow.
+	if input.SelectedPlatform != nil || input.HoursPlayed != nil {
+		if input.MediaType != valueobject.MediaTypeGame {
+			return nil, errors.NewValidation("selectedPlatform", "selectedPlatform and hoursPlayed are only valid for games")
+		}
+		if err := agg.UpdateGameFields(input.MediaId, input.SelectedPlatform, input.HoursPlayed, input.MediaTitle); err != nil {
+			return nil, err
+		}
+		// Re-fetch from the aggregate: StartTracking returns a pointer to the
+		// pre-slice entity, so mutations applied through the aggregate are not
+		// visible on the original pointer.
+		trackedMedia = agg.GetTrackingByMediaId(input.MediaId)
+	}
 
 	// Save aggregate (tracking + domain events)
 	if err := uc.repository.Save(ctx, agg); err != nil {

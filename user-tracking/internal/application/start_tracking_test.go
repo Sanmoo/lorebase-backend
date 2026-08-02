@@ -6,6 +6,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 
 	sharederrors "github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
@@ -388,6 +389,123 @@ func TestStartTrackingUseCase_Execute_SaveError(t *testing.T) {
 	assert.Contains(t, err.Error(), assert.AnError.Error())
 	mockClient.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
+}
+
+func TestStartTrackingUseCase_Execute_WithGameFields(t *testing.T) {
+	// Arrange
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("game-456")
+	status := domain.TrackingStatusWantToPlay
+
+	platform := "PC"
+	hours := 12.5
+	input := StartTrackingInput{
+		UserId:           userId,
+		MediaId:          mediaId,
+		MediaType:        valueobject.MediaTypeGame,
+		Status:           status,
+		SelectedPlatform: &platform,
+		HoursPlayed:      &hours,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeGame).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	var savedAgg *aggregate.UserMediaTracking
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Run(func(args mock.Arguments) {
+		savedAgg = args.Get(1).(*aggregate.UserMediaTracking)
+	}).Return(nil)
+
+	// Act
+	output, err := useCase.Execute(ctx, input)
+
+	// Assert
+	assert.NoError(t, err)
+	require.NotNil(t, output)
+	require.NotNil(t, output.Tracking)
+	require.NotNil(t, output.Tracking.HoursPlayed)
+	assert.Equal(t, 12.5, *output.Tracking.HoursPlayed)
+	assert.Equal(t, "PC", output.Tracking.SelectedPlatform)
+	require.NotNil(t, savedAgg)
+	tracked := savedAgg.GetAllTracking()
+	require.Len(t, tracked, 1)
+	require.NotNil(t, tracked[0].HoursPlayed)
+	assert.Equal(t, 12.5, *tracked[0].HoursPlayed)
+	assert.Equal(t, "PC", tracked[0].SelectedPlatform)
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestStartTrackingUseCase_Execute_GameFieldsRejectedForSeries(t *testing.T) {
+	// Arrange
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("series-456")
+
+	platform := "PC"
+	input := StartTrackingInput{
+		UserId:           userId,
+		MediaId:          mediaId,
+		MediaType:        valueobject.MediaTypeSeries,
+		Status:           domain.TrackingStatusWantToWatch,
+		SelectedPlatform: &platform,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeSeries).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+
+	// Act
+	output, err := useCase.Execute(ctx, input)
+
+	// Assert
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "only valid for games")
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "Save")
+}
+
+func TestStartTrackingUseCase_Execute_NegativeHoursRejected(t *testing.T) {
+	// Arrange
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("game-456")
+
+	hours := -1.0
+	input := StartTrackingInput{
+		UserId:      userId,
+		MediaId:     mediaId,
+		MediaType:   valueobject.MediaTypeGame,
+		Status:      domain.TrackingStatusWantToPlay,
+		HoursPlayed: &hours,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeGame).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+
+	// Act
+	output, err := useCase.Execute(ctx, input)
+
+	// Assert
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "non-negative")
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "Save")
 }
 
 func TestStartTrackingUseCase_Execute_AllStatuses(t *testing.T) {

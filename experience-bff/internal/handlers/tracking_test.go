@@ -83,7 +83,7 @@ func TestTrackingHandler_HandleList_InvalidPageParams(t *testing.T) {
 
 func TestTrackingHandler_HandleCreate_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), "tok", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), (*float64)(nil), "tok", "pt-BR").
 		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "m-1"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "SERIES"})
@@ -96,6 +96,26 @@ func TestTrackingHandler_HandleCreate_Success(t *testing.T) {
 	resp, err := h.HandleCreate(context.Background(), req, "pt-BR")
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+}
+
+func TestTrackingHandler_HandleCreate_WithHoursPlayed(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	hours := 10.0
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "GAME", "WANT_TO_PLAY", (*string)(nil), &hours, "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "m-1", MediaType: "GAME", HoursPlayed: &hours}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "GAME", Status: "WANT_TO_PLAY", HoursPlayed: &hours})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		Body: string(body),
+	}
+	resp, err := h.HandleCreate(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"hoursPlayed":10`)
+	mockClient.AssertExpectations(t)
 }
 
 func TestTrackingHandler_HandleCreate_NoUser(t *testing.T) {
@@ -144,7 +164,7 @@ func TestTrackingHandler_HandleCreate_MissingMediaType(t *testing.T) {
 
 func TestTrackingHandler_HandleCreate_ClientError(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), "", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "SERIES", "WANT_TO_WATCH", (*string)(nil), (*float64)(nil), "", "pt-BR").
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "SERIES"})
@@ -342,7 +362,7 @@ func TestTrackingHandler_internalError(t *testing.T) {
 func TestCreateTrackingGameDefaultsToWantToPlay(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	platform := "PC"
-	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "GAME", "WANT_TO_PLAY", &platform, "tok", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "GAME", "WANT_TO_PLAY", &platform, (*float64)(nil), "tok", "pt-BR").
 		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "1020", Status: "WANT_TO_PLAY"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "1020", MediaType: "GAME", SelectedPlatform: &platform})
@@ -360,7 +380,7 @@ func TestCreateTrackingGameDefaultsToWantToPlay(t *testing.T) {
 func TestCreateTrackingGamePassesSelectedPlatform(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
 	platform := "PlayStation 5"
-	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "game", "WANT_TO_PLAY", &platform, "", "pt-BR").
+	mockClient.On("StartTracking", mock.Anything, "u1", "1020", "game", "WANT_TO_PLAY", &platform, (*float64)(nil), "", "pt-BR").
 		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "1020"}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "1020", MediaType: "game", SelectedPlatform: &platform})

@@ -119,12 +119,55 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WATCHING", nil, "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WATCHING", nil, nil, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "m-1", result.MediaId)
 	assert.Equal(t, "SERIES", result.MediaType)
 	assert.Equal(t, "WATCHING", result.Status)
+}
+
+func TestUserTrackingClient_StartTracking_WithHoursPlayed(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/tracking", r.URL.Path)
+
+		var req StartTrackingRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		assert.Equal(t, "m-1", req.MediaId)
+		assert.Equal(t, "GAME", req.MediaType)
+		assert.Equal(t, "WANT_TO_PLAY", req.Status)
+		require.NotNil(t, req.SelectedPlatform)
+		assert.Equal(t, "Switch", *req.SelectedPlatform)
+		require.NotNil(t, req.HoursPlayed)
+		assert.Equal(t, 10.0, *req.HoursPlayed)
+
+		resp := TrackedMedia{
+			TrackingId:       "t-new",
+			MediaId:          "m-1",
+			MediaType:        "GAME",
+			Status:           "WANT_TO_PLAY",
+			SelectedPlatform: "Switch",
+			HoursPlayed:      req.HoursPlayed,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	platform := "Switch"
+	hours := 10.0
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, &hours, "token", "")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, "WANT_TO_PLAY", result.Status)
+	assert.Equal(t, "Switch", result.SelectedPlatform)
+	require.NotNil(t, result.HoursPlayed)
+	assert.Equal(t, 10.0, *result.HoursPlayed)
 }
 
 func TestUserTrackingClient_StartTracking_WithSelectedPlatform(t *testing.T) {
@@ -157,7 +200,7 @@ func TestUserTrackingClient_StartTracking_WithSelectedPlatform(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
 	platform := "PC"
-	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, nil, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "WANT_TO_PLAY", result.Status)
@@ -245,6 +288,39 @@ func TestUserTrackingClient_UpdateProgress(t *testing.T) {
 
 	status := "COMPLETED"
 	req := UpdateProgressRequest{Status: &status}
+	result, err := client.UpdateProgress(context.Background(), "user-1", "m-1", req, "token", "")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, "COMPLETED", result.Status)
+}
+
+func TestUserTrackingClient_UpdateProgress_WithMediaType(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/tracking/m-1", r.URL.Path)
+		assert.Equal(t, "GAME", r.URL.Query().Get("mediaType"))
+
+		var req UpdateProgressRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		require.NotNil(t, req.Status)
+		assert.Equal(t, "COMPLETED", *req.Status)
+
+		resp := TrackedMedia{
+			TrackingId: "t-1",
+			MediaId:    "m-1",
+			Status:     "COMPLETED",
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	status := "COMPLETED"
+	mediaType := "GAME"
+	req := UpdateProgressRequest{MediaType: &mediaType, Status: &status}
 	result, err := client.UpdateProgress(context.Background(), "user-1", "m-1", req, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
@@ -348,7 +424,7 @@ func TestUserTrackingClient_StartTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "INVALID", nil, "token", "")
+	_, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "INVALID", nil, nil, "token", "")
 	assert.Error(t, err)
 }
 
