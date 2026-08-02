@@ -119,7 +119,7 @@ func TestUserTrackingClient_StartTracking(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WATCHING", nil, nil, "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WATCHING", nil, nil, nil, nil, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "m-1", result.MediaId)
@@ -161,7 +161,7 @@ func TestUserTrackingClient_StartTracking_WithHoursPlayed(t *testing.T) {
 
 	platform := "Switch"
 	hours := 10.0
-	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, &hours, "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, &hours, nil, nil, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "WANT_TO_PLAY", result.Status)
@@ -200,7 +200,7 @@ func TestUserTrackingClient_StartTracking_WithSelectedPlatform(t *testing.T) {
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
 	platform := "PC"
-	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, nil, "token", "")
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", &platform, nil, nil, nil, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Equal(t, "WANT_TO_PLAY", result.Status)
@@ -424,7 +424,7 @@ func TestUserTrackingClient_StartTracking_Error(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	_, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "INVALID", nil, nil, "token", "")
+	_, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "INVALID", nil, nil, nil, nil, "token", "")
 	assert.Error(t, err)
 }
 
@@ -544,4 +544,79 @@ func TestUserTrackingClient_RateSeason_ReplaceExisting(t *testing.T) {
 	assert.Len(t, result.SeasonRatings, 2)
 	assert.Equal(t, 9, result.SeasonRatings[0].Rating)
 	assert.Equal(t, 7, result.SeasonRatings[1].Rating)
+}
+
+func TestUserTrackingClient_StartTracking_WithRatingAndReview(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, http.MethodPost, r.Method)
+		assert.Equal(t, "/tracking", r.URL.Path)
+
+		var req StartTrackingRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		require.NotNil(t, req.Rating)
+		assert.Equal(t, 9, *req.Rating)
+		require.NotNil(t, req.Review)
+		assert.Equal(t, "Combate fluido.", *req.Review)
+		require.NotNil(t, req.HoursPlayed)
+		assert.Equal(t, 12.5, *req.HoursPlayed)
+		// No legacy mirror for games.
+		assert.Nil(t, req.SeriesRating)
+		assert.Nil(t, req.SeriesReview)
+
+		resp := TrackedMedia{
+			TrackingId:  "t-new",
+			MediaId:     "m-1",
+			MediaType:   "GAME",
+			Status:      "WANT_TO_PLAY",
+			Rating:      req.Rating,
+			Review:      *req.Review,
+			HoursPlayed: req.HoursPlayed,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	hours := 12.5
+	rating := 9
+	review := "Combate fluido."
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "GAME", "WANT_TO_PLAY", nil, &hours, &rating, &review, "token", "")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	require.NotNil(t, result.Rating)
+	assert.Equal(t, 9, *result.Rating)
+}
+
+func TestUserTrackingClient_StartTracking_MirrorsLegacyAliasesForNonGame(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req StartTrackingRequest
+		json.NewDecoder(r.Body).Decode(&req)
+		require.NotNil(t, req.Rating)
+		assert.Equal(t, 8, *req.Rating)
+		require.NotNil(t, req.SeriesRating)
+		assert.Equal(t, 8, *req.SeriesRating)
+		require.NotNil(t, req.Review)
+		assert.Equal(t, "Ótima obra.", *req.Review)
+		require.NotNil(t, req.SeriesReview)
+		assert.Equal(t, "Ótima obra.", *req.SeriesReview)
+
+		resp := TrackedMedia{TrackingId: "t-new", MediaId: "m-1", MediaType: "SERIES", Rating: req.Rating}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusCreated)
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	rating := 8
+	review := "Ótima obra."
+	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WANT_TO_WATCH", nil, nil, &rating, &review, "token", "")
+	require.NoError(t, err)
+	require.NotNil(t, result)
 }

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 )
@@ -137,14 +138,23 @@ func (c *UserTrackingClient) GetTracking(ctx context.Context, userID, mediaID, m
 }
 
 // StartTracking starts tracking a media item for a user.
-// selectedPlatform and hoursPlayed are optional and only meaningful for game tracking.
-func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, hoursPlayed *float64, authToken string, locale string) (*TrackedMedia, error) {
+// selectedPlatform, hoursPlayed, rating and review are optional; the game
+// fields (selectedPlatform, hoursPlayed) are only meaningful for game tracking.
+func (c *UserTrackingClient) StartTracking(ctx context.Context, userID, mediaID, mediaType, status string, selectedPlatform *string, hoursPlayed *float64, rating *int, review *string, authToken string, locale string) (*TrackedMedia, error) {
 	reqBody := StartTrackingRequest{
 		MediaId:          mediaID,
 		MediaType:        mediaType,
 		Status:           status,
 		SelectedPlatform: selectedPlatform,
 		HoursPlayed:      hoursPlayed,
+		Rating:           rating,
+		Review:           review,
+	}
+	// Mirror modern names into legacy aliases for non-game media so legacy
+	// consumers of the downstream service keep working (same as HandleUpdate).
+	if !strings.EqualFold(mediaType, "game") {
+		reqBody.SeriesRating = rating
+		reqBody.SeriesReview = review
 	}
 	body, _ := json.Marshal(reqBody)
 

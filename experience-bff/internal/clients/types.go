@@ -64,6 +64,10 @@ type StartTrackingRequest struct {
 	Status           string   `json:"status"`
 	SelectedPlatform *string  `json:"selectedPlatform,omitempty"`
 	HoursPlayed      *float64 `json:"hoursPlayed,omitempty"`
+	Rating           *int     `json:"rating,omitempty"`
+	Review           *string  `json:"review,omitempty"`
+	SeriesRating     *int     `json:"seriesRating,omitempty"`
+	SeriesReview     *string  `json:"seriesReview,omitempty"`
 }
 
 // UpdateProgressRequest is sent to the user-tracking service.

@@ -138,7 +138,7 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		}
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, req.HoursPlayed, authToken, locale)
+	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, req.HoursPlayed, nil, nil, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}
