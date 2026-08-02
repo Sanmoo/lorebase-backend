@@ -105,6 +105,10 @@ type CreateTrackingRequest struct {
 	Status           string   `json:"status"`
 	SelectedPlatform *string  `json:"selectedPlatform,omitempty"`
 	HoursPlayed      *float64 `json:"hoursPlayed,omitempty"`
+	Rating           *int     `json:"rating,omitempty"`
+	Review           *string  `json:"review,omitempty"`
+	SeriesRating     *int     `json:"seriesRating,omitempty"`
+	SeriesReview     *string  `json:"seriesReview,omitempty"`
 }
 
 // HandleCreate handles POST /tracking requests
@@ -138,7 +142,17 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		}
 	}
 
-	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, req.HoursPlayed, nil, nil, authToken, locale)
+	// Merge rating/review: prefer modern field names, fall back to legacy aliases.
+	rating := req.Rating
+	if rating == nil {
+		rating = req.SeriesRating
+	}
+	review := req.Review
+	if review == nil {
+		review = req.SeriesReview
+	}
+
+	tracking, err := h.client.StartTracking(ctx, userID, req.MediaId, req.MediaType, req.Status, req.SelectedPlatform, req.HoursPlayed, rating, review, authToken, locale)
 	if err != nil {
 		return h.serviceError("start tracking failed", err), nil
 	}
