@@ -39,5 +39,9 @@ Funcionalidade: Busca de Jogos via BFF
     Então o status é `400`
 
   Cenário: Detalhe de jogo inexistente retorna 404
-    Quando faço `GET /games/99999`
+    # NB: 99999 is a real IGDB game ("Draw A Stickman: Episode 2"); the
+    # catalog falls back to IGDB on cache miss, so a non-seeded id that
+    # exists upstream must return 200. Use an id far beyond IGDB's id
+    # space so the provider answers empty (→ 404).
+    Quando faço `GET /games/999999999`
     Então o status é `404`
