@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/social-context/internal/domain/valueobject"
@@ -130,6 +131,69 @@ func TestIngestActivityUseCase_GameAndStartedPlaying(t *testing.T) {
 		MediaType:    valueobject.MediaTypeGame,
 		MediaTitle:   "Hades",
 		Metadata:     map[string]interface{}{"playtimeMinutes": 90},
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestIngestActivityUseCase_WithEventIdAndOccurredAt(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mediaId := valueobject.NewMediaId("game-1")
+	occurredAt := time.Date(2026, 8, 1, 12, 0, 0, 123456789, time.UTC)
+
+	mockRepo := &mockSocialRepository{
+		saveActivityEventFn: func(_ context.Context, event *entity.ActivityEvent) error {
+			if event.EventId.String() != "evt-dup-1" {
+				t.Errorf("expected eventId 'evt-dup-1', got '%s'", event.EventId.String())
+			}
+			if !event.CreatedAt.Equal(occurredAt) {
+				t.Errorf("expected createdAt %v, got %v", occurredAt, event.CreatedAt)
+			}
+			return nil
+		},
+	}
+
+	uc := NewIngestActivityUseCase(mockRepo)
+	err := uc.Execute(context.Background(), IngestActivityInput{
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeAddedToList,
+		MediaId:      mediaId,
+		MediaType:    valueobject.MediaTypeGame,
+		MediaTitle:   "Hades",
+		Metadata:     map[string]interface{}{"listName": "Quero jogar"},
+		EventId:      "evt-dup-1",
+		OccurredAt:   &occurredAt,
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
+
+func TestIngestActivityUseCase_WithEventIdOnlyGeneratesCreatedAt(t *testing.T) {
+	userId := valueobject.NewUserId("user-1")
+	mediaId := valueobject.NewMediaId("game-1")
+
+	mockRepo := &mockSocialRepository{
+		saveActivityEventFn: func(_ context.Context, event *entity.ActivityEvent) error {
+			if event.EventId.String() != "evt-2" {
+				t.Errorf("expected eventId 'evt-2', got '%s'", event.EventId.String())
+			}
+			if event.CreatedAt.IsZero() {
+				t.Error("expected createdAt to be set")
+			}
+			return nil
+		},
+	}
+
+	uc := NewIngestActivityUseCase(mockRepo)
+	err := uc.Execute(context.Background(), IngestActivityInput{
+		UserId:       userId,
+		ActivityType: valueobject.ActivityTypeCompleted,
+		MediaId:      mediaId,
+		MediaType:    valueobject.MediaTypeGame,
+		MediaTitle:   "Hades",
+		EventId:      "evt-2",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)

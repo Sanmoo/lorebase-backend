@@ -33,20 +33,53 @@ type TrackingActionCompleted struct {
 func NewTrackingActionCompleted(userId valueobject.UserId, activityType ActivityType,
 	mediaId valueobject.MediaId, mediaType valueobject.MediaType,
 	mediaTitle string, metadata map[string]interface{}) *TrackingActionCompleted {
+	return NewTrackingActionCompletedWithID(
+		uuid.New().String(),
+		time.Now().UTC(),
+		userId,
+		activityType,
+		mediaId,
+		mediaType,
+		mediaTitle,
+		metadata,
+	)
+}
+
+// NewTrackingActionCompletedWithID reconstructs an event with a fixed event ID
+// and occurrence time, used when replaying events from the outbox so retries
+// are idempotent downstream.
+func NewTrackingActionCompletedWithID(eventID string, occurredAt time.Time, userId valueobject.UserId, activityType ActivityType,
+	mediaId valueobject.MediaId, mediaType valueobject.MediaType,
+	mediaTitle string, metadata map[string]interface{}) *TrackingActionCompleted {
 	if metadata == nil {
 		metadata = make(map[string]interface{})
 	}
 	return &TrackingActionCompleted{
-		eventId:      uuid.New().String(),
+		eventId:      eventID,
 		UserId:       userId,
 		ActivityType: activityType,
 		MediaId:      mediaId,
 		MediaType:    mediaType,
 		MediaTitle:   mediaTitle,
 		Metadata:     metadata,
-		OccurredAt:   time.Now().UTC(),
+		OccurredAt:   occurredAt,
 	}
 }
 
 func (e *TrackingActionCompleted) EventId() string       { return e.eventId }
 func (e *TrackingActionCompleted) OccurredOn() time.Time { return e.OccurredAt }
+
+// IsValid reports whether the activity type is a known domain activity type.
+func (t ActivityType) IsValid() bool {
+	switch t {
+	case ActivityTypeStartedWatching,
+		ActivityTypeStartedPlaying,
+		ActivityTypeRated,
+		ActivityTypeReviewed,
+		ActivityTypeCompleted,
+		ActivityTypeDropped,
+		ActivityTypeAddedToList:
+		return true
+	}
+	return false
+}

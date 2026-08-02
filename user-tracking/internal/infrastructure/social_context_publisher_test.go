@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
@@ -46,6 +47,8 @@ func TestSocialContextPublisher_PublishTrackingActionCompleted(t *testing.T) {
 	assert.Equal(t, "media-1", gotBody["mediaId"])
 	assert.Equal(t, "SERIES", gotBody["mediaType"])
 	assert.Equal(t, "Series Title", gotBody["mediaTitle"])
+	assert.Equal(t, evt.EventId(), gotBody["eventId"])
+	assert.Equal(t, evt.OccurredOn().Format(time.RFC3339Nano), gotBody["occurredAt"])
 	metadata, ok := gotBody["metadata"].(map[string]interface{})
 	require.True(t, ok)
 	assert.Equal(t, "WANT_TO_WATCH", metadata["status"])

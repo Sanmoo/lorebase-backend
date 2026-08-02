@@ -15,6 +15,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aws/aws-lambda-go/events"
 	"github.com/aws/aws-lambda-go/lambda"
@@ -885,6 +886,8 @@ func handleIngestActivity(ctx context.Context, request events.APIGatewayV2HTTPRe
 		MediaType    string                 `json:"mediaType"`
 		MediaTitle   string                 `json:"mediaTitle"`
 		Metadata     map[string]interface{} `json:"metadata"`
+		EventId      string                 `json:"eventId"`
+		OccurredAt   string                 `json:"occurredAt"`
 	}
 
 	if err := json.Unmarshal([]byte(request.Body), &body); err != nil {
@@ -898,6 +901,14 @@ func handleIngestActivity(ctx context.Context, request events.APIGatewayV2HTTPRe
 		MediaType:    valueobject.MediaType(body.MediaType),
 		MediaTitle:   body.MediaTitle,
 		Metadata:     body.Metadata,
+		EventId:      body.EventId,
+	}
+	if body.OccurredAt != "" {
+		occurredAt, err := time.Parse(time.RFC3339Nano, body.OccurredAt)
+		if err != nil {
+			return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "Invalid occurredAt")
+		}
+		input.OccurredAt = &occurredAt
 	}
 
 	if err := ingestActivityUC.Execute(ctx, input); err != nil {

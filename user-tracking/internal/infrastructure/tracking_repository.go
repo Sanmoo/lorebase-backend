@@ -5,6 +5,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"log"
 	"time"
 
 	"github.com/aws/aws-sdk-go-v2/aws"
@@ -19,6 +20,17 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
+)
+
+const (
+	// outboxTTLSeconds bounds how long an undrained outbox record lives.
+	outboxTTLSeconds = 300
+	// publishMaxAttempts is how many times a single outbox event is published
+	// before giving up and leaving the record for a later drain.
+	publishMaxAttempts = 3
+	// publishAttemptTimeout bounds each publish attempt so retries fit within
+	// the Lambda timeout (the user_tracking_api lambda has a 10s limit).
+	publishAttemptTimeout = 2 * time.Second
 )
 
 type TrackingDynamoRepository struct {
@@ -40,16 +52,17 @@ func NewTrackingDynamoRepositoryWithPublisher(client sharedaws.DynamoDBClient, t
 }
 
 type outboxRecord struct {
-	PK        string `dynamodbav:"PK"`
-	SK        string `dynamodbav:"SK"`
-	EventId   string `dynamodbav:"eventId"`
-	EventType string `dynamodbav:"eventType"`
-	UserId    string `dynamodbav:"userId"`
-	MediaId   string `dynamodbav:"mediaId"`
-	MediaType string `dynamodbav:"mediaType"`
-	Metadata  string `dynamodbav:"metadata"`
-	CreatedAt string `dynamodbav:"createdAt"`
-	ExpiresAt int64  `dynamodbav:"expiresAt"`
+	PK         string `dynamodbav:"PK"`
+	SK         string `dynamodbav:"SK"`
+	EventId    string `dynamodbav:"eventId"`
+	EventType  string `dynamodbav:"eventType"`
+	UserId     string `dynamodbav:"userId"`
+	MediaId    string `dynamodbav:"mediaId"`
+	MediaType  string `dynamodbav:"mediaType"`
+	MediaTitle string `dynamodbav:"mediaTitle"`
+	Metadata   string `dynamodbav:"metadata"`
+	CreatedAt  string `dynamodbav:"createdAt"`
+	ExpiresAt  int64  `dynamodbav:"expiresAt"`
 }
 
 type trackingRecord struct {
@@ -560,12 +573,12 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 		return err
 	}
 
+	// Publish pending outbox events (the ones just written plus any stale ones
+	// from previous failed publishes). Never fail the Save on publish errors:
+	// the tracking is already committed, and the outbox records stay behind for
+	// a later drain (they expire via TTL).
 	if r.publisher != nil {
-		for _, dEvent := range agg.DomainEvents() {
-			if tac, ok := dEvent.(*event.TrackingActionCompleted); ok {
-				_ = r.publisher.PublishTrackingActionCompleted(ctx, tac)
-			}
-		}
+		r.drainOutbox(ctx, agg.UserId)
 	}
 
 	return nil
@@ -607,24 +620,148 @@ func (r *TrackingDynamoRepository) toOutboxRecord(userId valueobject.UserId, dEv
 			EventId:   dEvent.EventId(),
 			EventType: "UNKNOWN",
 			UserId:    userId.String(),
-			ExpiresAt: dEvent.OccurredOn().Unix() + 300,
+			ExpiresAt: dEvent.OccurredOn().Unix() + outboxTTLSeconds,
 		}
 	}
 
-	metaStr := fmt.Sprintf("%v", tac.Metadata)
+	metadataJSON, err := json.Marshal(tac.Metadata)
+	if err != nil {
+		metadataJSON = []byte("{}")
+	}
 
 	return outboxRecord{
-		PK:        fmt.Sprintf("USER#%s", userId.String()),
-		SK:        fmt.Sprintf("OUTBOX#%d#%s", dEvent.OccurredOn().UnixNano(), dEvent.EventId()),
-		EventId:   dEvent.EventId(),
-		EventType: string(tac.ActivityType),
-		UserId:    userId.String(),
-		MediaId:   tac.MediaId.String(),
-		MediaType: string(tac.MediaType),
-		Metadata:  metaStr,
-		CreatedAt: dEvent.OccurredOn().Format(time.RFC3339),
-		ExpiresAt: dEvent.OccurredOn().Unix() + 300,
+		PK:         fmt.Sprintf("USER#%s", userId.String()),
+		SK:         fmt.Sprintf("OUTBOX#%d#%s", dEvent.OccurredOn().UnixNano(), dEvent.EventId()),
+		EventId:    dEvent.EventId(),
+		EventType:  string(tac.ActivityType),
+		UserId:     userId.String(),
+		MediaId:    tac.MediaId.String(),
+		MediaType:  string(tac.MediaType),
+		MediaTitle: tac.MediaTitle,
+		Metadata:   string(metadataJSON),
+		CreatedAt:  dEvent.OccurredOn().Format(time.RFC3339Nano),
+		ExpiresAt:  dEvent.OccurredOn().Unix() + outboxTTLSeconds,
 	}
+}
+
+// toDomainEvent reconstructs a TrackingActionCompleted from a persisted outbox
+// record so the drain can republish it with its original event id and
+// occurrence time (making retries idempotent downstream).
+func (r outboxRecord) toDomainEvent() (*event.TrackingActionCompleted, error) {
+	activityType := event.ActivityType(r.EventType)
+	if !activityType.IsValid() {
+		return nil, fmt.Errorf("invalid outbox activity type: %q", r.EventType)
+	}
+	occurredAt, err := time.Parse(time.RFC3339Nano, r.CreatedAt)
+	if err != nil {
+		return nil, fmt.Errorf("invalid outbox created at %q: %w", r.CreatedAt, err)
+	}
+	metadata := make(map[string]interface{})
+	if r.Metadata != "" {
+		if err := json.Unmarshal([]byte(r.Metadata), &metadata); err != nil {
+			return nil, fmt.Errorf("invalid outbox metadata: %w", err)
+		}
+	}
+	return event.NewTrackingActionCompletedWithID(
+		r.EventId,
+		occurredAt,
+		valueobject.NewUserId(r.UserId),
+		activityType,
+		valueobject.NewMediaId(r.MediaId),
+		valueobject.MediaType(r.MediaType),
+		r.MediaTitle,
+		metadata,
+	), nil
+}
+
+// drainOutbox republishes pending outbox events for the user, deleting each
+// record once its publish succeeds. Failures are logged and the record is left
+// in place so a later Save can retry it (records also expire via TTL).
+func (r *TrackingDynamoRepository) drainOutbox(ctx context.Context, userId valueobject.UserId) {
+	records, err := r.listOutboxRecords(ctx, userId)
+	if err != nil {
+		log.Printf("user-tracking: failed to list outbox records for user %s: %v", userId.String(), err)
+		return
+	}
+	for _, rec := range records {
+		evt, err := rec.toDomainEvent()
+		if err != nil {
+			log.Printf("user-tracking: skipping unreadable outbox record %s: %v", rec.EventId, err)
+			continue
+		}
+		if err := r.publishWithRetry(ctx, evt); err != nil {
+			log.Printf("user-tracking: failed to publish outbox event %s: %v", rec.EventId, err)
+			continue
+		}
+		if err := r.deleteOutboxRecord(ctx, rec); err != nil {
+			log.Printf("user-tracking: failed to delete outbox record %s: %v", rec.EventId, err)
+		}
+	}
+}
+
+// listOutboxRecords returns the pending outbox records for the user. The query
+// is strongly consistent so a record written by the just-committed transaction
+// is always visible to the drain.
+func (r *TrackingDynamoRepository) listOutboxRecords(ctx context.Context, userId valueobject.UserId) ([]outboxRecord, error) {
+	input := &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		ConsistentRead:         aws.Bool(true),
+		KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :outboxPrefix)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":pk":           &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
+			":outboxPrefix": &types.AttributeValueMemberS{Value: "OUTBOX#"},
+		},
+	}
+	var records []outboxRecord
+	for {
+		result, err := r.client.Query(ctx, input)
+		if err != nil {
+			return nil, err
+		}
+		for _, item := range result.Items {
+			var rec outboxRecord
+			if err := attributevalue.UnmarshalMap(item, &rec); err != nil {
+				log.Printf("user-tracking: skipping malformed outbox record: %v", err)
+				continue
+			}
+			records = append(records, rec)
+		}
+		if len(result.LastEvaluatedKey) == 0 {
+			return records, nil
+		}
+		input.ExclusiveStartKey = result.LastEvaluatedKey
+	}
+}
+
+// publishWithRetry publishes the event, retrying transient failures with a
+// short backoff. Each attempt is bounded by publishAttemptTimeout so the whole
+// Save stays well under the Lambda timeout even if the downstream service is
+// slow to respond.
+func (r *TrackingDynamoRepository) publishWithRetry(ctx context.Context, evt *event.TrackingActionCompleted) error {
+	var err error
+	for attempt := 0; attempt < publishMaxAttempts; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 100 * time.Millisecond)
+		}
+		attemptCtx, cancel := context.WithTimeout(ctx, publishAttemptTimeout)
+		err = r.publisher.PublishTrackingActionCompleted(attemptCtx, evt)
+		cancel()
+		if err == nil {
+			return nil
+		}
+	}
+	return err
+}
+
+func (r *TrackingDynamoRepository) deleteOutboxRecord(ctx context.Context, rec outboxRecord) error {
+	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
+		TableName: aws.String(r.tableName),
+		Key: map[string]types.AttributeValue{
+			"PK": &types.AttributeValueMemberS{Value: rec.PK},
+			"SK": &types.AttributeValueMemberS{Value: rec.SK},
+		},
+	})
+	return err
 }
 
 func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingRecord {

@@ -12,7 +12,7 @@
 | **Causador upstream** | `POST /tracking` (BFF → `user-tracking` → publish p/ `social-context`) |
 | **Severidade** | Média — falha intermitente de 1 cenário E2E (1 em ~3 rodadas completas); evento de atividade some do feed sem erro visível |
 | **Data do report** | 2026-08-01 |
-| **Status** | **ABERTO** — sem fix; documentado para handoff |
+| **Status** | **RESOLVIDO** — fix `fix(user-tracking): drain outbox com retry + ingest idempotente` (ver seção "Resolução") |
 | **Contexto** | Descoberto durante validação do fix `fix(game-catalog): fall back to IGDB provider on cache miss` (commit `4baa5ba`) |
 
 ---
@@ -102,13 +102,40 @@ Fatos estruturais confirmados:
 - **Alternativa (retry inline)**: retry com backoff curto no publish antes de desistir (mantém 201 rápido? não — posterga o 201; avaliar). Continua sem garantia.
 - **Contrato**: considerar publicar via stream (DynamoDB Streams → EventBridge) em vez de chamada síncrona — mudança maior de arquitetura, fora do escopo imediato.
 
-## Como verificar o fix
+## Resolução (2026-08-01)
 
-1. `make test-unit` (root) — gates de coverage por módulo.
-2. `make test-integration` + `make test-mutation` (root; `MUTATION_JOBS=4`).
-3. `make test-e2e-qa` **3x consecutivas** — 77/77 nas três (era ~1 falha em 3 antes).
-4. Teste unitário novo obrigatório: `Save` com publisher com erro → comportamento esperado (log? retry? outbox consumido?); e ingest com `eventId` duplicado → não duplica evento.
-5. Deploy QA: `make deploy-qa-parallel` (default; fallback `make deploy-qa` se houver problema de ordenação).
+Fix implementado em duas frentes (TDD, gates 100% coverage em ambos os módulos):
+
+**1. `user-tracking` — publish com retry + drain do outbox (replay)**
+
+- `Save` agora chama `drainOutbox(ctx, userId)` após o commit da transação: query **fortemente consistente** (`ConsistentRead: true`) de `OUTBOX#` do usuário (garante visibilidade do registro recém-gravado), reconstrói o evento e publica com retry — 3 tentativas, backoff 100/200ms, cada tentativa limitada a 2s de timeout (`publishAttemptTimeout`) para caber no timeout de 10s do lambda `user_tracking_api` (o client HTTP compartilhado tem timeout de 5s; sem o limite por tentativa, 3 retries estourariam o lambda).
+- Sucesso → `DeleteItem` do registro; falha → log (`user-tracking: failed to publish outbox event ...`) e o registro permanece para um drain futuro (TTL 300s continua como último recurso).
+- O outbox deixou de ser write-only: qualquer `Save` subsequente do mesmo usuário republica eventos pendentes (recuperação sem infraestrutura nova).
+- `outboxRecord` agora persiste `mediaTitle` e `metadata` como JSON (antes era `fmt.Sprintf("%v", ...)` — inutilizável para replay). `CreatedAt` passou a RFC3339Nano (precisão do evento original, determinístico entre retries).
+- Novo construtor `event.NewTrackingActionCompletedWithID(eventID, occurredAt, ...)` para reconstrução com id/tempo originais + `event.ActivityType.IsValid()`.
+
+**2. Idempotência no ingest (`social-context` + publisher)**
+
+- `SocialContextPublisher` agora envia `eventId` e `occurredAt` (RFC3339Nano) no body do publish.
+- `IngestActivityInput` ganhou `EventId string` e `OccurredAt *time.Time` opcionais; `IngestActivityUseCase.Execute` os usa quando presentes. Como o SK do evento social é `EVENT#<createdAt>#<eventId>` com `createdAt` = `occurredAt` upstream (determinístico), um replay do mesmo evento cai no **mesmo SK** → `PutItem` sobrescreve → **sem duplicação**.
+- Handler `handleIngestActivity` parseia os campos opcionais (`occurredAt` inválido → 400 VALIDATION_ERROR). Backward compatible: clientes antigos (sem os campos) continuam gerando id próprio.
+
+**Trade-off escolhido**: drain no `Save` (retry-on-next-traffic) em vez de trigger periódica — zero infraestrutura nova; a janela residual é um evento cujo usuário nunca mais faz `Save` (TTL expira). Stream → EventBridge (plano original de `2026-05-16-social-features.md`) continua fora de escopo.
+
+### Verificação executada
+
+| Gate | Resultado |
+|---|---|
+| `make test-unit` (root, 8 módulos) | PASS — 100% coverage em todos, incl. testes novos (drain, retry, dedupe) |
+| `make test-mutation` (user-tracking) | PASS — 0.83 ≥ 0.70 |
+| `make test-mutation` (social-context) | PASS — 0.91 ≥ 0.90 |
+| `make test-integration` (root) | PASS — sem skips/falhas (DynamoDB Local) |
+| Builds `user-tracking` + `social-context` + `e2e` | PASS |
+| `make test-e2e-qa` (3x pós-deploy) | pendente da rodada pós-deploy — preencher após `make deploy-qa-parallel` |
+
+---
+
+## Documento original (handoff)
 
 ## Contexto
 

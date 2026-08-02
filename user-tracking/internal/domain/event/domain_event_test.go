@@ -71,6 +71,52 @@ func TestTrackingActionCompleted_OccurredOn(t *testing.T) {
 	assert.True(t, event.OccurredOn().Before(after) || event.OccurredOn().Equal(after))
 }
 
+func TestNewTrackingActionCompletedWithID(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	activityType := ActivityTypeStartedWatching
+	mediaId := valueobject.NewMediaId("media-456")
+	mediaType := valueobject.MediaTypeSeries
+	mediaTitle := "Test Series"
+	metadata := map[string]interface{}{"status": "WATCHING"}
+	occurredAt := time.Date(2026, 8, 1, 12, 0, 0, 123456789, time.UTC)
+
+	event := NewTrackingActionCompletedWithID("evt-42", occurredAt, userId, activityType, mediaId, mediaType, mediaTitle, metadata)
+
+	assert.Equal(t, "evt-42", event.EventId())
+	assert.Equal(t, occurredAt, event.OccurredOn())
+	assert.Equal(t, userId, event.UserId)
+	assert.Equal(t, activityType, event.ActivityType)
+	assert.Equal(t, mediaId, event.MediaId)
+	assert.Equal(t, mediaType, event.MediaType)
+	assert.Equal(t, mediaTitle, event.MediaTitle)
+	assert.Equal(t, metadata, event.Metadata)
+}
+
+func TestNewTrackingActionCompletedWithID_NilMetadata(t *testing.T) {
+	occurredAt := time.Now().UTC()
+	event := NewTrackingActionCompletedWithID("evt-7", occurredAt, valueobject.NewUserId("u"), ActivityTypeCompleted, valueobject.NewMediaId("m"), valueobject.MediaTypeMovie, "Title", nil)
+
+	assert.NotNil(t, event.Metadata)
+	assert.Empty(t, event.Metadata)
+}
+
+func TestActivityTypeIsValid(t *testing.T) {
+	valid := []ActivityType{
+		ActivityTypeStartedWatching,
+		ActivityTypeStartedPlaying,
+		ActivityTypeRated,
+		ActivityTypeReviewed,
+		ActivityTypeCompleted,
+		ActivityTypeDropped,
+		ActivityTypeAddedToList,
+	}
+	for _, at := range valid {
+		assert.True(t, at.IsValid(), "expected %q to be valid", at)
+	}
+	assert.False(t, ActivityType("").IsValid())
+	assert.False(t, ActivityType("UNKNOWN").IsValid())
+}
+
 func TestAllActivityTypes(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	mediaId := valueobject.NewMediaId("media-456")

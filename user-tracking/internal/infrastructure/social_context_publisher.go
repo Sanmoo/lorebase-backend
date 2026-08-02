@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"time"
 
 	sharedaws "github.com/lorebase/lorebase-backend/shared/pkg/aws"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/event"
@@ -31,6 +32,8 @@ func (p *SocialContextPublisher) PublishTrackingActionCompleted(ctx context.Cont
 		"mediaType":    string(evt.MediaType),
 		"mediaTitle":   evt.MediaTitle,
 		"metadata":     evt.Metadata,
+		"eventId":      evt.EventId(),
+		"occurredAt":   evt.OccurredOn().Format(time.RFC3339Nano),
 	})
 	if err != nil {
 		return fmt.Errorf("marshal tracking action: %w", err)

@@ -1027,16 +1027,51 @@ func (p *recordingPublisher) PublishTrackingActionCompleted(ctx context.Context,
 	return p.err
 }
 
+// flakyPublisher fails the first failTimes calls, then succeeds.
+type flakyPublisher struct {
+	calls     int
+	failTimes int
+}
+
+func (p *flakyPublisher) PublishTrackingActionCompleted(ctx context.Context, evt *event.TrackingActionCompleted) error {
+	p.calls++
+	if p.calls <= p.failTimes {
+		return stderrors.New("transient publish failure")
+	}
+	return nil
+}
+
+func outboxRecordFor(t *testing.T, repo *TrackingDynamoRepository, agg *aggregate.UserMediaTracking) outboxRecord {
+	t.Helper()
+	dEvent, ok := agg.DomainEvents()[0].(*event.TrackingActionCompleted)
+	require.True(t, ok)
+	return repo.toOutboxRecord(agg.UserId, dEvent)
+}
+
+func isOutboxDrainQuery(in *dynamodb.QueryInput) bool {
+	return in.ConsistentRead != nil && *in.ConsistentRead
+}
+
 func TestTrackingRepo_Save_PublishesTrackingActionAfterSuccessfulWrite(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	publisher := &recordingPublisher{}
-	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
 	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	rec := outboxRecordFor(t, repo, agg)
+	item, err := attributevalue.MarshalMap(rec)
+	require.NoError(t, err)
 
 	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
 		return len(in.TransactItems) == 2
 	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{item},
+	}, nil)
+	mc.On("DeleteItem", mock.Anything, mock.MatchedBy(func(in *dynamodb.DeleteItemInput) bool {
+		return in.Key["PK"].(*types.AttributeValueMemberS).Value == rec.PK && in.Key["SK"].(*types.AttributeValueMemberS).Value == rec.SK
+	})).Return(&dynamodb.DeleteItemOutput{}, nil)
 
 	require.NoError(t, repo.Save(context.Background(), agg))
 	assert.Equal(t, 1, publisher.calls)
@@ -1046,15 +1081,236 @@ func TestTrackingRepo_Save_PublishesTrackingActionAfterSuccessfulWrite(t *testin
 func TestTrackingRepo_Save_PublisherFailureDoesNotBreakTrackingWrite(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	publisher := &recordingPublisher{err: stderrors.New("social down")}
-	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher)
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	rec := outboxRecordFor(t, repo, agg)
+	item, err := attributevalue.MarshalMap(rec)
+	require.NoError(t, err)
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{item},
+	}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 3, publisher.calls)
+	mc.AssertNotCalled(t, "DeleteItem", mock.Anything, mock.Anything)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_QueryFailureDoesNotBreakTrackingWrite(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
 	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
 
 	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(nil, stderrors.New("query down"))
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 0, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DrainSkipsUnreadableOutboxRecord(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			{
+				"PK":        &types.AttributeValueMemberS{Value: "USER#u1"},
+				"SK":        &types.AttributeValueMemberS{Value: "OUTBOX#1#broken"},
+				"eventId":   &types.AttributeValueMemberS{Value: "broken"},
+				"eventType": &types.AttributeValueMemberS{Value: "ADDED_TO_LIST"},
+				"userId":    &types.AttributeValueMemberS{Value: "u1"},
+				"createdAt": &types.AttributeValueMemberS{Value: "not-a-timestamp"},
+			},
+		},
+	}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 0, publisher.calls)
+	mc.AssertNotCalled(t, "DeleteItem", mock.Anything, mock.Anything)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DrainSkipsMalformedOutboxRecord(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	// expiresAt with a string value cannot unmarshal into int64 → record skipped.
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{
+			{
+				"PK":        &types.AttributeValueMemberS{Value: "USER#u1"},
+				"SK":        &types.AttributeValueMemberS{Value: "OUTBOX#1#broken"},
+				"eventId":   &types.AttributeValueMemberS{Value: "broken"},
+				"eventType": &types.AttributeValueMemberS{Value: "ADDED_TO_LIST"},
+				"userId":    &types.AttributeValueMemberS{Value: "u1"},
+				"createdAt": &types.AttributeValueMemberS{Value: time.Now().UTC().Format(time.RFC3339Nano)},
+				"expiresAt": &types.AttributeValueMemberS{Value: "not-a-number"},
+			},
+		},
+	}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 0, publisher.calls)
+	mc.AssertNotCalled(t, "DeleteItem", mock.Anything, mock.Anything)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DeleteFailureDoesNotBreakSave(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	rec := outboxRecordFor(t, repo, agg)
+	item, err := attributevalue.MarshalMap(rec)
+	require.NoError(t, err)
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
+		Items: []map[string]types.AttributeValue{item},
+	}, nil)
+	mc.On("DeleteItem", mock.Anything, mock.Anything).Return(nil, stderrors.New("delete down"))
 
 	require.NoError(t, repo.Save(context.Background(), agg))
 	assert.Equal(t, 1, publisher.calls)
 	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_DrainPaginatesOutboxRecords(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	publisher := &recordingPublisher{}
+	repo := NewTrackingDynamoRepositoryWithPublisher(mc, "t", publisher).(*TrackingDynamoRepository)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.StartTracking(valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching, "Series")
+
+	rec := outboxRecordFor(t, repo, agg)
+	item, err := attributevalue.MarshalMap(rec)
+	require.NoError(t, err)
+	last := map[string]types.AttributeValue{"SK": &types.AttributeValueMemberS{Value: rec.SK}}
+
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return isOutboxDrainQuery(in) && in.ExclusiveStartKey == nil
+	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{item}, LastEvaluatedKey: last}, nil).Once()
+	mc.On("Query", mock.Anything, mock.MatchedBy(func(in *dynamodb.QueryInput) bool {
+		return isOutboxDrainQuery(in) && in.ExclusiveStartKey != nil
+	})).Return(&dynamodb.QueryOutput{Items: nil}, nil).Once()
+	mc.On("DeleteItem", mock.Anything, mock.Anything).Return(&dynamodb.DeleteItemOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	assert.Equal(t, 1, publisher.calls)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_publishWithRetry_SucceedsAfterTransientFailure(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	publisher := &flakyPublisher{failTimes: 1}
+	repo.publisher = publisher
+	evt := event.NewTrackingActionCompleted(valueobject.NewUserId("u1"), event.ActivityTypeCompleted, valueobject.NewMediaId("m1"), valueobject.MediaTypeSeries, "T", nil)
+
+	err := repo.publishWithRetry(context.Background(), evt)
+
+	require.NoError(t, err)
+	assert.Equal(t, 2, publisher.calls)
+}
+
+func TestTrackingRepo_publishWithRetry_AllAttemptsFail(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	publisher := &flakyPublisher{failTimes: 99}
+	repo.publisher = publisher
+	evt := event.NewTrackingActionCompleted(valueobject.NewUserId("u1"), event.ActivityTypeCompleted, valueobject.NewMediaId("m1"), valueobject.MediaTypeSeries, "T", nil)
+
+	err := repo.publishWithRetry(context.Background(), evt)
+
+	require.Error(t, err)
+	assert.Equal(t, 3, publisher.calls)
+}
+
+func TestTrackingRepo_toOutboxRecord_TrackingActionCompleted(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	userId := valueobject.NewUserId("u1")
+	occurredAt := time.Date(2026, 8, 1, 12, 0, 0, 123456789, time.UTC)
+	dEvent := event.NewTrackingActionCompletedWithID("evt-1", occurredAt, userId, event.ActivityTypeAddedToList, valueobject.NewMediaId("m1"), valueobject.MediaTypeGame, "Hades", map[string]interface{}{"status": "WANT_TO_PLAY", "listName": "Quero jogar"})
+
+	result := repo.toOutboxRecord(userId, dEvent)
+
+	assert.Equal(t, "USER#u1", result.PK)
+	assert.Equal(t, fmt.Sprintf("OUTBOX#%d#evt-1", occurredAt.UnixNano()), result.SK)
+	assert.Equal(t, "evt-1", result.EventId)
+	assert.Equal(t, "ADDED_TO_LIST", result.EventType)
+	assert.Equal(t, "u1", result.UserId)
+	assert.Equal(t, "m1", result.MediaId)
+	assert.Equal(t, "GAME", result.MediaType)
+	assert.Equal(t, "Hades", result.MediaTitle)
+	assert.Equal(t, `{"listName":"Quero jogar","status":"WANT_TO_PLAY"}`, result.Metadata)
+	assert.Equal(t, occurredAt.Format(time.RFC3339Nano), result.CreatedAt)
+	assert.Equal(t, occurredAt.Unix()+300, result.ExpiresAt)
+}
+
+func TestTrackingRepo_toOutboxRecord_MetadataMarshalError(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	userId := valueobject.NewUserId("u1")
+	dEvent := event.NewTrackingActionCompletedWithID("evt-1", time.Now().UTC(), userId, event.ActivityTypeRated, valueobject.NewMediaId("m1"), valueobject.MediaTypeMovie, "T", map[string]interface{}{"bad": make(chan int)})
+
+	result := repo.toOutboxRecord(userId, dEvent)
+
+	assert.Equal(t, "{}", result.Metadata)
+}
+
+func TestTrackingRepo_outboxRecord_toDomainEvent(t *testing.T) {
+	occurredAt := time.Date(2026, 8, 1, 12, 0, 0, 123456789, time.UTC)
+	rec := outboxRecord{
+		PK: "USER#u1", SK: "OUTBOX#1#evt-1", EventId: "evt-1", EventType: "ADDED_TO_LIST",
+		UserId: "u1", MediaId: "m1", MediaType: "GAME", MediaTitle: "Hades",
+		Metadata: "", CreatedAt: occurredAt.Format(time.RFC3339Nano), ExpiresAt: 0,
+	}
+
+	evt, err := rec.toDomainEvent()
+
+	require.NoError(t, err)
+	assert.Equal(t, "evt-1", evt.EventId())
+	assert.Equal(t, occurredAt, evt.OccurredOn())
+	assert.Equal(t, valueobject.NewUserId("u1"), evt.UserId)
+	assert.Equal(t, event.ActivityTypeAddedToList, evt.ActivityType)
+	assert.Equal(t, valueobject.NewMediaId("m1"), evt.MediaId)
+	assert.Equal(t, valueobject.MediaTypeGame, evt.MediaType)
+	assert.Equal(t, "Hades", evt.MediaTitle)
+	assert.Empty(t, evt.Metadata)
+}
+
+func TestTrackingRepo_outboxRecord_toDomainEvent_InvalidActivityType(t *testing.T) {
+	rec := outboxRecord{EventType: "UNKNOWN", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano)}
+	_, err := rec.toDomainEvent()
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_outboxRecord_toDomainEvent_InvalidCreatedAt(t *testing.T) {
+	rec := outboxRecord{EventType: "ADDED_TO_LIST", CreatedAt: "not-a-timestamp"}
+	_, err := rec.toDomainEvent()
+	assert.Error(t, err)
+}
+
+func TestTrackingRepo_outboxRecord_toDomainEvent_InvalidMetadata(t *testing.T) {
+	rec := outboxRecord{EventType: "ADDED_TO_LIST", CreatedAt: time.Now().UTC().Format(time.RFC3339Nano), Metadata: "not-json"}
+	_, err := rec.toDomainEvent()
+	assert.Error(t, err)
 }
 
 func TestTrackingRepo_Save_DoesNotPublishWhenWriteFails(t *testing.T) {
