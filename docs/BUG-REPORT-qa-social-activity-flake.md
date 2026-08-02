@@ -131,7 +131,29 @@ Fix implementado em duas frentes (TDD, gates 100% coverage em ambos os módulos)
 | `make test-mutation` (social-context) | PASS — 0.91 ≥ 0.90 |
 | `make test-integration` (root) | PASS — sem skips/falhas (DynamoDB Local) |
 | Builds `user-tracking` + `social-context` + `e2e` | PASS |
-| `make test-e2e-qa` (3x pós-deploy) | pendente da rodada pós-deploy — preencher após `make deploy-qa-parallel` |
+| `make test-e2e-qa` (3x consecutivas pós-deploy) | PASS — **77/77 nas três** (rodadas 2026-08-02 11:21/11:26/11:31 UTC) |
+| `make verify` (root, `MUTATION_JOBS=4`) | PASS — unit + integration + mutation em todos os módulos |
+
+### Flake adicional encontrado (pré-existente, fora do escopo do bug)
+
+Durante a verificação, a suíte QA falhou em 3 rodadas em **outros** cenários
+(`Listar tracking com pageSize personalizado`, `Stats refletem contagens`, `Atualizar
+plataforma escolhida` — 409). Causa raiz única, no harness de e2e (não no app):
+
+- Trackings criados via HTTP são gravados com SK tipado (`TRACKING#TYPE#id`), mas o
+  cleanup dos steps registrava só o SK legacy (`TRACKING#id`) → registros vazam entre
+  cenários (o `Before` hook limpava — mas com query **eventualmente consistente**, que
+  podia perder registros recém-escritos → 409 em POSTs seguintes, contagens erradas).
+- Leitura `GET /tracking` logo após writes lê de forma eventualmente consistente →
+  resposta pode não incluir itens recém-gravados (falha do cenário pageSize).
+
+Fix no harness (commit `1fecfc2`, módulo e2e, sem redeploy):
+`ClearUserTracking` com `ConsistentRead: true`; asserções de body (`contém` /
+`contém um item com`) re-executam o último GET com retry limitado (20×150ms),
+mesmo padrão dos helpers `waitForProfileActivity*` já existentes. Evidência
+empírica: scan da tabela `user-tracking-qa` mostrou os registros tipados
+vazados (`TRACKING#GAME#5678`, `TRACKING#MOVIE#603`, `TRACKING#SERIES#46260`)
+e POST manual reproduzindo o 409; após o fix, 4 rodadas consecutivas 77/77.
 
 ---
 
