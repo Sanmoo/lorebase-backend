@@ -62,6 +62,55 @@ Funcionalidade: Gerenciamento de Tracking de Jogos
     }
     """
 
+  Cenário: Adicionar jogo com nota, review e horas em uma única requisição
+    Quando faço `POST /tracking`
+    """
+    {
+      "mediaId": "<seededGame:Hades>",
+      "mediaType": "game",
+      "status": "WANT_TO_PLAY",
+      "selectedPlatform": "Switch",
+      "hoursPlayed": 12.5,
+      "rating": 9,
+      "review": "Combate fluido e história envolvente."
+    }
+    """
+    Então o status é `201`
+    E o body da resposta contém:
+    """
+    {
+      "mediaType": "GAME",
+      "status": "WANT_TO_PLAY",
+      "selectedPlatform": "Switch",
+      "hoursPlayed": 12.5,
+      "rating": 9,
+      "review": "Combate fluido e história envolvente."
+    }
+    """
+    Quando faço `GET /tracking/<seededGame:Hades>?mediaType=game`
+    Então o status é `200`
+    E o body da resposta contém:
+    """
+    {
+      "mediaType": "GAME",
+      "hoursPlayed": 12.5,
+      "rating": 9,
+      "review": "Combate fluido e história envolvente."
+    }
+    """
+
+  Cenário: Rejeitar nota inválida no create
+    Quando faço `POST /tracking`
+    """
+    {
+      "mediaId": "<seededGame:Hades>",
+      "mediaType": "game",
+      "status": "WANT_TO_PLAY",
+      "rating": 11
+    }
+    """
+    Então o status é `400`
+
   Cenário: Atualizar plataforma escolhida
     Dado que eu acompanho "Hades" como "WANT_TO_PLAY" com mediaType "game"
     Quando faço `PUT /tracking/<seededGame:Hades>?mediaType=game`

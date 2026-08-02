@@ -32,6 +32,30 @@ Funcionalidade: Gerenciamento de Tracking
     }
     """
 
+  Cenário: Adicionar série com nota e review em uma única requisição
+    Dado que a série "Naruto" existe no catálogo
+    Quando faço `POST /tracking`
+    """
+    {
+      "mediaId": "46260",
+      "mediaType": "SERIES",
+      "status": "WANT_TO_WATCH",
+      "seriesRating": 8,
+      "seriesReview": "Ótima obra."
+    }
+    """
+    Então o status é `201`
+    E o body da resposta contém:
+    """
+    {
+      "mediaId": "46260",
+      "mediaType": "SERIES",
+      "status": "WANT_TO_WATCH",
+      "rating": 8,
+      "review": "Ótima obra."
+    }
+    """
+
   Cenário: Atualizar status e avaliar série
     Dado que a série "Naruto" existe no catálogo
     E que eu acompanho "Naruto" como "WANT_TO_WATCH"
