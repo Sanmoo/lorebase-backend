@@ -71,6 +71,16 @@ data "terraform_remote_state" "game_catalog" {
   }
 }
 
+data "terraform_remote_state" "book_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "book-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 data "terraform_remote_state" "social_context" {
   backend   = "s3"
   workspace = terraform.workspace
@@ -182,6 +192,7 @@ resource "aws_lambda_function" "experience_bff_api" {
       RECOMMENDATION_URL   = data.terraform_remote_state.recommendation.outputs.lambda_function_url
       MOVIE_CATALOG_URL    = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       GAME_CATALOG_URL     = data.terraform_remote_state.game_catalog.outputs.lambda_function_url
+      BOOK_CATALOG_URL     = data.terraform_remote_state.book_catalog.outputs.lambda_function_url
       SOCIAL_CONTEXT_URL   = data.terraform_remote_state.social_context.outputs.lambda_function_url
     }
   }

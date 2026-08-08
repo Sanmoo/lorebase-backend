@@ -57,6 +57,16 @@ data "terraform_remote_state" "game_catalog" {
   }
 }
 
+data "terraform_remote_state" "book_catalog" {
+  backend   = "s3"
+  workspace = terraform.workspace
+  config = {
+    bucket = "lorebase-terraform-state-<aws-account-id>"
+    key    = "book-catalog/terraform.tfstate"
+    region = "us-east-1"
+  }
+}
+
 data "terraform_remote_state" "social_context" {
   backend   = "s3"
   workspace = terraform.workspace
@@ -302,6 +312,11 @@ data "aws_lambda_function" "game_catalog" {
   function_name = "game-catalog-api-${terraform.workspace}"
 }
 
+# Data source for BookCatalog Lambda (defined in book-catalog module's Terraform)
+data "aws_lambda_function" "book_catalog" {
+  function_name = "book-catalog-api-${terraform.workspace}"
+}
+
 # IAM Policy for invoking GameCatalog Lambda Function URL
 resource "aws_iam_policy" "game_catalog_invoke" {
   name        = "user-tracking-game-catalog-invoke-${terraform.workspace}"
@@ -331,6 +346,37 @@ resource "aws_iam_role_policy_attachment" "game_catalog_invoke" {
 resource "aws_iam_role_policy_attachment" "summary_worker_game_catalog_invoke" {
   role       = aws_iam_role.summary_worker_execution.name
   policy_arn = aws_iam_policy.game_catalog_invoke.arn
+}
+
+# IAM Policy for invoking BookCatalog Lambda Function URL
+resource "aws_iam_policy" "book_catalog_invoke" {
+  name        = "user-tracking-book-catalog-invoke-${terraform.workspace}"
+  description = "Policy for user-tracking Lambda to invoke BookCatalog Function URL"
+
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Effect = "Allow"
+        Action = [
+          "lambda:InvokeFunctionUrl",
+          "lambda:InvokeFunction"
+        ]
+        Resource = data.aws_lambda_function.book_catalog.arn
+      }
+    ]
+  })
+}
+
+# Attach policy to Lambda roles
+resource "aws_iam_role_policy_attachment" "book_catalog_invoke" {
+  role       = aws_iam_role.lambda_execution.name
+  policy_arn = aws_iam_policy.book_catalog_invoke.arn
+}
+
+resource "aws_iam_role_policy_attachment" "summary_worker_book_catalog_invoke" {
+  role       = aws_iam_role.summary_worker_execution.name
+  policy_arn = aws_iam_policy.book_catalog_invoke.arn
 }
 
 # CloudWatch Log Group for Lambda
@@ -432,6 +478,7 @@ resource "aws_lambda_function" "user_tracking_api" {
       SERIES_CATALOG_URL             = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       MOVIE_CATALOG_URL              = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       GAME_CATALOG_URL               = data.terraform_remote_state.game_catalog.outputs.lambda_function_url
+      BOOK_CATALOG_URL               = data.terraform_remote_state.book_catalog.outputs.lambda_function_url
       SOCIAL_CONTEXT_URL             = data.terraform_remote_state.social_context.outputs.lambda_function_url
       COGNITO_USER_POOL_ID           = var.frontend_cognito_user_pool_id
       COGNITO_CLIENT_ID              = var.frontend_cognito_client_id
@@ -447,6 +494,7 @@ resource "aws_lambda_function" "user_tracking_api" {
     aws_iam_role_policy_attachment.series_catalog_invoke,
     aws_iam_role_policy_attachment.movie_catalog_invoke,
     aws_iam_role_policy_attachment.game_catalog_invoke,
+    aws_iam_role_policy_attachment.book_catalog_invoke,
     aws_iam_role_policy_attachment.summary_refresh_queue_send,
     aws_cloudwatch_log_group.user_tracking
   ]
@@ -479,6 +527,7 @@ resource "aws_lambda_function" "summary_worker" {
       SERIES_CATALOG_URL             = data.terraform_remote_state.series_catalog.outputs.lambda_function_url
       MOVIE_CATALOG_URL              = data.terraform_remote_state.movie_catalog.outputs.lambda_function_url
       GAME_CATALOG_URL               = data.terraform_remote_state.game_catalog.outputs.lambda_function_url
+      BOOK_CATALOG_URL               = data.terraform_remote_state.book_catalog.outputs.lambda_function_url
       SUMMARY_REFRESH_QUEUE_URL      = aws_sqs_queue.summary_refresh.url
       SUMMARY_DEBOUNCE_SECONDS       = tostring(local.summary_debounce_seconds)
       SUMMARY_RECOMPUTE_LOCK_SECONDS = "120"
@@ -491,6 +540,7 @@ resource "aws_lambda_function" "summary_worker" {
     aws_iam_role_policy_attachment.summary_worker_series_catalog_invoke,
     aws_iam_role_policy_attachment.summary_worker_movie_catalog_invoke,
     aws_iam_role_policy_attachment.summary_worker_game_catalog_invoke,
+    aws_iam_role_policy_attachment.summary_worker_book_catalog_invoke,
     aws_iam_role_policy_attachment.summary_refresh_queue_consume,
     aws_cloudwatch_log_group.summary_worker
   ]

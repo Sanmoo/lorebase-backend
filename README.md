@@ -639,13 +639,14 @@ que a IAM Role de outro serviço possa invocá-lo. A Role precisa existir primei
 ```mermaid
 flowchart TD
     subgraph L0["Camada 0 — Foundation"]
+        GC["game-catalog"]
         SC["series-catalog"]
         MC["movie-catalog"]
         BC["book-catalog"]
     end
 
     subgraph L1["Camada 1 — Domain Contexts"]
-        UT["user-tracking<br/>lê: series-catalog, movie-catalog"]
+        UT["user-tracking<br/>lê: series-catalog, movie-catalog, game-catalog, book-catalog"]
         SX["social-context<br/>lê: user-tracking"]
     end
 
@@ -654,15 +655,17 @@ flowchart TD
     end
 
     subgraph L3["Camada 3 — BFF (Aggregator)"]
-        BFF["experience-bff<br/>lê: todos os 6 serviços"]
+        BFF["experience-bff<br/>lê: todos os 7 serviços"]
     end
 
+    GC --> UT
     SC --> UT
     MC --> UT
     BC --> UT
     BC --> BFF
     UT --> SX
     UT --> REC
+    GC --> BFF
     SC --> BFF
     MC --> BFF
     UT --> BFF
@@ -697,14 +700,15 @@ make deploy
 Isto executa internamente:
 
 ```
-make build-all          # Build todos os 8 serviços em paralelo
-make deploy-series-catalog    # Camada 0 — Foundation
-make deploy-book-catalog      # Camada 0 — Foundation
-deploy-user-tracking         # Camada 1 — Domain (lê series-catalog + movie-catalog + book-catalog)
-deploy-social-context        # Camada 1 — Domain (lê user-tracking)
-deploy-recommendation        # Camada 2 — Domain (lê user-tracking)
-deploy-experience-bff        # Camada 3 — BFF (lê todos)
-deploy-movie-catalog         # Camada 0 — Foundation (pode ser antes também)
+make build-all             # Build todos os 8 serviços em paralelo
+make deploy-game-catalog   # Camada 0 — Foundation
+make deploy-series-catalog # Camada 0 — Foundation
+make deploy-book-catalog   # Camada 0 — Foundation
+make deploy-user-tracking  # Camada 1 — Domain (lê series-catalog, movie-catalog, game-catalog, book-catalog)
+make deploy-movie-catalog  # Camada 0 — Foundation (pode ser antes também)
+make deploy-social-context # Camada 1 — Domain (lê user-tracking)
+make deploy-recommendation # Camada 2 — Domain (lê user-tracking)
+make deploy-experience-bff # Camada 3 — BFF (lê todos)
 ```
 
 #### B. Parallel Deploy (para updates após tudo já existir)
@@ -744,7 +748,19 @@ terraform apply -auto-approve -var="tmdb_api_key=$TMDB_API_KEY"
 cd ../..
 ```
 
-**3. Domain — user-tracking** (lê remote state de series-catalog e movie-catalog)
+**3. Foundation — book-catalog** (lê remote state de ninguém; requer `GOOGLE_BOOKS_API_KEY`)
+
+```bash
+cd book-catalog/terraform
+export TF_WORKSPACE=dev
+export GOOGLE_BOOKS_API_KEY=your_key
+terraform init
+terraform workspace select dev || terraform workspace new dev
+terraform apply -auto-approve -var="google_books_api_key=$GOOGLE_BOOKS_API_KEY"
+cd ../..
+```
+
+**4. Domain — user-tracking** (lê remote state de series-catalog, movie-catalog, game-catalog e book-catalog)
 
 ```bash
 cd user-tracking/terraform
@@ -759,7 +775,7 @@ terraform apply -auto-approve \
 cd ../..
 ```
 
-**4. Domain — social-context** (lê remote state de user-tracking)
+**5. Domain — social-context** (lê remote state de user-tracking)
 
 ```bash
 cd social-context/terraform
@@ -774,7 +790,7 @@ terraform apply -auto-approve \
 cd ../..
 ```
 
-**5. Domain — recommendation** (lê remote state de user-tracking)
+**6. Domain — recommendation** (lê remote state de user-tracking)
 
 ```bash
 cd recommendation/terraform
@@ -789,7 +805,7 @@ terraform apply -auto-approve \
 cd ../..
 ```
 
-**6. BFF — experience-bff** (lê remote state de TODOS os serviços acima)
+**7. BFF — experience-bff** (lê remote state de TODOS os serviços acima)
 
 ```bash
 cd experience-bff/terraform
