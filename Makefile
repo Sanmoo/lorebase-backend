@@ -1,6 +1,6 @@
-SERVICES := game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context
+SERVICES := game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context book-catalog
 ALL_MODULES := $(SERVICES) shared
-MUTATION_MODULES := shared game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context
+MUTATION_MODULES := shared game-catalog series-catalog user-tracking recommendation experience-bff movie-catalog social-context book-catalog
 MUTATION_JOBS ?= 2
 
 DYNAMODB_CONTAINER := dynamodb-local
@@ -8,7 +8,9 @@ DYNAMODB_PORT      := 8000
 DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
-TERRAFORM_DIRS     := $(addsuffix /terraform,$(SERVICES))
+# book-catalog has no terraform directory yet (issue 07 adds it); keep it
+# out of terraform-init-all until the deploy ticket lands.
+TERRAFORM_DIRS     := $(filter-out book-catalog/terraform,$(addsuffix /terraform,$(SERVICES)))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform-plugin-cache
 TF_TMPDIR          ?= $(CURDIR)/.tmp/terraform
 
@@ -38,6 +40,8 @@ test-unit:
 	cd movie-catalog && $(MAKE) test-unit
 	@echo "=== Running social-context unit tests ==="
 	cd social-context && $(MAKE) test-unit
+	@echo "=== Running book-catalog unit tests ==="
+	cd book-catalog && $(MAKE) test-unit
 
 # Run integration tests (requires DynamoDB Local)
 test-integration:
@@ -95,6 +99,9 @@ test/social-context:
 test/game-catalog:
 	cd game-catalog && $(MAKE) test-unit
 
+test/book-catalog:
+	cd book-catalog && $(MAKE) test-unit
+
 # Build specific service
 build/game-catalog:
 	$(MAKE) -C game-catalog build
@@ -117,6 +124,9 @@ build/movie-catalog:
 build/social-context:
 	$(MAKE) -C social-context build
 
+build/book-catalog:
+	$(MAKE) -C book-catalog build
+
 # Build all services
 build:
 	cd game-catalog && $(MAKE) build
@@ -126,6 +136,7 @@ build:
 	cd experience-bff && $(MAKE) build
 	cd movie-catalog && $(MAKE) build
 	cd social-context && $(MAKE) build
+	cd book-catalog && $(MAKE) build
 
 # Build all services in parallel (via make -j)
 build-all: $(addprefix build/,$(SERVICES))
@@ -243,6 +254,22 @@ dynamo-create-tables: dynamo-start
 		--billing-mode PAY_PER_REQUEST \
 		--global-secondary-indexes \
 			"[{\"IndexName\":\"followed-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"activity-by-user-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
+	@echo "=== Creating book-catalog-local table ==="
+	@aws dynamodb create-table --table-name book-catalog-local \
+		--attribute-definitions \
+			AttributeName=PK,AttributeType=S \
+			AttributeName=SK,AttributeType=S \
+			AttributeName=GSI1PK,AttributeType=S \
+			AttributeName=GSI1SK,AttributeType=S \
+			AttributeName=GSI2PK,AttributeType=S \
+			AttributeName=GSI2SK,AttributeType=S \
+		--key-schema \
+			AttributeName=PK,KeyType=HASH \
+			AttributeName=SK,KeyType=RANGE \
+		--billing-mode PAY_PER_REQUEST \
+		--global-secondary-indexes \
+			"[{\"IndexName\":\"genre-index\",\"KeySchema\":[{\"AttributeName\":\"GSI1PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI1SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"title-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== All tables ready ==="
 

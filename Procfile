@@ -5,3 +5,4 @@ bff:        cd experience-bff  && sam local start-api --env-vars env.json --port
 movie-cat:  cd movie-catalog   && sam local start-api --env-vars env.json --port 3004 --host 0.0.0.0
 social:     cd social-context  && sam local start-api --env-vars env.json --port 3005 --host 0.0.0.0
 game-cat:   cd game-catalog   && sam local start-api --env-vars env.json --port 3006 --host 0.0.0.0
+book-cat:   cd book-catalog   && sam local start-api --env-vars env.json --port 3007 --host 0.0.0.0

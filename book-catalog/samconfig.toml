@@ -1,0 +1,20 @@
+version = 0.1
+
+[default]
+[default.global.parameters]
+stack_name = "book-catalog-local"
+
+[default.build.parameters]
+cached = true
+parallel = true
+
+[default.validate.parameters]
+lint = true
+
+[default.local_start_api.parameters]
+warm_containers = "EAGER"
+port = 3007
+host = "127.0.0.1"
+
+[default.local_invoke.parameters]
+container_host = "localhost"
