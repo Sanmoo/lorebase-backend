@@ -167,3 +167,17 @@
   clears placeholder runtime values from `movie-catalog` items.
 - `scripts/dev-auth/local-dev.pem` — local dev-only Cognito JWT signing key
   used by SAM-local auth flows; never commit replacements of this file.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live as markdown files under `.scratch/<feature-slug>/` — one directory per feature, one file per ticket. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+The five canonical triage roles with default label strings (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`), recorded as `Status:` lines in issue files. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Multi-context — root `CONTEXT-MAP.md` pointing at one `CONTEXT.md` per service (bounded context); system-wide ADRs in `docs/adr/`, context-scoped ADRs in `<service>/docs/adr/`. See `docs/agents/domain.md`.
