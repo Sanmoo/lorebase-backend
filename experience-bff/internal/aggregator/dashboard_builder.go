@@ -66,6 +66,12 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		// new dashboard field names for MVP).
 		statuses = []string{"PLAYING", "WANT_TO_PLAY", "COMPLETED", "DROPPED"}
 	}
+	if strings.EqualFold(mediaType, "book") {
+		// Book media uses READING / WANT_TO_READ vocabulary. Results are mapped
+		// to the existing `watching` / `wantToWatch` response sections, same as
+		// the game case (the mapping-table refactor is deferred by the spec).
+		statuses = []string{"READING", "WANT_TO_READ", "COMPLETED", "DROPPED"}
+	}
 	for _, status := range statuses {
 		wg.Add(1)
 		go func(s string) {
@@ -90,9 +96,9 @@ func (b *DashboardBuilder) Build(ctx context.Context, userID string, pageSize in
 		}
 
 		switch result.status {
-		case "WATCHING", "PLAYING":
+		case "WATCHING", "PLAYING", "READING":
 			dashboard.Watching = result.section
-		case "WANT_TO_WATCH", "WANT_TO_PLAY":
+		case "WANT_TO_WATCH", "WANT_TO_PLAY", "WANT_TO_READ":
 			dashboard.WantToWatch = result.section
 		case "COMPLETED":
 			dashboard.Completed = result.section
