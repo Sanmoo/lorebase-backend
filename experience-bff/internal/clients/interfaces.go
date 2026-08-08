@@ -17,6 +17,11 @@ type GameCatalogGetter interface {
 	Get(ctx context.Context, gameID string, locale string) (*Game, error)
 }
 
+type BookCatalogGetter interface {
+	Search(ctx context.Context, query string, page, limit int, locale string) (*BookSearchResponse, error)
+	Get(ctx context.Context, bookID string, locale string) (*Book, error)
+}
+
 type UserTrackingOperator interface {
 	ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*ListTrackingResponse, error)
 	GetTracking(ctx context.Context, userID, mediaID, mediaType, authToken string, locale string) (*TrackedMedia, error)

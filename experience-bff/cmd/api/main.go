@@ -26,6 +26,7 @@ var (
 	recommendationClient *clients.RecommendationClient
 	socialClient         *clients.SocialClient
 	gameCatalogClient    *clients.GameCatalogClient
+	bookCatalogClient    *clients.BookCatalogClient
 
 	// Handlers
 	dashboardHandler      *handlers.DashboardHandler
@@ -35,6 +36,7 @@ var (
 	recommendationHandler *handlers.RecommendationHandler
 	socialHandler         *handlers.SocialHandler
 	gameHandler           *handlers.GameHandler
+	bookHandler           *handlers.BookHandler
 )
 
 func init() {
@@ -65,6 +67,7 @@ func init() {
 	recommendationURL := os.Getenv("RECOMMENDATION_URL")
 	socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL")
 	gameCatalogURL := os.Getenv("GAME_CATALOG_URL")
+	bookCatalogURL := os.Getenv("BOOK_CATALOG_URL")
 
 	// Initialize clients
 	if seriesCatalogURL != "" {
@@ -98,6 +101,10 @@ func init() {
 		gameCatalogClient = clients.NewGameCatalogClient(lambdaClient, gameCatalogURL)
 		gameHandler = handlers.NewGameHandler(gameCatalogClient, log)
 	}
+	if bookCatalogURL != "" {
+		bookCatalogClient = clients.NewBookCatalogClient(lambdaClient, bookCatalogURL)
+		bookHandler = handlers.NewBookHandler(bookCatalogClient, log)
+	}
 
 	log.Info("Dependencies initialized successfully", map[string]interface{}{
 		"seriesCatalogOK":  seriesCatalogClient != nil,
@@ -105,6 +112,7 @@ func init() {
 		"recommendationOK": recommendationClient != nil,
 		"socialOK":         socialClient != nil,
 		"gameCatalogOK":    gameCatalogClient != nil,
+		"bookCatalogOK":    bookCatalogClient != nil,
 	})
 }
 
@@ -239,6 +247,29 @@ func handler(ctx context.Context, request events.APIGatewayV2HTTPRequest) (event
 		}
 		request.PathParameters["id"] = strings.TrimPrefix(path, "/games/")
 		resp, handlerErr := gameHandler.HandleGet(ctx, request, locale)
+		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+	}
+
+	// Book routes
+	if strings.HasPrefix(path, "/books") {
+		if bookHandler == nil {
+			return middleware.ApplyCORSHeaders(
+				httputil.ErrorResponseV2(503, "SERVICE_UNAVAILABLE", "book catalog not configured"),
+				origin,
+			), nil
+		}
+		if method != "GET" {
+			return middleware.ApplyCORSHeaders(
+				httputil.ErrorResponseV2(http.StatusMethodNotAllowed, "METHOD_NOT_ALLOWED", "method not allowed"),
+				origin,
+			), nil
+		}
+		if path == "/books" || strings.HasSuffix(path, "/search") || request.QueryStringParameters["q"] != "" {
+			resp, handlerErr := bookHandler.HandleSearch(ctx, request, locale)
+			return middleware.ApplyCORSHeaders(resp, origin), handlerErr
+		}
+		request.PathParameters["id"] = strings.TrimPrefix(path, "/books/")
+		resp, handlerErr := bookHandler.HandleGet(ctx, request, locale)
 		return middleware.ApplyCORSHeaders(resp, origin), handlerErr
 	}
 

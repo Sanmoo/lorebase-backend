@@ -135,9 +135,12 @@ func (h *TrackingHandler) HandleCreate(ctx context.Context, request events.APIGa
 		return httputil.ErrorResponseV2(http.StatusBadRequest, "BAD_REQUEST", "missing mediaType"), nil
 	}
 	if req.Status == "" {
-		if strings.EqualFold(req.MediaType, "game") {
+		switch {
+		case strings.EqualFold(req.MediaType, "game"):
 			req.Status = "WANT_TO_PLAY"
-		} else {
+		case strings.EqualFold(req.MediaType, "book"):
+			req.Status = "WANT_TO_READ"
+		default:
 			req.Status = "WANT_TO_WATCH"
 		}
 	}

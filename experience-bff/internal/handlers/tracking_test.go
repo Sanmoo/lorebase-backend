@@ -118,6 +118,25 @@ func TestTrackingHandler_HandleCreate_WithHoursPlayed(t *testing.T) {
 	mockClient.AssertExpectations(t)
 }
 
+func TestTrackingHandler_HandleCreate_BookDefaultsToWantToRead(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mockClient.On("StartTracking", mock.Anything, "u1", "m-1", "book", "WANT_TO_READ", (*string)(nil), (*float64)(nil), (*int)(nil), (*string)(nil), "tok", "pt-BR").
+		Return(&clients.TrackedMedia{TrackingId: "t-1", MediaId: "m-1", MediaType: "BOOK", Status: "WANT_TO_READ"}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	body, _ := json.Marshal(CreateTrackingRequest{MediaId: "m-1", MediaType: "book"})
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		Body: string(body),
+	}
+	resp, err := h.HandleCreate(context.Background(), req, "pt-BR")
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"status":"WANT_TO_READ"`)
+	mockClient.AssertExpectations(t)
+}
+
 func TestTrackingHandler_HandleCreate_NoUser(t *testing.T) {
 	h := &TrackingHandler{log: &mockLogger{}}
 	resp, _ := h.HandleCreate(context.Background(), events.APIGatewayV2HTTPRequest{}, "pt-BR")

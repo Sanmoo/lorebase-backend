@@ -190,6 +190,69 @@ func TestMainRouterGamesUnavailable(t *testing.T) {
 	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
 }
 
+type fakeBookGetter struct {
+	searchCalls int
+	getCalls    int
+	searchResp  *clients.BookSearchResponse
+	getResp     *clients.Book
+}
+
+func (f *fakeBookGetter) Search(ctx context.Context, query string, page, limit int, locale string) (*clients.BookSearchResponse, error) {
+	f.searchCalls++
+	return f.searchResp, nil
+}
+
+func (f *fakeBookGetter) Get(ctx context.Context, bookID string, locale string) (*clients.Book, error) {
+	f.getCalls++
+	return f.getResp, nil
+}
+
+func TestMainRouterRoutesBookSearch(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeBookGetter{
+		searchResp: &clients.BookSearchResponse{Items: []clients.Book{{BookId: "zyTCAlFPjgYC", Title: "The Hobbit"}}, Query: "hobbit", Count: 1, Page: 1, Limit: 20},
+	}
+	originalHandler := bookHandler
+	bookHandler = handlers.NewBookHandler(fake, noopLogger{})
+	t.Cleanup(func() { bookHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/books", token)
+	req.QueryStringParameters = map[string]string{"q": "hobbit"}
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.searchCalls)
+}
+
+func TestMainRouterRoutesBookGet(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	fake := &fakeBookGetter{
+		getResp: &clients.Book{BookId: "zyTCAlFPjgYC", Title: "The Hobbit"},
+	}
+	originalHandler := bookHandler
+	bookHandler = handlers.NewBookHandler(fake, noopLogger{})
+	t.Cleanup(func() { bookHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/books/zyTCAlFPjgYC", token)
+	req.PathParameters = map[string]string{"id": "zyTCAlFPjgYC"}
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 1, fake.getCalls)
+}
+
+func TestMainRouterBooksUnavailable(t *testing.T) {
+	token := installTestJWKSAndCreateToken(t)
+	originalHandler := bookHandler
+	bookHandler = nil
+	t.Cleanup(func() { bookHandler = originalHandler })
+
+	req := testRequestWithMethod(http.MethodGet, "/books/zyTCAlFPjgYC", token)
+	resp, err := handler(context.Background(), req)
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+}
+
 func TestMainRouterProfileSocialRoutes(t *testing.T) {
 	token := installTestJWKSAndCreateToken(t)
 	fake := &fakeSocialOperator{}
