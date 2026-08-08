@@ -292,7 +292,7 @@ func TestHandler_GetTrackingByMedia_RejectsInvalidMediaType(t *testing.T) {
 	trackingRepo = repo
 	defer func() { trackingRepo = previousRepo }()
 
-	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=book"))
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/1396", http.MethodGet, "mediaType=album"))
 
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -376,7 +376,7 @@ func TestHandler_InternalSummariesPost_ReturnsBatchSummaries(t *testing.T) {
 	trackingRepo = repo
 	seriesCatalogClient = seriesClient
 	movieCatalogClient = nil
-	getSummaryUseCase = application.NewGetSummaryUseCase(repo, seriesClient, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(repo, seriesClient, nil, nil, nil)
 
 	user1Media := makeTrackedMedia(t, "track-1", "user-1", "series-1", domain.TrackingStatusWatching)
 	user2Media := makeTrackedMedia(t, "track-2", "user-2", "series-2", domain.TrackingStatusCompleted)
@@ -411,7 +411,7 @@ func TestHandler_InternalSummariesPost_ReturnsBatchSummaries(t *testing.T) {
 func TestHandler_InternalSummariesPost_RejectsEmptyEffectiveUserIds(t *testing.T) {
 	previousUseCase := getSummaryUseCase
 	defer func() { getSummaryUseCase = previousUseCase }()
-	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil, nil, nil)
 
 	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
 		RawPath: "/internal/summaries",
@@ -431,7 +431,7 @@ func TestHandler_InternalSummariesPost_RejectsEmptyEffectiveUserIds(t *testing.T
 func TestHandler_InternalSummariesPost_RejectsOversizedBatch(t *testing.T) {
 	previousUseCase := getSummaryUseCase
 	defer func() { getSummaryUseCase = previousUseCase }()
-	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil, nil, nil)
 
 	userIDs := make([]string, maxSummaryBatchSize+1)
 	for i := range userIDs {
@@ -463,7 +463,7 @@ func TestHandler_InternalSummariesPost_DeduplicatesUserIds(t *testing.T) {
 
 	repo := new(mockTrackingRepository)
 	trackingRepo = repo
-	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil, nil, nil)
 	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil).Once()
 
 	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
@@ -484,7 +484,7 @@ func TestHandler_InternalSummariesPost_DeduplicatesUserIds(t *testing.T) {
 func TestHandler_InternalSummariesPost_RejectsTooLongUserId(t *testing.T) {
 	previousUseCase := getSummaryUseCase
 	defer func() { getSummaryUseCase = previousUseCase }()
-	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil, nil, nil)
 
 	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
 		RawPath: "/internal/summaries",
@@ -504,7 +504,7 @@ func TestHandler_InternalSummariesPost_RejectsTooLongUserId(t *testing.T) {
 func TestHandler_InternalSummariesPost_InvalidJSONReturnsValidationError(t *testing.T) {
 	previousUseCase := getSummaryUseCase
 	defer func() { getSummaryUseCase = previousUseCase }()
-	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil)
+	getSummaryUseCase = application.NewGetSummaryUseCase(new(mockTrackingRepository), nil, nil, nil, nil)
 
 	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
 		RawPath: "/internal/summaries",
@@ -893,4 +893,234 @@ func TestStartTrackingRejectsInvalidRating(t *testing.T) {
 	assert.Contains(t, resp.Body, "rating")
 	repo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything)
 	gameClient.AssertExpectations(t)
+}
+
+func withBookHandlerTestGlobals(t *testing.T, repo *mockTrackingRepository, bookClient ports.CatalogClient) {
+	t.Helper()
+	previousRepo := trackingRepo
+	previousUpdateUseCase := updateProgressUseCase
+	previousListUseCase := listTrackingUseCase
+	previousBookClient := bookCatalogClient
+	previousCache := trackingCache
+	previousSummaryRepo := summaryRepo
+	previousSummaryQueue := summaryQueue
+	trackingRepo = repo
+	updateProgressUseCase = application.NewUpdateProgressUseCase(repo)
+	listTrackingUseCase = application.NewListTrackingUseCase(repo)
+	bookCatalogClient = bookClient
+	trackingCache = infrastructure.NewTrackingCache()
+	summaryRepo = nil
+	summaryQueue = nil
+	t.Cleanup(func() {
+		trackingRepo = previousRepo
+		updateProgressUseCase = previousUpdateUseCase
+		listTrackingUseCase = previousListUseCase
+		bookCatalogClient = previousBookClient
+		trackingCache = previousCache
+		summaryRepo = previousSummaryRepo
+		summaryQueue = previousSummaryQueue
+	})
+}
+
+func TestStartTrackingBookWithWantToRead(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	withBookHandlerTestGlobals(t, repo, bookClient)
+
+	bookClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(nil, errors.NewNotFound("TrackedMedia"))
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"book-1","mediaType":"book","status":"WANT_TO_READ"}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"book-1"`)
+	assert.Contains(t, resp.Body, `"mediaType":"BOOK"`)
+	assert.Contains(t, resp.Body, `"status":"WANT_TO_READ"`)
+	repo.AssertExpectations(t)
+	bookClient.AssertExpectations(t)
+}
+
+func TestStartTrackingBookWithReading(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	withBookHandlerTestGlobals(t, repo, bookClient)
+
+	bookClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(true, nil)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(nil, errors.NewNotFound("TrackedMedia"))
+	repo.On("Save", mock.Anything, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"book-1","mediaType":"BOOK","status":"READING"}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusCreated, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"status":"READING"`)
+	repo.AssertExpectations(t)
+	bookClient.AssertExpectations(t)
+}
+
+func TestStartTrackingBookUnknownBookIdRejected(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	withBookHandlerTestGlobals(t, repo, bookClient)
+
+	bookClient.On("MediaExists", mock.Anything, valueobject.NewMediaId("unknown-book"), valueobject.MediaTypeBook).Return(false, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"unknown-book","mediaType":"book","status":"WANT_TO_READ"}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusNotFound, resp.StatusCode)
+	assert.Contains(t, resp.Body, "media")
+	repo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything)
+	bookClient.AssertExpectations(t)
+}
+
+func TestStartTrackingBookRejectsWatchStatus(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	withBookHandlerTestGlobals(t, repo, bookClient)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		Body:           `{"mediaId":"book-1","mediaType":"book","status":"WANT_TO_WATCH"}`,
+		Headers:        map[string]string{},
+		RequestContext: authenticatedRequest("/tracking", http.MethodPost, "").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	assert.Contains(t, resp.Body, "invalid status")
+	bookClient.AssertNotCalled(t, "MediaExists", mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestGetTrackingBook(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	withBookHandlerTestGlobals(t, repo, nil)
+	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(tracked, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/book-1", http.MethodGet, "mediaType=book"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaType":"BOOK"`)
+	assert.Contains(t, resp.Body, `"status":"READING"`)
+	repo.AssertExpectations(t)
+}
+
+func TestDeleteTrackingBook(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	withBookHandlerTestGlobals(t, repo, nil)
+	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusWantToRead)
+	repo.On("GetByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(tracked, nil)
+	repo.On("DeleteByUserAndMedia", mock.Anything, valueobject.NewUserId("authenticated-user"), valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook).Return(nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking/book-1", http.MethodDelete, "mediaType=book"))
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	repo.AssertExpectations(t)
+}
+
+func TestListTrackingBookStatusFilter(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	withBookHandlerTestGlobals(t, repo, nil)
+	bookType := valueobject.MediaTypeBook
+	status := domain.TrackingStatusReading
+	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType).Return(1, nil)
+
+	resp, err := Handler(context.Background(), authenticatedRequest("/tracking", http.MethodGet, "status=READING&mediaType=book"))
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"status":"READING"`)
+
+	resp, err = Handler(context.Background(), authenticatedRequest("/tracking", http.MethodGet, "status=WATCHING&mediaType=book"))
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	repo.AssertExpectations(t)
+}
+
+func TestListTrackingBookEnrichment(t *testing.T) {
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	withBookHandlerTestGlobals(t, repo, bookClient)
+	bookType := valueobject.MediaTypeBook
+	status := domain.TrackingStatusReading
+	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType).Return(1, nil)
+	bookClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"book-1": {MediaId: "book-1", Title: "Book One", Genres: []string{"Fiction"}},
+	}, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		RawQueryString: "status=READING&mediaType=book&includeMedia=true",
+		Headers:        map[string]string{"Accept-Language": "pt-BR"},
+		RequestContext: authenticatedRequest("/tracking", http.MethodGet, "status=READING&mediaType=book&includeMedia=true").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"book-1"`)
+	assert.Contains(t, resp.Body, `"title":"Book One"`)
+	repo.AssertExpectations(t)
+	bookClient.AssertExpectations(t)
+}
+
+func TestHandler_InternalSummariesPost_IncludesBookGenres(t *testing.T) {
+	previousRepo := trackingRepo
+	previousUseCase := getSummaryUseCase
+	previousBookClient := bookCatalogClient
+	defer func() {
+		trackingRepo = previousRepo
+		getSummaryUseCase = previousUseCase
+		bookCatalogClient = previousBookClient
+	}()
+
+	repo := new(mockTrackingRepository)
+	bookClient := new(mockCatalogClient)
+	trackingRepo = repo
+	bookCatalogClient = bookClient
+	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil, nil, bookClient)
+
+	user1Media := makeTrackedMediaWithType(t, "track-1", "user-1", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user1Media}, nil)
+	bookClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"book-1": {Title: "Book One", Genres: []string{"Fiction"}},
+	}, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath: "/internal/summaries",
+		Body:    `{"userIds":["user-1"]}`,
+		Headers: map[string]string{},
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			HTTP: events.APIGatewayV2HTTPRequestContextHTTPDescription{Method: http.MethodPost, Path: "/internal/summaries"},
+		},
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"title":"Book One"`)
+	assert.Contains(t, resp.Body, `"Fiction":1`)
+	repo.AssertExpectations(t)
+	bookClient.AssertExpectations(t)
 }

@@ -40,6 +40,8 @@ func mapTrackingStatusToActivityType(status domain.TrackingStatus) event.Activit
 		return event.ActivityTypeStartedPlaying
 	case domain.TrackingStatusWantToPlay:
 		return event.ActivityTypeAddedToList
+	case domain.TrackingStatusReading:
+		return event.ActivityTypeStartedReading
 	case domain.TrackingStatusCompleted:
 		return event.ActivityTypeCompleted
 	case domain.TrackingStatusDropped:
@@ -55,6 +57,9 @@ func metadataForTrackingStatus(status domain.TrackingStatus) map[string]interfac
 	}
 	if status == domain.TrackingStatusWantToPlay {
 		metadata["listName"] = "Quero jogar"
+	}
+	if status == domain.TrackingStatusWantToRead {
+		metadata["listName"] = "Quero ler"
 	}
 	return metadata
 }

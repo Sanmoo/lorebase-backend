@@ -7,6 +7,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
 
+	"github.com/lorebase/lorebase-backend/shared/pkg/errors"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
@@ -264,6 +265,37 @@ func TestUpdateProgressUseCase_Execute_UpdateRatingUpdatesLastUpdated(t *testing
 	assert.NotNil(t, output)
 	assert.True(t, output.Tracking.LastUpdated.After(originalLastUpdated),
 		"lastUpdated should be updated after rating change")
+	mockRepo.AssertExpectations(t)
+}
+
+func TestUpdateProgressUseCase_Execute_UpdateBookWithoutMediaType(t *testing.T) {
+	mockRepo, useCase, ctx, mediaId, userId, _ := setupUpdateProgressTest(t)
+
+	existing := entity.NewTrackedMedia(
+		valueobject.NewTrackingId("tracking-book-1"),
+		userId,
+		mediaId,
+		valueobject.MediaTypeBook,
+		domain.TrackingStatusWantToRead,
+	)
+	status := domain.TrackingStatusReading
+	input := UpdateProgressInput{
+		MediaId: mediaId,
+		UserId:  userId,
+		Status:  &status,
+	}
+
+	// Fallback lookup: SERIES/MOVIE/GAME/legacy-key all miss, BOOK hits.
+	notFound := errors.NewNotFound("tracking")
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, notFound).Times(4)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(existing, nil).Once()
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, domain.TrackingStatusReading, output.Tracking.Status)
 	mockRepo.AssertExpectations(t)
 }
 

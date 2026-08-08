@@ -230,6 +230,68 @@ func TestStartTracking_AllStatuses(t *testing.T) {
 	}
 }
 
+func TestStartTracking_BookWantToRead_EmitsAddedToListWithListName(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.StartTracking(
+		valueobject.NewMediaId("book-1"),
+		valueobject.MediaTypeBook,
+		domain.TrackingStatusWantToRead,
+		"Test Book",
+	)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 1)
+	evt, ok := events[0].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeAddedToList, evt.ActivityType)
+	assert.Equal(t, valueobject.MediaTypeBook, evt.MediaType)
+	assert.Equal(t, "WANT_TO_READ", evt.Metadata["status"])
+	assert.Equal(t, "Quero ler", evt.Metadata["listName"])
+}
+
+func TestStartTracking_BookReading_EmitsStartedReading(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.StartTracking(
+		valueobject.NewMediaId("book-1"),
+		valueobject.MediaTypeBook,
+		domain.TrackingStatusReading,
+		"Test Book",
+	)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 1)
+	evt, ok := events[0].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeStartedReading, evt.ActivityType)
+	assert.Equal(t, "READING", evt.Metadata["status"])
+}
+
+func TestUpdateStatus_BookReading_EmitsStartedReading(t *testing.T) {
+	userId := valueobject.NewUserId("user-123")
+	agg := NewUserMediaTracking(userId)
+
+	agg.StartTracking(
+		valueobject.NewMediaId("book-1"),
+		valueobject.MediaTypeBook,
+		domain.TrackingStatusWantToRead,
+		"Test Book",
+	)
+
+	err := agg.UpdateStatus(valueobject.NewMediaId("book-1"), domain.TrackingStatusReading, "Test Book")
+	assert.NoError(t, err)
+
+	events := agg.DomainEvents()
+	assert.Len(t, events, 2)
+	evt, ok := events[1].(*event.TrackingActionCompleted)
+	assert.True(t, ok)
+	assert.Equal(t, event.ActivityTypeStartedReading, evt.ActivityType)
+	assert.Equal(t, "READING", evt.Metadata["status"])
+}
+
 func TestUpdateStatus_ProducesDomainEvent(t *testing.T) {
 	userId := valueobject.NewUserId("user-123")
 	agg := NewUserMediaTracking(userId)

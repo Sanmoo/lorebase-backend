@@ -8,6 +8,7 @@ const (
 	MediaTypeSeries MediaType = "SERIES"
 	MediaTypeMovie  MediaType = "MOVIE"
 	MediaTypeGame   MediaType = "GAME"
+	MediaTypeBook   MediaType = "BOOK"
 )
 
 func ParseMediaType(raw string) (MediaType, bool) {
@@ -19,7 +20,7 @@ func ParseMediaType(raw string) (MediaType, bool) {
 }
 
 func (m MediaType) IsValid() bool {
-	return m == MediaTypeSeries || m == MediaTypeMovie || m == MediaTypeGame
+	return m == MediaTypeSeries || m == MediaTypeMovie || m == MediaTypeGame || m == MediaTypeBook
 }
 
 func (m MediaType) String() string { return string(m) }

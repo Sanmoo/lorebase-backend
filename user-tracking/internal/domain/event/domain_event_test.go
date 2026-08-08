@@ -104,6 +104,7 @@ func TestActivityTypeIsValid(t *testing.T) {
 	valid := []ActivityType{
 		ActivityTypeStartedWatching,
 		ActivityTypeStartedPlaying,
+		ActivityTypeStartedReading,
 		ActivityTypeRated,
 		ActivityTypeReviewed,
 		ActivityTypeCompleted,
@@ -123,6 +124,7 @@ func TestAllActivityTypes(t *testing.T) {
 
 	types := []ActivityType{
 		ActivityTypeStartedWatching,
+		ActivityTypeStartedReading,
 		ActivityTypeRated,
 		ActivityTypeReviewed,
 		ActivityTypeCompleted,

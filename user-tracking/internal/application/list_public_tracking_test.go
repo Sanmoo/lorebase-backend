@@ -67,7 +67,7 @@ func TestListPublicTracking_CursorPagination(t *testing.T) {
 func TestListPublicTracking_InvalidMediaType(t *testing.T) {
 	repo := new(MockTrackingRepository)
 	uc := NewListPublicTrackingUseCase(repo)
-	_, err := uc.Execute(context.Background(), ListPublicTrackingInput{UserId: "user-1", MediaType: "BOOK"})
+	_, err := uc.Execute(context.Background(), ListPublicTrackingInput{UserId: "user-1", MediaType: "ALBUM"})
 	assert.Error(t, err)
 	repo.AssertNotCalled(t, "ListPublicByUser")
 }

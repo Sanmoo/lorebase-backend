@@ -17,6 +17,7 @@ type GetSummaryUseCase struct {
 	seriesCatalogClient    ports.CatalogClient
 	movieCatalogClient     ports.CatalogClient
 	gameCatalogClient      ports.CatalogClient
+	bookCatalogClient      ports.CatalogClient
 	summaryRepository      ports.SummaryRepository
 	summaryQueue           ports.SummaryRefreshQueue
 	summaryDebounceSeconds int
@@ -24,18 +25,19 @@ type GetSummaryUseCase struct {
 }
 
 // NewGetSummaryUseCase creates a new GetSummaryUseCase.
-func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClient, movieCatalogClient ports.CatalogClient, optionalDeps ...interface{}) *GetSummaryUseCase {
+func NewGetSummaryUseCase(repository ports.TrackingRepository, seriesCatalogClient, movieCatalogClient, gameCatalogClient ports.CatalogClient, optionalDeps ...interface{}) *GetSummaryUseCase {
 	uc := &GetSummaryUseCase{
 		repository:             repository,
 		seriesCatalogClient:    seriesCatalogClient,
 		movieCatalogClient:     movieCatalogClient,
+		gameCatalogClient:      gameCatalogClient,
 		summaryDebounceSeconds: 30,
 		now:                    time.Now,
 	}
 	for _, dep := range optionalDeps {
 		switch v := dep.(type) {
 		case ports.CatalogClient:
-			uc.gameCatalogClient = v
+			uc.bookCatalogClient = v
 		case ports.SummaryRepository:
 			uc.summaryRepository = v
 		case ports.SummaryRefreshQueue:
@@ -195,6 +197,7 @@ func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobjec
 	seriesIDs := make([]valueobject.MediaId, 0)
 	movieIDs := make([]valueobject.MediaId, 0)
 	gameIDs := make([]valueobject.MediaId, 0)
+	bookIDs := make([]valueobject.MediaId, 0)
 	for _, t := range trackings {
 		switch t.MediaType {
 		case valueobject.MediaTypeSeries:
@@ -203,6 +206,8 @@ func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobjec
 			movieIDs = append(movieIDs, t.MediaId)
 		case valueobject.MediaTypeGame:
 			gameIDs = append(gameIDs, t.MediaId)
+		case valueobject.MediaTypeBook:
+			bookIDs = append(bookIDs, t.MediaId)
 		}
 	}
 
@@ -241,6 +246,21 @@ func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobjec
 
 	if len(gameIDs) > 0 && uc.gameCatalogClient != nil {
 		result, err := uc.gameCatalogClient.GetMediaByIDs(ctx, gameIDs, valueobject.MediaTypeGame, "pt-BR")
+		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, err
+		}
+		if err == nil {
+			for k, v := range result {
+				mediaInfo[k] = v
+				for _, g := range v.Genres {
+					genreMap[g]++
+				}
+			}
+		}
+	}
+
+	if len(bookIDs) > 0 && uc.bookCatalogClient != nil {
+		result, err := uc.bookCatalogClient.GetMediaByIDs(ctx, bookIDs, valueobject.MediaTypeBook, "pt-BR")
 		if errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}

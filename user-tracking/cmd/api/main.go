@@ -46,6 +46,7 @@ var (
 	seriesCatalogClient       ports.CatalogClient
 	movieCatalogClient        ports.CatalogClient
 	gameCatalogClient         ports.CatalogClient
+	bookCatalogClient         ports.CatalogClient
 	trackingCache             *infrastructure.TrackingCache
 	log                       *logger.Logger
 )
@@ -127,6 +128,11 @@ func init() {
 		gameCatalogClient = infrastructure.NewGameCatalogClient(lambdaClient, gameCatalogURL)
 	}
 
+	bookCatalogURL := os.Getenv("BOOK_CATALOG_URL")
+	if bookCatalogURL != "" && lambdaClient != nil {
+		bookCatalogClient = infrastructure.NewBookCatalogClient(lambdaClient, bookCatalogURL)
+	}
+
 	if socialContextURL := os.Getenv("SOCIAL_CONTEXT_URL"); socialContextURL != "" && lambdaClient != nil {
 		trackingRepo = infrastructure.NewTrackingDynamoRepositoryWithPublisher(
 			dynamoClient,
@@ -140,7 +146,7 @@ func init() {
 	updateProgressUseCase = application.NewUpdateProgressUseCase(trackingRepo)
 	listTrackingUseCase = application.NewListTrackingUseCase(trackingRepo)
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(trackingRepo)
-	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, gameCatalogClient, summaryRepo, summaryQueue, summaryDebounceSeconds)
+	getSummaryUseCase = application.NewGetSummaryUseCase(trackingRepo, seriesCatalogClient, movieCatalogClient, gameCatalogClient, bookCatalogClient, summaryRepo, summaryQueue, summaryDebounceSeconds)
 }
 
 func envInt(name string, fallback int) int {
@@ -361,6 +367,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		seriesIDs := make([]valueobject.MediaId, 0)
 		movieIDs := make([]valueobject.MediaId, 0)
 		gameIDs := make([]valueobject.MediaId, 0)
+		bookIDs := make([]valueobject.MediaId, 0)
 		for _, tracking := range output.Items {
 			switch tracking.MediaType {
 			case valueobject.MediaTypeSeries:
@@ -369,6 +376,8 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 				movieIDs = append(movieIDs, tracking.MediaId)
 			case valueobject.MediaTypeGame:
 				gameIDs = append(gameIDs, tracking.MediaId)
+			case valueobject.MediaTypeBook:
+				bookIDs = append(bookIDs, tracking.MediaId)
 			}
 		}
 
@@ -400,6 +409,17 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 			result, err := gameCatalogClient.GetMediaByIDs(ctx, gameIDs, valueobject.MediaTypeGame, locale)
 			if err != nil {
 				log.Error("failed to enrich games", err, nil)
+			} else {
+				for k, v := range result {
+					mediaMap[k] = v
+				}
+			}
+		}
+
+		if len(bookIDs) > 0 && bookCatalogClient != nil {
+			result, err := bookCatalogClient.GetMediaByIDs(ctx, bookIDs, valueobject.MediaTypeBook, locale)
+			if err != nil {
+				log.Error("failed to enrich books", err, nil)
 			} else {
 				for k, v := range result {
 					mediaMap[k] = v
@@ -488,16 +508,7 @@ func handleGetTracking(ctx context.Context, userId string, mediaId string, reque
 }
 
 func parseMediaTypeParam(raw string) (valueobject.MediaType, bool) {
-	switch strings.ToLower(raw) {
-	case "series":
-		return valueobject.MediaTypeSeries, true
-	case "movie":
-		return valueobject.MediaTypeMovie, true
-	case "game":
-		return valueobject.MediaTypeGame, true
-	default:
-		return "", false
-	}
+	return valueobject.ParseMediaType(raw)
 }
 
 func handleStartTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
@@ -539,6 +550,8 @@ func handleStartTracking(ctx context.Context, userId string, request events.APIG
 		catalogClient = movieCatalogClient
 	case valueobject.MediaTypeGame:
 		catalogClient = gameCatalogClient
+	case valueobject.MediaTypeBook:
+		catalogClient = bookCatalogClient
 	}
 
 	if catalogClient == nil {

@@ -43,7 +43,7 @@ func (uc *UpdateProgressUseCase) Execute(ctx context.Context, input UpdateProgre
 	if input.MediaType != nil {
 		lookupMediaTypes = []valueobject.MediaType{*input.MediaType}
 	} else {
-		lookupMediaTypes = []valueobject.MediaType{valueobject.MediaTypeSeries, valueobject.MediaTypeMovie, valueobject.MediaTypeGame, valueobject.MediaType("")}
+		lookupMediaTypes = []valueobject.MediaType{valueobject.MediaTypeSeries, valueobject.MediaTypeMovie, valueobject.MediaTypeGame, valueobject.MediaTypeBook, valueobject.MediaType("")}
 	}
 	var trackedMedia *entity.TrackedMedia
 	var err error

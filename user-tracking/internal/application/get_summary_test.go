@@ -39,7 +39,7 @@ func TestGetSummaryUseCase_Execute_Success(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -111,7 +111,7 @@ func TestGetSummaryUseCase_ExecuteBatch_SkipsPerUserError(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	failedUser := valueobject.NewUserId("user-failed")
@@ -147,7 +147,7 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceeded(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userID := valueobject.NewUserId("user-timeout")
@@ -169,7 +169,7 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceededWhenSeriesCatalog
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userID := valueobject.NewUserId("user-timeout")
@@ -195,7 +195,7 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsCanceledWhenMovieCatalogCanceled(
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userID := valueobject.NewUserId("user-canceled")
@@ -221,7 +221,7 @@ func TestGetSummaryUseCase_ExecuteBatch_Success(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	user1 := valueobject.NewUserId("user-1")
@@ -279,7 +279,7 @@ func TestGetSummaryUseCase_Execute_NoTracking(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-empty")
@@ -301,7 +301,7 @@ func TestGetSummaryUseCase_Execute_NoTracking(t *testing.T) {
 
 func TestGetSummaryUseCase_Execute_NilCatalogClients(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
-	useCase := NewGetSummaryUseCase(mockRepo, nil, nil)
+	useCase := NewGetSummaryUseCase(mockRepo, nil, nil, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -323,7 +323,7 @@ func TestGetSummaryUseCase_Execute_SeriesCatalogError(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -354,7 +354,7 @@ func TestGetSummaryUseCase_Execute_MovieCatalogError(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -386,7 +386,7 @@ func TestGetSummaryUseCase_Execute_RepositoryError(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -408,7 +408,7 @@ func TestGetSummaryUseCase_Execute_LimitRecentMedia(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -448,7 +448,7 @@ func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	mockSeriesClient := new(MockSummaryCatalogClient)
 	mockMovieClient := new(MockSummaryCatalogClient)
-	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient)
+	useCase := NewGetSummaryUseCase(mockRepo, mockSeriesClient, mockMovieClient, nil, nil)
 
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
@@ -586,7 +586,7 @@ func TestGetSummaryUseCase_Execute_ReturnsPersistedSummary(t *testing.T) {
 		},
 	}}
 	trackingRepo := new(MockTrackingRepository)
-	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, repo)
+	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, nil, repo)
 
 	out, err := uc.Execute(context.Background(), valueobject.NewUserId("user-1"))
 
@@ -615,7 +615,7 @@ func TestGetSummaryUseCase_Execute_DirtyPersistedSummaryComputesFreshAndClearsDi
 	}}
 	trackingRepo := new(MockTrackingRepository)
 	seriesClient := new(MockSummaryCatalogClient)
-	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, nil, repo, func() time.Time { return computedAt })
+	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, nil, nil, repo, func() time.Time { return computedAt })
 
 	series := makeTrackedMediaPtr("track-1", userID.String(), "series-1", domain.TrackingStatusCompleted)
 	series.MediaType = valueobject.MediaTypeSeries
@@ -646,7 +646,7 @@ func TestGetSummaryUseCase_Execute_CacheMissComputesFreshAndSaves(t *testing.T) 
 	trackingRepo := new(MockTrackingRepository)
 	seriesClient := new(MockSummaryCatalogClient)
 	movieClient := new(MockSummaryCatalogClient)
-	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, movieClient, repo, func() time.Time { return computedAt })
+	uc := NewGetSummaryUseCase(trackingRepo, seriesClient, movieClient, nil, repo, func() time.Time { return computedAt })
 
 	series := makeTrackedMediaPtr("track-1", userID.String(), "series-1", domain.TrackingStatusCompleted)
 	series.Rating = intPtr(9)
@@ -702,7 +702,7 @@ func TestGetSummaryUseCase_ExecuteBatch_UsesPersistedAndEnqueuesMissing(t *testi
 	}}
 	queue := &fakeSummaryQueue{}
 	trackingRepo := new(MockTrackingRepository)
-	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, repo, queue, func() time.Time { return time.Unix(100, 0) })
+	uc := NewGetSummaryUseCase(trackingRepo, nil, nil, nil, repo, queue, func() time.Time { return time.Unix(100, 0) })
 
 	out, err := uc.ExecuteBatch(context.Background(), []valueobject.UserId{valueobject.NewUserId(""), valueobject.NewUserId("user-1"), valueobject.NewUserId("user-2")})
 
@@ -735,7 +735,7 @@ func TestSummaryFromPersisted_NilAndDeepCopy(t *testing.T) {
 
 func TestGetSummaryUseCase_Execute_ReturnsSummaryRepositoryError(t *testing.T) {
 	repo := &fakeSummaryRepoWithErrors{getErr: assert.AnError}
-	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo)
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, nil, repo)
 	got, err := uc.Execute(context.Background(), valueobject.NewUserId("u1"))
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Nil(t, got)
@@ -743,7 +743,7 @@ func TestGetSummaryUseCase_Execute_ReturnsSummaryRepositoryError(t *testing.T) {
 
 func TestGetSummaryUseCase_ExecuteBatch_ReturnsSummaryRepositoryError(t *testing.T) {
 	repo := &fakeSummaryRepoWithErrors{batchErr: assert.AnError}
-	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo)
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, nil, repo)
 	got, err := uc.ExecuteBatch(context.Background(), []valueobject.UserId{valueobject.NewUserId("u1")})
 	require.ErrorIs(t, err, assert.AnError)
 	assert.Nil(t, got)
@@ -753,7 +753,7 @@ func TestGetSummaryUseCase_EnqueueMissing_UsesCustomDebounce(t *testing.T) {
 	repo := &fakeSummaryRepo{}
 	queue := &fakeSummaryQueue{}
 	now := time.Unix(100, 0)
-	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo, queue, 45)
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, nil, repo, queue, 45)
 
 	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), now)
 
@@ -764,12 +764,12 @@ func TestGetSummaryUseCase_EnqueueMissing_UsesCustomDebounce(t *testing.T) {
 }
 
 func TestGetSummaryUseCase_EnqueueMissing_NoopsWithoutDependenciesOrWhenMarkDirtyFails(t *testing.T) {
-	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil)
+	uc := NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, nil, nil)
 	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), time.Unix(1, 0))
 
 	repo := &fakeSummaryRepoWithErrors{markErr: assert.AnError}
 	queue := &fakeSummaryQueue{}
-	uc = NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, repo, queue)
+	uc = NewGetSummaryUseCase(new(MockTrackingRepository), nil, nil, nil, repo, queue)
 	uc.enqueueMissing(context.Background(), valueobject.NewUserId("u1"), time.Unix(1, 0))
 	assert.Empty(t, queue.enqueued)
 }
@@ -832,4 +832,115 @@ func TestGetSummaryUseCase_ComputeFresh_GameCatalogCanceled(t *testing.T) {
 	assert.ErrorIs(t, err, context.Canceled)
 	mockRepo.AssertExpectations(t)
 	gameCatalog.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_IncludesBookCatalog(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	seriesCatalog := new(MockSeriesCatalogClient)
+	movieCatalog := new(MockSeriesCatalogClient)
+	gameCatalog := new(MockSeriesCatalogClient)
+	bookCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	rating := 9
+	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	book.Rating = &rating
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{"book-1": {MediaId: "book-1", Title: "Book", PosterPath: "cover", Genres: []string{"Fiction"}}}, nil)
+
+	uc := NewGetSummaryUseCase(mockRepo, seriesCatalog, movieCatalog, gameCatalog, bookCatalog)
+	out, err := uc.ComputeFresh(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 1, out.Genres["Fiction"])
+	assert.Equal(t, "Book", out.RecentMedia[0].Title)
+	assert.Equal(t, "BOOK", out.RecentMedia[0].MediaType)
+	mockRepo.AssertExpectations(t)
+	bookCatalog.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_BookCatalogCanceled(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	bookCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, context.Canceled)
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
+	_, err := uc.ComputeFresh(ctx, userId)
+
+	assert.ErrorIs(t, err, context.Canceled)
+	mockRepo.AssertExpectations(t)
+	bookCatalog.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_BookCatalogNotCalledWithoutBooks(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	bookCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	series := entity.NewTrackedMedia(valueobject.NewTrackingId("track-series"), userId, valueobject.NewMediaId("series-1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{series}, nil)
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
+	out, err := uc.ComputeFresh(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 1, out.TotalTracked)
+	mockRepo.AssertExpectations(t)
+	bookCatalog.AssertNotCalled(t, "GetMediaByIDs", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_NilBookCatalogClient(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	userId := valueobject.NewUserId("user-123")
+	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, nil)
+	out, err := uc.ComputeFresh(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.Empty(t, out.RecentMedia[0].Title)
+	assert.Empty(t, out.Genres)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_BookCatalogErrorSkipped(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	bookCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, errors.New("catalog down"))
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
+	out, err := uc.ComputeFresh(ctx, userId)
+
+	assert.NoError(t, err)
+	assert.Equal(t, 1, out.TotalTracked)
+	assert.Empty(t, out.Genres)
+	mockRepo.AssertExpectations(t)
+	bookCatalog.AssertExpectations(t)
+}
+
+func TestGetSummaryUseCase_ComputeFresh_BookCatalogDeadlineExceeded(t *testing.T) {
+	ctx := context.Background()
+	mockRepo := new(MockTrackingRepository)
+	bookCatalog := new(MockSeriesCatalogClient)
+	userId := valueobject.NewUserId("user-123")
+	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, context.DeadlineExceeded)
+
+	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
+	_, err := uc.ComputeFresh(ctx, userId)
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	mockRepo.AssertExpectations(t)
+	bookCatalog.AssertExpectations(t)
 }

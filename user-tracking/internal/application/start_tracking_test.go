@@ -694,3 +694,60 @@ func TestStartTrackingUseCase_Execute_ReviewOnly(t *testing.T) {
 	mockClient.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }
+
+func TestStartTrackingUseCase_Execute_BookSuccess(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("book-1")
+	input := StartTrackingInput{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeBook,
+		Status:    domain.TrackingStatusWantToRead,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeBook).Return(true, nil)
+	mockRepo.On("GetByUserAndMedia", ctx, userId, mediaId).Return(nil, sharederrors.NewNotFound("tracking"))
+	mockRepo.On("Save", ctx, mock.AnythingOfType("*aggregate.UserMediaTracking")).Return(nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	require.NotNil(t, output)
+	assert.Equal(t, valueobject.MediaTypeBook, output.Tracking.MediaType)
+	assert.Equal(t, domain.TrackingStatusWantToRead, output.Tracking.Status)
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestStartTrackingUseCase_Execute_BookUnknownIdRejected(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	mockClient := new(MockSeriesCatalogClient)
+	useCase := NewStartTrackingUseCase(mockRepo, mockClient)
+
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	mediaId := valueobject.NewMediaId("unknown-book")
+	input := StartTrackingInput{
+		UserId:    userId,
+		MediaId:   mediaId,
+		MediaType: valueobject.MediaTypeBook,
+		Status:    domain.TrackingStatusWantToRead,
+	}
+
+	mockClient.On("MediaExists", ctx, mediaId, valueobject.MediaTypeBook).Return(false, nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.Error(t, err)
+	assert.Nil(t, output)
+	assert.Contains(t, err.Error(), "media")
+	assert.Contains(t, err.Error(), "not found")
+	mockClient.AssertExpectations(t)
+	mockRepo.AssertNotCalled(t, "GetByUserAndMedia")
+	mockRepo.AssertNotCalled(t, "Save")
+}

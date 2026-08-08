@@ -12,6 +12,7 @@ type ActivityType string
 const (
 	ActivityTypeStartedWatching ActivityType = "STARTED_WATCHING"
 	ActivityTypeStartedPlaying  ActivityType = "STARTED_PLAYING"
+	ActivityTypeStartedReading  ActivityType = "STARTED_READING"
 	ActivityTypeRated           ActivityType = "RATED"
 	ActivityTypeReviewed        ActivityType = "REVIEWED"
 	ActivityTypeCompleted       ActivityType = "COMPLETED"
@@ -74,6 +75,7 @@ func (t ActivityType) IsValid() bool {
 	switch t {
 	case ActivityTypeStartedWatching,
 		ActivityTypeStartedPlaying,
+		ActivityTypeStartedReading,
 		ActivityTypeRated,
 		ActivityTypeReviewed,
 		ActivityTypeCompleted,

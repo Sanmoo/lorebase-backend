@@ -19,6 +19,8 @@ const (
 	TrackingStatusWatching    TrackingStatus = "WATCHING"
 	TrackingStatusWantToPlay  TrackingStatus = "WANT_TO_PLAY"
 	TrackingStatusPlaying     TrackingStatus = "PLAYING"
+	TrackingStatusWantToRead  TrackingStatus = "WANT_TO_READ"
+	TrackingStatusReading     TrackingStatus = "READING"
 	TrackingStatusCompleted   TrackingStatus = "COMPLETED"
 	TrackingStatusDropped     TrackingStatus = "DROPPED"
 )
@@ -27,6 +29,7 @@ func (t TrackingStatus) IsValid() bool {
 	switch t {
 	case TrackingStatusWantToWatch, TrackingStatusWatching,
 		TrackingStatusWantToPlay, TrackingStatusPlaying,
+		TrackingStatusWantToRead, TrackingStatusReading,
 		TrackingStatusCompleted, TrackingStatusDropped:
 		return true
 	}
@@ -43,6 +46,11 @@ func (t TrackingStatus) IsValidForMediaType(m valueobject.MediaType) bool {
 	case valueobject.MediaTypeGame:
 		switch t {
 		case TrackingStatusWantToPlay, TrackingStatusPlaying, TrackingStatusCompleted, TrackingStatusDropped:
+			return true
+		}
+	case valueobject.MediaTypeBook:
+		switch t {
+		case TrackingStatusWantToRead, TrackingStatusReading, TrackingStatusCompleted, TrackingStatusDropped:
 			return true
 		}
 	}
