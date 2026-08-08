@@ -4,9 +4,10 @@
 
 - This is a multi-module Go repo with no root `go.mod` or `go.work`; do not run
   `go test ./...` from the repo root.
-- Modules are the seven Lambda services `game-catalog`, `series-catalog`,
-  `user-tracking`, `movie-catalog`, `social-context`, `recommendation`, and
-  `experience-bff`, plus `shared` and the separate `e2e` module.
+- Modules are the eight Lambda services `game-catalog`, `series-catalog`,
+  `user-tracking`, `movie-catalog`, `social-context`, `recommendation`,
+  `experience-bff`, and `book-catalog`, plus `shared` and the separate `e2e`
+  module.
 - Service entrypoints are `<service>/cmd/api/main.go`; Lambda builds write
   `<service>/bin/bootstrap` and `bootstrap.zip`.
 - Service modules import `shared` through `replace ../shared`; services do not
@@ -18,8 +19,8 @@
 
 - DDD layout (`internal/domain`, `internal/application`, `internal/ports`,
   `internal/infrastructure`, plus `internal/dto` where used):
-  `series-catalog`, `user-tracking`, `movie-catalog`, `game-catalog`, and
-  `social-context`.
+  `series-catalog`, `user-tracking`, `movie-catalog`, `game-catalog`,
+  `social-context`, and `book-catalog`.
 - `experience-bff` is the client-facing aggregator under `internal/aggregator`,
   `internal/clients`, `internal/handlers`, `internal/dto`, and
   `internal/middleware`.
@@ -30,13 +31,13 @@
 
 - Root `Makefile` is the source of truth; README/service README command prose is
   partially stale.
-- `make deps` installs dependencies for the seven services plus `shared`, then
+- `make deps` installs dependencies for the eight services plus `shared`, then
   installs `goreman` and `go-mutesting` if missing. It does not install `e2e`
   deps.
-- `make build-all` builds the seven Lambda services in parallel; use
+- `make build-all` builds the eight Lambda services in parallel; use
   `make build/<service>` for one service.
 - `make start-all` runs `build-all -> dynamo-create-tables -> goreman start`
-  and keeps all seven SAM APIs in the foreground.
+  and keeps all eight SAM APIs in the foreground.
 - `make stop-all` stops local SAM APIs and DynamoDB Local; `make stop` only
   stops SAM Lambdas.
 - `make clean` removes `bin/` from every service.
@@ -44,7 +45,7 @@
   with a default `100%` executable coverage gate; trust that file over README or
   `make help` coverage prose. (The `make help` "90%" line is stale.)
 - Focused root unit runs use `make test/<module>` for `shared` or one of the
-  seven services; focused `go test` package runs must use the module directory
+  eight services; focused `go test` package runs must use the module directory
   as working dir.
 - Inside a module, use `make test-unit` or direct `go test`; service READMEs
   that mention `make test` are stale.
@@ -58,7 +59,8 @@
   skip if DynamoDB Local is unavailable unless `FORCE_DYNAMODB_LOCAL=1`.
 - `make test-mutation` requires `go-mutesting` and fans out across `shared`,
   `game-catalog`, `series-catalog`, `user-tracking`, `recommendation`,
-  `experience-bff`, `movie-catalog`, and `social-context`. Tune fan-out with
+  `experience-bff`, `movie-catalog`, `social-context`, and `book-catalog`.
+  Tune fan-out with
   `MUTATION_JOBS=<n>`. Each service has its own `MUTATION_THRESHOLD` (commonly
   `0.90`; `user-tracking` is currently `0.70`); trust the service Makefile
   over any root-level docs.
@@ -73,7 +75,9 @@
   changed too.
 - Ports are fixed by `Procfile`: catalog `3000`, tracking `3001`,
   recommendation `3002`, BFF `3003`, movie-catalog `3004`, social-context
-  `3005`, game-catalog `3006`, DynamoDB `8000`.
+  `3005`, game-catalog `3006`, book-catalog `3007`, DynamoDB `8000`.
+- `book-catalog` uses port `3007` and table `book-catalog-local` locally;
+  deploys require `GOOGLE_BOOKS_API_KEY`.
 - Lambda-to-Lambda signing is in `shared/pkg/aws/lambda_client.go`. Real Lambda
   uses SigV4 and forwards bearer auth as `X-Forwarded-Authorization`; SAM local
   must stay plain HTTP with the original bearer token preserved.
@@ -90,9 +94,9 @@
   split persistent data directories.
 - `make dynamo-create-tables` starts DynamoDB and creates
   `series-catalog-local`, `user-tracking-local`, `movie-catalog-local`,
-  `game-catalog-local`, and `social-context-local` (each with the GSIs
-  declared in the root `Makefile`). Reset broken local/E2E state with
-  `make dynamo-clean && make dynamo-create-tables`.
+  `game-catalog-local`, `social-context-local`, and `book-catalog-local`
+  (each with the GSIs declared in the root `Makefile`). Reset broken local/E2E
+  state with `make dynamo-clean && make dynamo-create-tables`.
 
 ## E2E
 
@@ -117,8 +121,8 @@
 - Root deploy entrypoints are `make deploy` and `make deploy-parallel`; both
   build services and run Terraform from each service `terraform/` directory.
 - `make deploy` runs services sequentially in dependency order
-  (`game-catalog`, `series-catalog`, `user-tracking`, `movie-catalog`,
-  `social-context`, `recommendation`, `experience-bff`).
+  (`game-catalog`, `series-catalog`, `book-catalog`, `user-tracking`,
+  `movie-catalog`, `social-context`, `recommendation`, `experience-bff`).
 - `make deploy-parallel` builds in parallel (`make -j4 build-all`) and runs
   most Terraform applies in parallel; `deploy-social-context` is intentionally
   serialized after the parallel set so cross-service permissions settle.
@@ -136,7 +140,8 @@
   (`make deploy-parallel`). Only fall back to sequential `make deploy` if
   ordering issues arise.
 - Required deploy env for catalog services: `TMDB_API_KEY`,
-  `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`.
+  `GOOGLE_BOOKS_API_KEY`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`.
+- `book-catalog` requires `GOOGLE_BOOKS_API_KEY` for Google Books metadata.
 - `game-catalog` additionally requires `TWITCH_CLIENT_ID` and
   `TWITCH_CLIENT_SECRET` (IGDB/Twitch credentials).
 - `TF_WORKSPACE` is optional and defaults to `dev`; QA deploys force
@@ -147,6 +152,7 @@
 - `docs/api/` — public API contracts (e.g. `avatar-upload.md`).
 - `docs/runbooks/` — manual functional testing recipes and operational
   procedures (e.g. `functional-testing.md`).
+- `book-catalog/CONTEXT.md` — book catalog glossary and identity rules.
 - `docs/superpowers/plans/` and `docs/superpowers/specs/` — design and
   implementation plans produced by the `superpowers` workflow; read these
   before touching the corresponding feature area.

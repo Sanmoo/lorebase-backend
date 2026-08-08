@@ -8,9 +8,7 @@ DYNAMODB_PORT      := 8000
 DYNAMODB_DATA_DIR  := .dynamodb-data
 DYNAMODB_ENDPOINT  := http://localhost:8000
 AWS_REGION         := us-east-1
-# book-catalog has no terraform directory yet (issue 07 adds it); keep it
-# out of terraform-init-all until the deploy ticket lands.
-TERRAFORM_DIRS     := $(filter-out book-catalog/terraform,$(addsuffix /terraform,$(SERVICES)))
+TERRAFORM_DIRS     := $(addsuffix /terraform,$(SERVICES))
 TF_PLUGIN_CACHE_DIR ?= $(CURDIR)/.terraform-plugin-cache
 TF_TMPDIR          ?= $(CURDIR)/.tmp/terraform
 
@@ -305,6 +303,11 @@ _validate-deploy-env:
 		echo "  export TMDB_API_KEY=<your-tmdb-api-key>"; \
 		exit 1; \
 	fi
+	@if [ -z "$(GOOGLE_BOOKS_API_KEY)" ]; then \
+		echo "ERROR: GOOGLE_BOOKS_API_KEY is required"; \
+		echo "  export GOOGLE_BOOKS_API_KEY=<your-google-books-api-key>"; \
+		exit 1; \
+	fi
 	@if [ -z "$(COGNITO_USER_POOL_ID)" ]; then \
 		echo "ERROR: COGNITO_USER_POOL_ID is required"; \
 		echo "  export COGNITO_USER_POOL_ID=<your-cognito-pool-id>"; \
@@ -323,6 +326,7 @@ deploy: _validate-deploy-env
 	@echo "=== Starting deployment (workspace: $(TF_WORKSPACE)) ==="
 	@$(MAKE) deploy-game-catalog
 	@$(MAKE) deploy-series-catalog
+	@$(MAKE) deploy-book-catalog
 	@$(MAKE) deploy-user-tracking
 	@$(MAKE) deploy-movie-catalog
 	@$(MAKE) deploy-social-context
@@ -337,6 +341,7 @@ deploy-qa: _validate-deploy-env
 	@echo "=== Deploying to QA (workspace: qa) — PASS 1/2: creating resources ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-game-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog || true
+	@TF_WORKSPACE=qa $(MAKE) deploy-book-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog || true
 	@TF_WORKSPACE=qa $(MAKE) deploy-social-context || true
@@ -345,6 +350,7 @@ deploy-qa: _validate-deploy-env
 	@echo "=== Deploying to QA (workspace: qa) — PASS 2/2: applying cross-service permissions ==="
 	@TF_WORKSPACE=qa $(MAKE) deploy-game-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-series-catalog
+	@TF_WORKSPACE=qa $(MAKE) deploy-book-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-user-tracking
 	@TF_WORKSPACE=qa $(MAKE) deploy-movie-catalog
 	@TF_WORKSPACE=qa $(MAKE) deploy-social-context
@@ -433,6 +439,16 @@ deploy-game-catalog:
 		terraform apply -input=false tfplan && \
 		rm -f tfplan
 
+deploy-book-catalog:
+	@echo "=== Deploying book-catalog ==="
+	cd book-catalog/terraform && \
+		[ -d .terraform ] || terraform init -input=false && \
+		TF_WORKSPACE= terraform workspace select $(TF_WORKSPACE) 2>/dev/null || TF_WORKSPACE= terraform workspace new $(TF_WORKSPACE) && \
+		terraform plan -out=tfplan -input=false \
+			-var="google_books_api_key=$(GOOGLE_BOOKS_API_KEY)" && \
+		terraform apply -input=false tfplan && \
+		rm -f tfplan
+
 deploy-social-context:
 	@echo "=== Deploying social-context ==="
 	cd social-context/terraform && \
@@ -450,7 +466,7 @@ deploy-parallel: _validate-deploy-env
 	@$(MAKE) -j4 build-all
 	@$(MAKE) terraform-init-all
 	@echo "=== Starting parallel deployment (workspace: $(TF_WORKSPACE)) ==="
-	@$(MAKE) -j4 deploy-game-catalog deploy-series-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
+	@$(MAKE) -j4 deploy-game-catalog deploy-series-catalog deploy-book-catalog deploy-user-tracking deploy-recommendation deploy-experience-bff deploy-movie-catalog
 	@$(MAKE) deploy-social-context
 	@echo "=== All services deployed successfully ==="
 
@@ -464,7 +480,7 @@ help:
 	@echo "Available targets:"
 	@echo ""
 	@echo "  Local Dev (start everything with one command):"
-	@echo "    make start-all          Build -> DynamoDB -> all 7 services (goreman)"
+	@echo "    make start-all          Build -> DynamoDB -> all 8 services (goreman)"
 	@echo "    make stop-all           Stop all services + DynamoDB"
 	@echo "    make dynamo-start       Start DynamoDB Local (persistent storage)"
 	@echo "    make dynamo-create-tables  Create all tables + GSIs"
@@ -496,7 +512,7 @@ help:
 	@echo "    make terraform-init-all   Initialize Terraform service directories sequentially"
 	@echo "    make terraform-clean-local Remove local Terraform .terraform dirs and plans"
 	@echo "    make build-all          Build all Lambda services in parallel"
-	@echo "                            Required env: TMDB_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
+	@echo "                            Required env: TMDB_API_KEY, GOOGLE_BOOKS_API_KEY, COGNITO_USER_POOL_ID, COGNITO_CLIENT_ID"
 	@echo "                            Optional env: TF_WORKSPACE (default: dev)"
 	@echo ""
 	@echo "  Maintenance:"

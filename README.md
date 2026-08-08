@@ -11,7 +11,8 @@
 ### MVP Features
 
 - **Series Catalog**: Search and browse TV series with TMDB integration
-- **User Tracking**: Track series status (Want to Watch, Watching, Completed, Dropped)
+- **Book Catalog**: Search and browse books with Google Books integration
+- **User Tracking**: Track series and books with media-specific statuses
 - **Ratings & Reviews**: Rate series and individual seasons, write reviews
 - **Recommendations**: AI-powered personalized series recommendations
 - **Dashboard**: Aggregated view of user's tracking across all statuses
@@ -90,7 +91,7 @@ flowchart TB
 | **Database** | Amazon DynamoDB | NoSQL data storage |
 | **Authentication** | Amazon Cognito | JWT-based auth |
 | **Infrastructure** | Terraform | IaC deployment |
-| **External API** | TMDB API | Series metadata |
+| **External APIs** | TMDB, Google Books | Series and book metadata |
 | **Testing** | Go test + Selfie | Snapshot testing |
 
 ## Quick Start
@@ -103,6 +104,7 @@ flowchart TB
 - [SAM CLI](https://docs.aws.amazon.com/serverless-application-model/latest/developerguide/serverless-sam-cli-install.html) (for local testing)
 - [Docker](https://docs.docker.com/get-docker/) (for local DynamoDB and Lambda runtime)
 - TMDB API Key (get from [themoviedb.org](https://www.themoviedb.org/settings/api))
+- Google Books API Key (get from [Google Cloud Console](https://console.cloud.google.com/))
 
 ### Installation
 
@@ -125,6 +127,7 @@ flowchart TB
    ```bash
    export AWS_REGION=us-east-1
    export TMDB_API_KEY=your_tmdb_api_key_here
+   export GOOGLE_BOOKS_API_KEY=your_google_books_api_key_here
    ```
 
 4. **Build all Lambda functions** (with CGO disabled for Lambda compatibility)
@@ -158,6 +161,11 @@ flowchart TB
    # Build experience-bff
    cd experience-bff
    GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
+   cd ..
+
+   # Build book-catalog
+   cd book-catalog
+   GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -ldflags="-s -w" -o bin/bootstrap ./cmd/api
    ```
 
    Or use Makefiles (recommended):
@@ -169,9 +177,23 @@ flowchart TB
    cd ../social-context && make build
    cd ../recommendation && make build
    cd ../experience-bff && make build
-   zip -j bin/bootstrap.zip bin/bootstrap
+   cd ../book-catalog && make build
    cd ..
    ```
+
+## Book Catalog
+
+The Book Catalog is a DDD service backed by Google Books. It runs locally on
+port `3007` and stores cached records in the `book-catalog-local` DynamoDB
+table. Deployment requires `GOOGLE_BOOKS_API_KEY`:
+
+```bash
+export GOOGLE_BOOKS_API_KEY=<your-google-books-api-key>
+TF_WORKSPACE=dev make deploy-book-catalog
+```
+
+Its Terraform module is `book-catalog/terraform/`, and the service Makefile
+builds the Lambda artifact at `book-catalog/bin/bootstrap.zip`.
 
 ## Architecture
 
@@ -581,12 +603,14 @@ All errors follow a consistent format:
 - AWS account with appropriate permissions
 - Terraform installed (1.5+)
 - TMDB API key
+- Google Books API key
 
 ### Required Environment Variables
 
 | Variable | Required For |
 |----------|-------------|
 | `TMDB_API_KEY` | series-catalog, movie-catalog |
+| `GOOGLE_BOOKS_API_KEY` | book-catalog |
 | `COGNITO_USER_POOL_ID` | user-tracking, social-context, recommendation, experience-bff |
 | `COGNITO_CLIENT_ID` | user-tracking, social-context, recommendation, experience-bff |
 
@@ -604,10 +628,11 @@ que a IAM Role de outro serviço possa invocá-lo. A Role precisa existir primei
 |---------|-------------------|---------------------------|
 | series-catalog | Nenhuma | experience-bff |
 | movie-catalog | Nenhuma | experience-bff, user-tracking |
+| book-catalog | Nenhuma | experience-bff, user-tracking |
 | user-tracking | series-catalog, movie-catalog | experience-bff, recommendation |
 | social-context | user-tracking | experience-bff |
 | recommendation | user-tracking | experience-bff |
-| experience-bff | series-catalog, user-tracking, recommendation, movie-catalog, social-context | — (é o BFF, não dá permissão para ninguém) |
+| experience-bff | series-catalog, user-tracking, recommendation, movie-catalog, social-context, book-catalog | — (é o BFF, não dá permissão para ninguém) |
 
 ### Deployment Order (Camadas)
 
@@ -616,6 +641,7 @@ flowchart TD
     subgraph L0["Camada 0 — Foundation"]
         SC["series-catalog"]
         MC["movie-catalog"]
+        BC["book-catalog"]
     end
 
     subgraph L1["Camada 1 — Domain Contexts"]
@@ -628,11 +654,13 @@ flowchart TD
     end
 
     subgraph L3["Camada 3 — BFF (Aggregator)"]
-        BFF["experience-bff<br/>lê: todos os 5 serviços"]
+        BFF["experience-bff<br/>lê: todos os 6 serviços"]
     end
 
     SC --> UT
     MC --> UT
+    BC --> UT
+    BC --> BFF
     UT --> SX
     UT --> REC
     SC --> BFF
@@ -669,9 +697,10 @@ make deploy
 Isto executa internamente:
 
 ```
-make build-all          # Build todos os 6 serviços em paralelo
+make build-all          # Build todos os 8 serviços em paralelo
 make deploy-series-catalog    # Camada 0 — Foundation
-deploy-user-tracking         # Camada 1 — Domain (lê series-catalog + movie-catalog)
+make deploy-book-catalog      # Camada 0 — Foundation
+deploy-user-tracking         # Camada 1 — Domain (lê series-catalog + movie-catalog + book-catalog)
 deploy-social-context        # Camada 1 — Domain (lê user-tracking)
 deploy-recommendation        # Camada 2 — Domain (lê user-tracking)
 deploy-experience-bff        # Camada 3 — BFF (lê todos)
@@ -684,7 +713,7 @@ deploy-movie-catalog         # Camada 0 — Foundation (pode ser antes também)
 make deploy-parallel
 ```
 
-Deploya todos os 6 serviços simultaneamente. Mais rápido, mas requer que as
+Deploya todos os 8 serviços simultaneamente. Mais rápido, mas requer que as
 IAM Roles já existam na conta.
 
 #### C. Deploy Manual (serviço por serviço)
@@ -1053,7 +1082,7 @@ GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o bin/bootstrap ./cmd/api
 **Error: Containers fail to start**
 
 - Ensure Docker is running
-- Check port availability (3000-3003 must be free)
+- Check port availability (3000-3007 must be free)
 - Clear Docker cache if needed: `docker system prune`
 
 **Error: `ResourceNotFoundException: Cannot do operations on a non-existent table`**
@@ -1091,6 +1120,18 @@ Your TMDB API key format may be wrong. The app supports:
 | `TMDB_API_KEY` | Yes | TMDB API key or v4 access token |
 | `AWS_REGION` | No | AWS Region (default: us-east-1) |
 | `DYNAMODB_ENDPOINT` | No | DynamoDB local endpoint (e.g., `http://172.17.0.1:8000` for local dev) |
+
+#### Book Catalog
+
+| Variable | Required | Description |
+|----------|----------|-------------|
+| `TABLE_NAME` | Yes | DynamoDB table name (`book-catalog-local` locally) |
+| `GOOGLE_BOOKS_API_KEY` | Yes | Google Books API key |
+| `BOOK_CACHE_TTL_DAYS` | No | Provider cache freshness window (default: 30) |
+| `AWS_REGION` | No | AWS Region (default: us-east-1) |
+| `DYNAMODB_ENDPOINT` | No | DynamoDB local endpoint (e.g., `http://172.17.0.1:8000` for local dev) |
+
+The local Book Catalog API listens on `http://localhost:3007`.
 
 #### User Tracking
 
