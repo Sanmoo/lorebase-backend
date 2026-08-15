@@ -79,6 +79,7 @@ func TestGameToRecord_Success(t *testing.T) {
 		Summary:     "summary",
 		Genre:       "RPG",
 		CoverUrl:    "cover",
+		BackdropUrl: "backdrop",
 		ReleaseDate: "2026-01-01",
 		Platforms:   []string{"PC", "PS5"},
 		Developer:   "Dev",
@@ -96,6 +97,7 @@ func TestGameToRecord_Success(t *testing.T) {
 	assert.Equal(t, "1020", rec.GameId)
 	assert.Equal(t, "Example", rec.Title)
 	assert.Equal(t, "RPG", rec.Genre)
+	assert.Equal(t, "backdrop", rec.BackdropUrl)
 	assert.Equal(t, []string{"PC", "PS5"}, rec.Platforms)
 	assert.Equal(t, []string{"Single player"}, rec.GameModes)
 	assert.WithinDuration(t, now, rec.LastUpdated, time.Second)
@@ -143,6 +145,7 @@ func TestRecordToGame_RoundTripsAllFields(t *testing.T) {
 		Summary:     "summary",
 		Genre:       "RPG",
 		CoverUrl:    "cover",
+		BackdropUrl: "backdrop",
 		ReleaseDate: "2026-01-01",
 		Platforms:   []string{"PC"},
 		Developer:   "Dev",
@@ -160,6 +163,7 @@ func TestRecordToGame_RoundTripsAllFields(t *testing.T) {
 	assert.Equal(t, "summary", g.Summary)
 	assert.Equal(t, "RPG", g.Genre)
 	assert.Equal(t, "cover", g.CoverUrl)
+	assert.Equal(t, "backdrop", g.BackdropUrl)
 	assert.Equal(t, "2026-01-01", g.ReleaseDate)
 	assert.Equal(t, []string{"PC"}, g.Platforms)
 	assert.Equal(t, "Dev", g.Developer)

@@ -15,6 +15,7 @@ type Game struct {
 	Summary     string
 	Genre       string
 	CoverUrl    string
+	BackdropUrl string
 	ReleaseDate string
 	Platforms   []string
 	Developer   string

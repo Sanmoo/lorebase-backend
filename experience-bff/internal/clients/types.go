@@ -25,6 +25,7 @@ type Game struct {
 	Summary     string   `json:"summary,omitempty"`
 	Genre       string   `json:"genre,omitempty"`
 	CoverUrl    string   `json:"coverUrl,omitempty"`
+	BackdropUrl string   `json:"backdropUrl,omitempty"`
 	ReleaseDate string   `json:"releaseDate,omitempty"`
 	Platforms   []string `json:"platforms,omitempty"`
 	Developer   string   `json:"developer,omitempty"`

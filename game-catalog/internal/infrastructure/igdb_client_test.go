@@ -372,6 +372,11 @@ func TestIgdbClient_GetGameDetailsMapsFullRecord(t *testing.T) {
 			"first_release_date": 1767225600,
 			"genres": [{"name":"RPG"}],
 			"cover": {"url":"//images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg"},
+			"screenshots": [
+				{"id": 30, "url": "//images.igdb.com/igdb/image/upload/t_thumb/portrait.jpg", "width": 600, "height": 900},
+				{"id": 20, "url": "//images.igdb.com/igdb/image/upload/t_thumb/second.jpg", "width": 1920, "height": 1080},
+				{"id": 10, "url": "//images.igdb.com/igdb/image/upload/t_thumb/first.jpg", "width": 1280, "height": 720}
+			],
 			"platforms": [{"name":"PC"},{"name":"PS5"}],
 			"game_modes": [{"name":"Single player"}],
 			"involved_companies": [
@@ -391,6 +396,7 @@ func TestIgdbClient_GetGameDetailsMapsFullRecord(t *testing.T) {
 	assert.Equal(t, "An example game", got.Summary)
 	assert.Equal(t, "RPG", got.Genre)
 	assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", got.CoverUrl)
+	assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_1080p/first.jpg", got.BackdropUrl)
 	assert.Equal(t, "2026-01-01", got.ReleaseDate)
 	assert.Equal(t, []string{"PC", "PS5"}, got.Platforms)
 	assert.Equal(t, "Dev Studio", got.Developer)
@@ -399,6 +405,15 @@ func TestIgdbClient_GetGameDetailsMapsFullRecord(t *testing.T) {
 	assert.Equal(t, []string{"Single player"}, got.GameModes)
 	assert.Equal(t, "1020", got.IgdbId)
 	assert.False(t, got.LastUpdated.IsZero())
+}
+
+func TestSelectBackdropURL_ReturnsEmptyWithoutLandscapeScreenshot(t *testing.T) {
+	assert.Empty(t, selectBackdropURL([]igdbScreenshot{
+		{ID: 1, URL: "//images.igdb.com/igdb/image/upload/t_thumb/portrait.jpg", Width: 600, Height: 900},
+		{ID: 2, URL: "//images.igdb.com/igdb/image/upload/t_thumb/square.jpg", Width: 800, Height: 800},
+		{ID: 3, URL: "", Width: 1920, Height: 1080},
+		{ID: 4, URL: "//images.igdb.com/igdb/image/upload/t_thumb/missing-size.jpg", Width: 1920},
+	}))
 }
 
 func TestIgdbClient_GetGameDetailsBuildsWhereQuery(t *testing.T) {
@@ -412,6 +427,7 @@ func TestIgdbClient_GetGameDetailsBuildsWhereQuery(t *testing.T) {
 	assert.Equal(t, "/v4/games", f.LastIGDBPath)
 	assert.Contains(t, f.LastIGDBBody, "where id = 4242;")
 	assert.Contains(t, f.LastIGDBBody, "limit 1;")
+	assert.Contains(t, f.LastIGDBBody, "screenshots.id,screenshots.url,screenshots.width,screenshots.height")
 }
 
 func TestIgdbClient_GetGameDetailsNotFound(t *testing.T) {

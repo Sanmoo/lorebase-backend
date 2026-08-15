@@ -11,6 +11,7 @@ type GameResponse struct {
 	Summary     string   `json:"summary,omitempty"`
 	Genre       string   `json:"genre,omitempty"`
 	CoverUrl    string   `json:"coverUrl,omitempty"`
+	BackdropUrl string   `json:"backdropUrl,omitempty"`
 	ReleaseDate string   `json:"releaseDate,omitempty"`
 	Platforms   []string `json:"platforms,omitempty"`
 	Developer   string   `json:"developer,omitempty"`
@@ -59,6 +60,7 @@ func FromDomain(g *domain.Game) *GameResponse {
 		Summary:     g.Summary,
 		Genre:       g.Genre,
 		CoverUrl:    g.CoverUrl,
+		BackdropUrl: g.BackdropUrl,
 		ReleaseDate: g.ReleaseDate,
 		Platforms:   append([]string(nil), g.Platforms...),
 		Developer:   g.Developer,

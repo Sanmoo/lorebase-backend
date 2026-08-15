@@ -58,6 +58,7 @@ type gameRecord struct {
 	Summary     string    `dynamodbav:"summary"`
 	Genre       string    `dynamodbav:"genre"`
 	CoverUrl    string    `dynamodbav:"coverUrl"`
+	BackdropUrl string    `dynamodbav:"backdropUrl"`
 	ReleaseDate string    `dynamodbav:"releaseDate"`
 	Platforms   []string  `dynamodbav:"platforms"`
 	Developer   string    `dynamodbav:"developer"`
@@ -209,6 +210,7 @@ func gameToRecord(g *domain.Game) gameRecord {
 		Summary:     g.Summary,
 		Genre:       g.Genre,
 		CoverUrl:    g.CoverUrl,
+		BackdropUrl: g.BackdropUrl,
 		ReleaseDate: g.ReleaseDate,
 		Platforms:   append([]string(nil), g.Platforms...),
 		Developer:   g.Developer,
@@ -236,6 +238,7 @@ func recordToGame(rec gameRecord) *domain.Game {
 		Summary:     rec.Summary,
 		Genre:       rec.Genre,
 		CoverUrl:    rec.CoverUrl,
+		BackdropUrl: rec.BackdropUrl,
 		ReleaseDate: rec.ReleaseDate,
 		Platforms:   append([]string(nil), rec.Platforms...),
 		Developer:   rec.Developer,

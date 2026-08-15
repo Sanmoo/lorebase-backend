@@ -236,6 +236,38 @@ func TestHandleGetGameReturnsDetail(t *testing.T) {
 	assert.Equal(t, []string{"PC", "PS5"}, body.Platforms)
 }
 
+func TestHandleGetGameExposesLandscapeBackdrop(t *testing.T) {
+	game := newTestDomainGame(t, "5678", "Backdrop Game")
+	game.BackdropUrl = "https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg"
+	provider := &fakeProvider{details: game}
+	repo := newFakeRepository()
+	withGlobals(t, provider, repo)
+
+	resp, err := handler(context.Background(), request("GET", "/5678", ""))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(resp.Body), &body))
+	assert.Equal(t, game.BackdropUrl, body["backdropUrl"])
+	assert.NotContains(t, body["backdropUrl"], "t_thumb")
+}
+
+func TestHandleGetGameOmitsBackdropWithoutLandscapeScreenshot(t *testing.T) {
+	game := newTestDomainGame(t, "5679", "No Backdrop Game")
+	provider := &fakeProvider{details: game}
+	repo := newFakeRepository()
+	withGlobals(t, provider, repo)
+
+	resp, err := handler(context.Background(), request("GET", "/5679", ""))
+	require.NoError(t, err)
+	require.Equal(t, http.StatusOK, resp.StatusCode)
+
+	var body map[string]any
+	require.NoError(t, json.Unmarshal([]byte(resp.Body), &body))
+	assert.NotContains(t, body, "backdropUrl")
+}
+
 func TestHandleBatchGetReturnsGames(t *testing.T) {
 	g1 := newTestDomainGame(t, "1020", "Zelda")
 	g2 := newTestDomainGame(t, "2040", "Mario")

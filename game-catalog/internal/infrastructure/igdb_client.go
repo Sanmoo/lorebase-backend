@@ -28,7 +28,7 @@ const (
 // project convention (id, name, then the rest alphabetically grouped)
 // and is the same in both the search and detail bodies so the result
 // records are structurally identical.
-const igdbFields = "id,name,summary,first_release_date,genres.name,cover.url,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,franchises.name,game_modes.name"
+const igdbFields = "id,name,summary,first_release_date,genres.name,cover.url,screenshots.id,screenshots.url,screenshots.width,screenshots.height,platforms.name,involved_companies.company.name,involved_companies.developer,involved_companies.publisher,franchises.name,game_modes.name"
 
 // tokenSafetyWindow is subtracted from the expires_in value returned
 // by the Twitch token endpoint. Tokens are refreshed proactively so
@@ -119,6 +119,7 @@ type igdbGameRecord struct {
 	FirstReleaseDate  int64            `json:"first_release_date"`
 	Genres            []igdbNamedItem  `json:"genres"`
 	Cover             *igdbCover       `json:"cover"`
+	Screenshots       []igdbScreenshot `json:"screenshots"`
 	Platforms         []igdbNamedItem  `json:"platforms"`
 	GameModes         []igdbNamedItem  `json:"game_modes"`
 	InvolvedCompanies []igdbInvolvedCo `json:"involved_companies"`
@@ -131,6 +132,16 @@ type igdbNamedItem struct {
 
 type igdbCover struct {
 	URL string `json:"url"`
+}
+
+// igdbScreenshot carries the dimensions required to reject portrait and
+// square images. ID is used as a stable tie-breaker when IGDB returns
+// multiple eligible landscape screenshots.
+type igdbScreenshot struct {
+	ID     int64  `json:"id"`
+	URL    string `json:"url"`
+	Width  int    `json:"width"`
+	Height int    `json:"height"`
 }
 
 type igdbInvolvedCo struct {
@@ -242,6 +253,28 @@ func normalizeCoverURL(raw string) string {
 	return raw
 }
 
+// selectBackdropURL picks the landscape screenshot with the smallest IGDB ID,
+// making the choice stable even if IGDB changes response order. The returned
+// URL uses IGDB's 1080p rendition rather than the thumbnail rendition used by
+// covers. Portrait, square, incomplete, and missing-URL screenshots are not
+// eligible for a header backdrop.
+func selectBackdropURL(screenshots []igdbScreenshot) string {
+	var selected *igdbScreenshot
+	for i := range screenshots {
+		screenshot := &screenshots[i]
+		if screenshot.URL == "" || screenshot.Height <= 0 || screenshot.Width <= screenshot.Height {
+			continue
+		}
+		if selected == nil || screenshot.ID < selected.ID {
+			selected = screenshot
+		}
+	}
+	if selected == nil {
+		return ""
+	}
+	return strings.Replace(normalizeCoverURL(selected.URL), "/t_thumb/", "/t_1080p/", 1)
+}
+
 // toSearchResult projects a single IGDB record onto the lightweight
 // ports.GameSearchResult shape. The returned slices are defensive
 // copies; the caller is free to mutate them.
@@ -344,6 +377,7 @@ func toDomainGame(rec igdbGameRecord) (*domain.Game, error) {
 		Summary:     rec.Summary,
 		Genre:       genre,
 		CoverUrl:    cover,
+		BackdropUrl: selectBackdropURL(rec.Screenshots),
 		ReleaseDate: formatReleaseDate(rec.FirstReleaseDate),
 		Platforms:   platforms,
 		Developer:   developer,

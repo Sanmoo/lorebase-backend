@@ -81,6 +81,7 @@ func TestHandleGameGetSuccess(t *testing.T) {
 		GameId:      "1020",
 		Title:       "Test Game",
 		Genre:       "RPG",
+		BackdropUrl: "https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg",
 		Platforms:   []string{"PC"},
 		GameModes:   []string{"Single player"},
 		Developer:   "Dev",
@@ -99,6 +100,7 @@ func TestHandleGameGetSuccess(t *testing.T) {
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
 	assert.Contains(t, resp.Body, `"gameId":"1020"`)
 	assert.Contains(t, resp.Body, `"title":"Test Game"`)
+	assert.Contains(t, resp.Body, `"backdropUrl":"https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg"`)
 }
 
 func TestHandleGameGetMissingID(t *testing.T) {

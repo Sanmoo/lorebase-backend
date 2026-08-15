@@ -146,6 +146,7 @@ func TestGameCatalogClient_Get(t *testing.T) {
 			GameId:      "1020",
 			Title:       "Test Game",
 			Genre:       "RPG",
+			BackdropUrl: "https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg",
 			Platforms:   []string{"PC", "PlayStation 5"},
 			GameModes:   []string{"Single player"},
 			Developer:   "Dev Studio",
@@ -166,6 +167,7 @@ func TestGameCatalogClient_Get(t *testing.T) {
 	require.NotNil(t, result)
 	assert.Equal(t, "1020", result.GameId)
 	assert.Equal(t, "Test Game", result.Title)
+	assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg", result.BackdropUrl)
 	assert.Equal(t, []string{"PC", "PlayStation 5"}, result.Platforms)
 }
 
