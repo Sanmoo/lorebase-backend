@@ -63,7 +63,7 @@ func (s *stubRepo) SaveLocalized(ctx context.Context, id domain.SeriesId, locale
 	return s.Called(ctx, id, locale, data).Error(0)
 }
 
-func TestHandleGetSeriesBatch_PropagatesError(t *testing.T) {
+func TestHandleGetSeriesBatch_LocaleMissTmdbFailsServesCached(t *testing.T) {
 	oldUC := getSeriesUseCase
 	defer func() { getSeriesUseCase = oldUC }()
 
@@ -97,6 +97,6 @@ func TestHandleGetSeriesBatch_PropagatesError(t *testing.T) {
 
 	resp, err := handleGetSeriesBatch(context.Background(), req)
 	assert.NoError(t, err)
-	assert.Equal(t, 500, resp.StatusCode)
-	assert.Contains(t, resp.Body, "INTERNAL_ERROR")
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"title":"Original Title"`)
 }

@@ -206,6 +206,34 @@ func TestGetBookUseCase_GetBooksByIDs_Empty(t *testing.T) {
 	provider.AssertNotCalled(t, "GetBookDetails", mock.Anything, mock.Anything)
 }
 
+// Regression test for the dashboard issue where duplicated tracking rows
+// (legacy SK + new SK for the same media) sent duplicate ids to the batch
+// endpoint. DynamoDB BatchGetItem rejects duplicate keys, which failed the
+// whole batch and blanked the entire dashboard section. Duplicates must be
+// collapsed before querying.
+func TestGetBookUseCase_GetBooksByIDs_DuplicateIdsSucceed(t *testing.T) {
+	repo := new(MockBookRepository)
+	provider := new(MockBookProvider)
+	uc := NewGetBookUseCase(repo, provider, 30)
+
+	now := time.Now().UTC()
+	book1 := newTestBook(t, "1", "Book One", now)
+	book2 := newTestBook(t, "2", "Book Two", now)
+
+	repo.On("BatchGetByIDs", mock.Anything, []domain.BookId{domain.NewBookId("1"), domain.NewBookId("2")}).Return(map[domain.BookId]*domain.Book{
+		domain.NewBookId("1"): book1,
+		domain.NewBookId("2"): book2,
+	}, nil)
+
+	got, err := uc.GetBooksByIDs(context.Background(), []string{"1", "1", "2"})
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Len(t, got, 2)
+	assert.Equal(t, "Book One", got["1"].Title)
+	assert.Equal(t, "Book Two", got["2"].Title)
+	repo.AssertExpectations(t)
+}
+
 func TestGetBookUseCase_GetBooksByIDs_BatchError(t *testing.T) {
 	repo := new(MockBookRepository)
 	provider := new(MockBookProvider)

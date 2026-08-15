@@ -11,6 +11,7 @@ import (
 	"github.com/lorebase/lorebase-backend/movie-catalog/internal/domain"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestGetMovieUseCase_FromCache(t *testing.T) {
@@ -357,6 +358,33 @@ func TestGetMovieUseCase_GetMoviesByIDs_Empty(t *testing.T) {
 	result, err := uc.GetMoviesByIDs(context.Background(), nil, "en-US")
 	assert.NoError(t, err)
 	assert.Empty(t, result)
+}
+
+// Regression test for the dashboard issue where duplicated tracking rows
+// (legacy SK + new SK for the same media) sent duplicate ids to the batch
+// endpoint. DynamoDB BatchGetItem rejects duplicate keys, which failed the
+// whole batch and blanked the entire dashboard section. Duplicates must be
+// collapsed before querying.
+func TestGetMovieUseCase_GetMoviesByIDs_DuplicateIdsSucceed(t *testing.T) {
+	mockRepo := new(MockMovieRepository)
+	uc := NewGetMovieUseCase(mockRepo, new(MockTmdbClient), 30)
+
+	now := time.Now().UTC()
+	movie1 := &domain.Movie{MovieId: domain.NewMovieId("1"), Title: "Movie One", Runtime: 120, LastUpdated: now}
+	movie2 := &domain.Movie{MovieId: domain.NewMovieId("2"), Title: "Movie Two", Runtime: 90, LastUpdated: now}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.MovieId{domain.NewMovieId("1"), domain.NewMovieId("2")}).Return(map[domain.MovieId]*domain.Movie{
+		domain.NewMovieId("1"): movie1,
+		domain.NewMovieId("2"): movie2,
+	}, nil)
+
+	result, err := uc.GetMoviesByIDs(context.Background(), []string{"1", "1", "2"}, "en-US")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Movie One", result["1"].Title)
+	assert.Equal(t, "Movie Two", result["2"].Title)
+	mockRepo.AssertExpectations(t)
 }
 
 func TestGetMovieUseCase_GetMoviesByIDs_BatchError(t *testing.T) {

@@ -896,7 +896,7 @@ func TestGetSeriesUseCase_GetSeriesByIDs_PartialLocaleMiss(t *testing.T) {
 	mockTmdb.AssertExpectations(t)
 }
 
-func TestGetSeriesUseCase_GetSeriesByIDs_PartialLocaleMissTmdbFails(t *testing.T) {
+func TestGetSeriesUseCase_GetSeriesByIDs_LocaleMissTmdbFailsServesCached(t *testing.T) {
 	mockTmdb := new(MockTmdbClient)
 	mockRepo := new(MockSeriesRepository)
 	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
@@ -922,8 +922,10 @@ func TestGetSeriesUseCase_GetSeriesByIDs_PartialLocaleMissTmdbFails(t *testing.T
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, ids, "en-US")
-	assert.Error(t, err)
-	assert.Nil(t, result)
+	assert.NoError(t, err)
+	assert.NotNil(t, result)
+	assert.Contains(t, result, "1")
+	assert.Equal(t, "Original Title", result["1"].Title)
 	mockTmdb.AssertExpectations(t)
 }
 
@@ -936,6 +938,35 @@ func TestGetSeriesUseCase_GetSeriesByIDs_EmptyList(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, result, 0)
 	mockRepo.AssertNotCalled(t, "BatchGetByIDs", mock.Anything, mock.Anything)
+}
+
+// Regression test for the dashboard issue where duplicated tracking rows
+// (legacy SK + new SK for the same media) sent duplicate ids to the batch
+// endpoint. DynamoDB BatchGetItem rejects duplicate keys, which failed the
+// whole batch and blanked the entire WATCHING section. Duplicates must be
+// collapsed before querying.
+func TestGetSeriesUseCase_GetSeriesByIDs_DuplicateIdsSucceed(t *testing.T) {
+	mockTmdb := new(MockTmdbClient)
+	mockRepo := new(MockSeriesRepository)
+	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
+
+	ctx := context.Background()
+	now := time.Now().UTC()
+	series1 := &domain.Series{SeriesId: domain.NewSeriesId("1"), Title: "Series One", TotalSeasons: 5, LastUpdated: now, SchemaVersion: domain.CurrentSchemaVersion, Localized: map[string]domain.LocalizedData{"pt-BR": {Title: "Series One", Description: "desc", PosterUrl: "/one.jpg"}}}
+	series2 := &domain.Series{SeriesId: domain.NewSeriesId("2"), Title: "Series Two", TotalSeasons: 5, LastUpdated: now, SchemaVersion: domain.CurrentSchemaVersion, Localized: map[string]domain.LocalizedData{"pt-BR": {Title: "Series Two", Description: "desc", PosterUrl: "/two.jpg"}}}
+
+	mockRepo.On("BatchGetByIDs", mock.Anything, []domain.SeriesId{domain.NewSeriesId("1"), domain.NewSeriesId("2")}).Return(map[domain.SeriesId]*domain.Series{
+		domain.NewSeriesId("1"): series1,
+		domain.NewSeriesId("2"): series2,
+	}, nil)
+
+	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "1", "2"}, "pt-BR")
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Len(t, result, 2)
+	assert.Equal(t, "Series One", result["1"].Title)
+	assert.Equal(t, "Series Two", result["2"].Title)
+	mockRepo.AssertExpectations(t)
 }
 
 func TestGetSeriesUseCase_StaleBackgroundRefreshFails(t *testing.T) {
@@ -1077,7 +1108,7 @@ func TestGetSeriesUseCase_NilLocalizedTmdbFails(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-func TestGetSeriesUseCase_GetSeriesByIDs_NilLocalizedTmdbFails(t *testing.T) {
+func TestGetSeriesUseCase_GetSeriesByIDs_NilLocalizedTmdbFailsServesCached(t *testing.T) {
 	mockTmdb := new(MockTmdbClient)
 	mockRepo := new(MockSeriesRepository)
 	uc := NewGetSeriesUseCase(mockTmdb, mockRepo, 30)
@@ -1098,8 +1129,10 @@ func TestGetSeriesUseCase_GetSeriesByIDs_NilLocalizedTmdbFails(t *testing.T) {
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, mock.Anything).Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, []string{"1"}, "pt-BR")
-	assert.Error(t, err)
-	assert.Nil(t, result)
+	assert.NoError(t, err)
+	require.NotNil(t, result)
+	require.Contains(t, result, "1")
+	assert.Equal(t, "Cached Title", result["1"].Title)
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
 }
@@ -1506,8 +1539,12 @@ func TestGetSeriesUseCase_GetSeriesByIDs_ContinuesAfterLocaleMissTmdbFails(t *te
 	mockTmdb.On("GetSeriesDetails", mock.Anything, 1, "en-US").Return(nil, assert.AnError)
 
 	result, err := uc.GetSeriesByIDs(ctx, []string{"1", "2"}, "en-US")
-	require.Error(t, err)
-	assert.Nil(t, result)
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Contains(t, result, "1")
+	assert.Equal(t, "Series One", result["1"].Title)
+	assert.Contains(t, result, "2")
+	assert.Equal(t, "Series Two", result["2"].Title)
 
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)
@@ -2058,8 +2095,13 @@ func TestGetSeriesUseCase_GetSeriesByIDs_TMDB429_DoesNotDelete(t *testing.T) {
 
 	result, err := uc.GetSeriesByIDs(ctx, ids, "en-US")
 
-	assert.Error(t, err) // today's hard error is preserved for non-404
-	assert.Nil(t, result)
+	// A transient TMDB failure (e.g. 429) must not fail the whole batch:
+	// the cached series is served so a single hiccup does not blank the
+	// entire dashboard section. The cached record is kept (no delete).
+	assert.NoError(t, err)
+	require.NotNil(t, result)
+	require.Contains(t, result, "1")
+	assert.Equal(t, "Original Title", result["1"].Title)
 	mockRepo.AssertNotCalled(t, "Delete", mock.Anything, mock.Anything)
 	mockTmdb.AssertExpectations(t)
 	mockRepo.AssertExpectations(t)

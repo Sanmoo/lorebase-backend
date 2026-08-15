@@ -211,6 +211,34 @@ func TestGetGameUseCase_GetGamesByIDs_Empty(t *testing.T) {
 	repo.AssertNotCalled(t, "BatchGetByIDs", mock.Anything, mock.Anything)
 }
 
+// Regression test for the dashboard issue where duplicated tracking rows
+// (legacy SK + new SK for the same media) sent duplicate ids to the batch
+// endpoint. DynamoDB BatchGetItem rejects duplicate keys, which failed the
+// whole batch and blanked the entire dashboard section. Duplicates must be
+// collapsed before querying.
+func TestGetGameUseCase_GetGamesByIDs_DuplicateIdsSucceed(t *testing.T) {
+	repo := new(MockGameRepository)
+	provider := new(MockGameProvider)
+	uc := NewGetGameUseCase(repo, provider, 30)
+
+	now := time.Now().UTC()
+	game1 := newTestGame(t, "1", "Game One", now)
+	game2 := newTestGame(t, "2", "Game Two", now)
+
+	repo.On("BatchGetByIDs", mock.Anything, []domain.GameId{domain.NewGameId("1"), domain.NewGameId("2")}).Return(map[domain.GameId]*domain.Game{
+		domain.NewGameId("1"): game1,
+		domain.NewGameId("2"): game2,
+	}, nil)
+
+	got, err := uc.GetGamesByIDs(context.Background(), []string{"1", "1", "2"}, "en-US")
+	require.NoError(t, err)
+	require.NotNil(t, got)
+	assert.Len(t, got, 2)
+	assert.Equal(t, "Game One", got["1"].Title)
+	assert.Equal(t, "Game Two", got["2"].Title)
+	repo.AssertExpectations(t)
+}
+
 func TestGetGameUseCase_GetGamesByIDs_BatchError(t *testing.T) {
 	repo := new(MockGameRepository)
 	provider := new(MockGameProvider)

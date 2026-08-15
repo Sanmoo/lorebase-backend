@@ -95,35 +95,134 @@ type seasonRatingRecord struct {
 }
 
 func (r *TrackingDynamoRepository) GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error) {
-	result, err := r.client.Scan(ctx, &dynamodb.ScanInput{
+	records, err := r.findByTrackingID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if len(records) == 0 {
+		return nil, errors.NewNotFound("TrackedMedia")
+	}
+
+	return r.toDomain(preferredTrackingRecord(records)), nil
+}
+
+func (r *TrackingDynamoRepository) findByTrackingID(ctx context.Context, id valueobject.TrackingId) ([]trackingRecord, error) {
+	input := &dynamodb.ScanInput{
 		TableName:        aws.String(r.tableName),
 		FilterExpression: aws.String("trackingId = :trackingId"),
 		ExpressionAttributeValues: map[string]types.AttributeValue{
 			":trackingId": &types.AttributeValueMemberS{Value: id.String()},
 		},
-	})
-	if err != nil {
-		return nil, err
 	}
 
-	if len(result.Items) == 0 {
-		return nil, errors.NewNotFound("TrackedMedia")
-	}
+	var records []trackingRecord
+	for {
+		result, err := r.client.Scan(ctx, input)
+		if err != nil {
+			return nil, err
+		}
 
-	var record trackingRecord
-	err = attributevalue.UnmarshalMap(result.Items[0], &record)
-	if err != nil {
-		return nil, err
-	}
+		for _, item := range result.Items {
+			var record trackingRecord
+			if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+				return nil, err
+			}
+			records = append(records, record)
+		}
 
-	return r.toDomain(record), nil
+		if len(result.LastEvaluatedKey) == 0 {
+			return records, nil
+		}
+		input.ExclusiveStartKey = result.LastEvaluatedKey
+	}
+}
+
+func preferredTrackingRecord(records []trackingRecord) trackingRecord {
+	preferred := records[0]
+	for _, candidate := range records[1:] {
+		candidateAware := isMediaTypeAwareTrackingRecord(candidate)
+		preferredAware := isMediaTypeAwareTrackingRecord(preferred)
+		if candidateAware != preferredAware {
+			if candidateAware {
+				preferred = candidate
+			}
+			continue
+		}
+		if candidate.LastUpdated.After(preferred.LastUpdated) ||
+			(candidate.LastUpdated.Equal(preferred.LastUpdated) && candidate.SK > preferred.SK) {
+			preferred = candidate
+		}
+	}
+	return preferred
+}
+
+func isMediaTypeAwareTrackingRecord(record trackingRecord) bool {
+	if record.MediaId == "" || record.MediaType == "" {
+		return false
+	}
+	return record.SK == trackingSK(valueobject.MediaType(record.MediaType), valueobject.NewMediaId(record.MediaId)) &&
+		record.SK != legacyTrackingSK(valueobject.NewMediaId(record.MediaId))
+}
+
+func legacyTrackingSK(mediaId valueobject.MediaId) string {
+	return fmt.Sprintf("TRACKING#%s", mediaId.String())
 }
 
 func trackingSK(mediaType valueobject.MediaType, mediaId valueobject.MediaId) string {
 	if mediaType.IsValid() {
 		return fmt.Sprintf("TRACKING#%s#%s", mediaType.String(), mediaId.String())
 	}
-	return fmt.Sprintf("TRACKING#%s", mediaId.String())
+	return legacyTrackingSK(mediaId)
+}
+
+func trackingKeys(mediaType valueobject.MediaType, mediaId valueobject.MediaId) []string {
+	primary := trackingSK(mediaType, mediaId)
+	legacy := legacyTrackingSK(mediaId)
+	if primary == legacy {
+		return []string{primary}
+	}
+	return []string{primary, legacy}
+}
+
+type trackingItemKey struct {
+	pk string
+	sk string
+}
+
+func addTrackingItemKey(keys *[]trackingItemKey, seen map[string]struct{}, pk, sk string) {
+	key := pk + "\x00" + sk
+	if _, ok := seen[key]; ok {
+		return
+	}
+	seen[key] = struct{}{}
+	*keys = append(*keys, trackingItemKey{pk: pk, sk: sk})
+}
+
+func (r *TrackingDynamoRepository) deleteTrackingItems(ctx context.Context, keys []trackingItemKey) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if len(keys) > 100 {
+		return fmt.Errorf("too many tracking records to delete in one transaction: %d", len(keys))
+	}
+
+	transactItems := make([]types.TransactWriteItem, 0, len(keys))
+	for _, key := range keys {
+		transactItems = append(transactItems, types.TransactWriteItem{
+			Delete: &types.Delete{
+				TableName: aws.String(r.tableName),
+				Key: map[string]types.AttributeValue{
+					"PK": &types.AttributeValueMemberS{Value: key.pk},
+					"SK": &types.AttributeValueMemberS{Value: key.sk},
+				},
+			},
+		})
+	}
+
+	_, err := r.client.TransactWriteItems(ctx, &dynamodb.TransactWriteItemsInput{
+		TransactItems: transactItems,
+	})
+	return err
 }
 
 func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (*entity.TrackedMedia, error) {
@@ -554,6 +653,22 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 		},
 	})
 
+	// Remove the pre-media-type key in the same transaction. DynamoDB deletes
+	// are idempotent, so this also safely cleans up records that were never
+	// written with the legacy key.
+	trackingKeysForMedia := trackingKeys(tracking.MediaType, tracking.MediaId)
+	if len(trackingKeysForMedia) > 1 {
+		transactItems = append(transactItems, types.TransactWriteItem{
+			Delete: &types.Delete{
+				TableName: aws.String(r.tableName),
+				Key: map[string]types.AttributeValue{
+					"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", tracking.UserId.String())},
+					"SK": &types.AttributeValueMemberS{Value: trackingKeysForMedia[1]},
+				},
+			},
+		})
+	}
+
 	// Add outbox records for each domain event
 	for _, dEvent := range agg.DomainEvents() {
 		outbox := r.toOutboxRecord(agg.UserId, dEvent)
@@ -585,30 +700,38 @@ func (r *TrackingDynamoRepository) Save(ctx context.Context, agg *aggregate.User
 }
 
 func (r *TrackingDynamoRepository) Delete(ctx context.Context, id valueobject.TrackingId) error {
-	tracked, err := r.GetById(ctx, id)
+	records, err := r.findByTrackingID(ctx, id)
 	if err != nil {
 		return err
 	}
+	if len(records) == 0 {
+		return errors.NewNotFound("TrackedMedia")
+	}
 
-	_, err = r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName: aws.String(r.tableName),
-		Key: map[string]types.AttributeValue{
-			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", tracked.UserId.String())},
-			"SK": &types.AttributeValueMemberS{Value: trackingSK(tracked.MediaType, tracked.MediaId)},
-		},
-	})
-	return err
+	keys := make([]trackingItemKey, 0, len(records)*2)
+	seen := make(map[string]struct{}, len(records)*2)
+	for _, record := range records {
+		pk := record.PK
+		if pk == "" {
+			pk = fmt.Sprintf("USER#%s", record.UserId)
+		}
+		addTrackingItemKey(&keys, seen, pk, record.SK)
+		for _, sk := range trackingKeys(valueobject.MediaType(record.MediaType), valueobject.NewMediaId(record.MediaId)) {
+			addTrackingItemKey(&keys, seen, pk, sk)
+		}
+	}
+
+	return r.deleteTrackingItems(ctx, keys)
 }
 
 func (r *TrackingDynamoRepository) DeleteByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) error {
-	_, err := r.client.DeleteItem(ctx, &dynamodb.DeleteItemInput{
-		TableName: aws.String(r.tableName),
-		Key: map[string]types.AttributeValue{
-			"PK": &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
-			"SK": &types.AttributeValueMemberS{Value: trackingSK(mediaType, mediaId)},
-		},
-	})
-	return err
+	pk := fmt.Sprintf("USER#%s", userId.String())
+	keys := make([]trackingItemKey, 0, 2)
+	seen := make(map[string]struct{}, 2)
+	for _, sk := range trackingKeys(mediaType, mediaId) {
+		addTrackingItemKey(&keys, seen, pk, sk)
+	}
+	return r.deleteTrackingItems(ctx, keys)
 }
 
 func (r *TrackingDynamoRepository) toOutboxRecord(userId valueobject.UserId, dEvent event.DomainEvent) outboxRecord {

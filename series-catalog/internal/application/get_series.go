@@ -72,6 +72,12 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 		return map[string]*domain.Series{}, nil
 	}
 
+	// Duplicate ids (e.g. duplicated tracking rows for the same series)
+	// would otherwise reach DynamoDB BatchGetItem, which rejects duplicate
+	// keys and fails the whole batch — blanking the entire dashboard
+	// section. Collapse them before querying.
+	ids = dedupeStrings(ids)
+
 	domainIDs := make([]domain.SeriesId, len(ids))
 	for i, id := range ids {
 		domainIDs[i] = domain.NewSeriesId(id)
@@ -118,12 +124,18 @@ func (uc *GetSeriesUseCase) GetSeriesByIDs(ctx context.Context, ids []string, lo
 				// Orphan removed from TMDB; cache already deleted — omit from the grid.
 				continue
 			}
-			return nil, fmt.Errorf("failed to resolve locale %s for series %s: %w", locale, id, enrichErr)
+			// Keep cached results when TMDB locale enrichment fails. Failing
+			// the whole batch here blanks the entire dashboard section for a
+			// single transient TMDB error (rate limit, timeout, 5xx), while
+			// the other branches already degrade gracefully to cached data.
+			series.ApplyLocale(locale)
+			result[id] = series
+			continue
 		}
 
 		if time.Since(series.LastUpdated) > uc.stalenessThreshold {
 			go func(sid string) {
-		bgCtx, cancel := context.WithTimeout(context.Background(), uc.backgroundTimeout)
+				bgCtx, cancel := context.WithTimeout(context.Background(), uc.backgroundTimeout)
 				defer cancel()
 				uc.refreshFromTmdb(bgCtx, sid, locale)
 			}(id)
@@ -176,4 +188,19 @@ func (uc *GetSeriesUseCase) refreshFromTmdb(ctx context.Context, seriesIdStr str
 		return nil, saveErr
 	}
 	return details, nil
+}
+
+// dedupeStrings returns a copy of ids without duplicates, preserving the
+// first-occurrence order.
+func dedupeStrings(ids []string) []string {
+	seen := make(map[string]struct{}, len(ids))
+	unique := make([]string, 0, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	return unique
 }

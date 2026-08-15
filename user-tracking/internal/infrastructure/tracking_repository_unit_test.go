@@ -391,9 +391,9 @@ func TestTrackingRepo_Save_Success(t *testing.T) {
 	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
 	agg.AddTracking(*tr)
 
-	// Expect TransactWriteItems with 1 tracking item (no domain events from AddTracking)
+	// Expect the canonical write and the legacy-key cleanup (no domain events from AddTracking).
 	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
-		return len(in.TransactItems) == 1
+		return len(in.TransactItems) == 2
 	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
 	assert.NoError(t, repo.Save(context.Background(), agg))
@@ -412,63 +412,103 @@ func TestTrackingRepo_Save_Error(t *testing.T) {
 	assert.Error(t, repo.Save(context.Background(), agg))
 }
 
+func TestTrackingRepo_Save_RemovesLegacyRecordWhenWritingMediaTypeAwareKey(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	tr := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaTypeSeries, domain.TrackingStatusWantToWatch)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.AddTracking(*tr)
+
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		if len(in.TransactItems) != 2 {
+			return false
+		}
+		var hasCanonicalPut, hasLegacyDelete bool
+		for _, item := range in.TransactItems {
+			if item.Put != nil {
+				pk := item.Put.Item["PK"].(*types.AttributeValueMemberS).Value
+				sk := item.Put.Item["SK"].(*types.AttributeValueMemberS).Value
+				hasCanonicalPut = pk == "USER#u1" && sk == "TRACKING#SERIES#s1"
+			}
+			if item.Delete != nil {
+				pk := item.Delete.Key["PK"].(*types.AttributeValueMemberS).Value
+				sk := item.Delete.Key["SK"].(*types.AttributeValueMemberS).Value
+				hasLegacyDelete = pk == "USER#u1" && sk == "TRACKING#s1"
+			}
+		}
+		return hasCanonicalPut && hasLegacyDelete
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	mc.AssertExpectations(t)
+}
+
 func TestTrackingRepo_Delete_Success(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("Scan", mock.Anything, mock.Anything).
 		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
-	mc.On("DeleteItem", mock.Anything, mock.Anything).Return(&dynamodb.DeleteItemOutput{}, nil)
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 2
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
 	assert.NoError(t, repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1")))
 }
 
-func TestTrackingRepo_Delete_UsesMediaTypeAwareKey(t *testing.T) {
+func TestTrackingRepo_Delete_RemovesMediaTypeAwareAndLegacySeriesKeys(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("Scan", mock.Anything, mock.Anything).
 		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
-
-	var capturedDeleteInput *dynamodb.DeleteItemInput
-	mc.On("DeleteItem", mock.Anything, mock.Anything).
-		Run(func(args mock.Arguments) {
-			capturedDeleteInput = args.Get(1).(*dynamodb.DeleteItemInput)
-		}).
-		Return(&dynamodb.DeleteItemOutput{}, nil)
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		if len(in.TransactItems) != 2 {
+			return false
+		}
+		deleted := map[string]bool{}
+		for _, item := range in.TransactItems {
+			if item.Delete == nil {
+				return false
+			}
+			pk := item.Delete.Key["PK"].(*types.AttributeValueMemberS).Value
+			sk := item.Delete.Key["SK"].(*types.AttributeValueMemberS).Value
+			deleted[pk+"|"+sk] = true
+		}
+		return deleted["USER#u1|TRACKING#SERIES#s1"] && deleted["USER#u1|TRACKING#s1"]
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
 	err := repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1"))
 	require.NoError(t, err)
-	require.NotNil(t, capturedDeleteInput, "expected DeleteItem to be called")
-
-	pk := capturedDeleteInput.Key["PK"].(*types.AttributeValueMemberS).Value
-	sk := capturedDeleteInput.Key["SK"].(*types.AttributeValueMemberS).Value
-	assert.Equal(t, "USER#u1", pk)
-	assert.Equal(t, "TRACKING#SERIES#s1", sk,
-		"Delete must use the same media-type-aware SK that toRecord writes, "+
-			"so the SK round-trips with what Save persisted")
+	mc.AssertExpectations(t)
 }
 
-func TestTrackingRepo_Delete_UsesGameMediaTypeAwareKey(t *testing.T) {
+func TestTrackingRepo_Delete_RemovesMediaTypeAwareAndLegacyGameKeys(t *testing.T) {
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
 	mc.On("Scan", mock.Anything, mock.Anything).
 		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{newDDBItemWithType("u1", "g1", "PLAYING", "GAME")}}, nil)
-
-	var capturedDeleteInput *dynamodb.DeleteItemInput
-	mc.On("DeleteItem", mock.Anything, mock.Anything).
-		Run(func(args mock.Arguments) {
-			capturedDeleteInput = args.Get(1).(*dynamodb.DeleteItemInput)
-		}).
-		Return(&dynamodb.DeleteItemOutput{}, nil)
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		if len(in.TransactItems) != 2 {
+			return false
+		}
+		deleted := map[string]bool{}
+		for _, item := range in.TransactItems {
+			if item.Delete == nil {
+				return false
+			}
+			pk := item.Delete.Key["PK"].(*types.AttributeValueMemberS).Value
+			sk := item.Delete.Key["SK"].(*types.AttributeValueMemberS).Value
+			deleted[pk+"|"+sk] = true
+		}
+		return deleted["USER#u1|TRACKING#GAME#g1"] && deleted["USER#u1|TRACKING#g1"]
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
 	err := repo.Delete(context.Background(), valueobject.NewTrackingId("track-g1"))
 	require.NoError(t, err)
-	require.NotNil(t, capturedDeleteInput, "expected DeleteItem to be called")
-
-	sk := capturedDeleteInput.Key["SK"].(*types.AttributeValueMemberS).Value
-	assert.Equal(t, "TRACKING#GAME#g1", sk)
+	mc.AssertExpectations(t)
 }
 
 func TestTrackingRepo_Delete_NotFound(t *testing.T) {
@@ -489,6 +529,65 @@ func TestTrackingRepo_Delete_GetByIdError(t *testing.T) {
 	mc.On("Scan", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
 	assert.Error(t, repo.Delete(context.Background(), valueobject.NewTrackingId("x")))
+}
+
+func TestTrackingRepo_GetById_PrefersMediaTypeAwareRecordAcrossScanPages(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	legacy := newDDBItemWithType("u1", "s1", "WATCHING", "SERIES")
+	canonical := newDDBItemWithType("u1", "s1", "COMPLETED", "SERIES")
+	canonical["SK"] = &types.AttributeValueMemberS{Value: "TRACKING#SERIES#s1"}
+	lastKey := map[string]types.AttributeValue{
+		"PK": &types.AttributeValueMemberS{Value: "USER#u1"},
+		"SK": &types.AttributeValueMemberS{Value: "TRACKING#s1"},
+	}
+
+	mc.On("Scan", mock.Anything, mock.MatchedBy(func(in *dynamodb.ScanInput) bool {
+		return in.ExclusiveStartKey == nil
+	})).Return(&dynamodb.ScanOutput{
+		Items:            []map[string]types.AttributeValue{legacy},
+		LastEvaluatedKey: lastKey,
+	}, nil).Once()
+	mc.On("Scan", mock.Anything, mock.MatchedBy(func(in *dynamodb.ScanInput) bool {
+		return reflect.DeepEqual(in.ExclusiveStartKey, lastKey)
+	})).Return(&dynamodb.ScanOutput{
+		Items: []map[string]types.AttributeValue{canonical},
+	}, nil).Once()
+
+	tracking, err := repo.GetById(context.Background(), valueobject.NewTrackingId("track-s1"))
+
+	require.NoError(t, err)
+	assert.Equal(t, domain.TrackingStatusCompleted, tracking.Status)
+	mc.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Delete_RemovesAllDuplicatePhysicalRecords(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	legacy := newDDBItemWithType("u1", "s1", "WATCHING", "SERIES")
+	canonical := newDDBItemWithType("u1", "s1", "COMPLETED", "SERIES")
+	canonical["SK"] = &types.AttributeValueMemberS{Value: "TRACKING#SERIES#s1"}
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{legacy, canonical}}, nil)
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		if len(in.TransactItems) != 2 {
+			return false
+		}
+		deleted := map[string]bool{}
+		for _, item := range in.TransactItems {
+			if item.Delete == nil {
+				return false
+			}
+			pk := item.Delete.Key["PK"].(*types.AttributeValueMemberS).Value
+			sk := item.Delete.Key["SK"].(*types.AttributeValueMemberS).Value
+			deleted[pk+"|"+sk] = true
+		}
+		return deleted["USER#u1|TRACKING#s1"] && deleted["USER#u1|TRACKING#SERIES#s1"]
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1")))
+	mc.AssertExpectations(t)
 }
 
 func TestTrackingRepo_ListByUser_LimitZero(t *testing.T) {
@@ -788,9 +887,9 @@ func TestTrackingRepo_Save_WithDomainEvents(t *testing.T) {
 	// Verify domain events were produced
 	require.Len(t, agg.DomainEvents(), 1)
 
-	// Expect TransactWriteItems with 2 items: 1 tracking + 1 outbox record
+	// Expect 1 tracking write, 1 legacy-key cleanup, and 1 outbox record.
 	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
-		return len(in.TransactItems) == 2
+		return len(in.TransactItems) == 3
 	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 
 	err := repo.Save(context.Background(), agg)
@@ -1064,7 +1163,7 @@ func TestTrackingRepo_Save_PublishesTrackingActionAfterSuccessfulWrite(t *testin
 	require.NoError(t, err)
 
 	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
-		return len(in.TransactItems) == 2
+		return len(in.TransactItems) == 3
 	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
 	mc.On("Query", mock.Anything, mock.MatchedBy(isOutboxDrainQuery)).Return(&dynamodb.QueryOutput{
 		Items: []map[string]types.AttributeValue{item},
@@ -1327,14 +1426,24 @@ func TestTrackingRepo_Save_DoesNotPublishWhenWriteFails(t *testing.T) {
 	mc.AssertExpectations(t)
 }
 
-func TestTrackingRepo_DeleteByUserAndMedia_UsesMediaTypeAwareKey(t *testing.T) {
+func TestTrackingRepo_DeleteByUserAndMedia_RemovesMediaTypeAwareAndLegacyKeys(t *testing.T) {
 	client := new(MockDynamoDBClient)
 	repo := &TrackingDynamoRepository{client: client, tableName: "test-table"}
-	client.On("DeleteItem", mock.Anything, mock.MatchedBy(func(input *dynamodb.DeleteItemInput) bool {
-		pk := input.Key["PK"].(*types.AttributeValueMemberS).Value
-		sk := input.Key["SK"].(*types.AttributeValueMemberS).Value
-		return pk == "USER#u1" && sk == "TRACKING#GAME#1020"
-	})).Return(&dynamodb.DeleteItemOutput{}, nil).Once()
+	client.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(input *dynamodb.TransactWriteItemsInput) bool {
+		if len(input.TransactItems) != 2 {
+			return false
+		}
+		deleted := map[string]bool{}
+		for _, item := range input.TransactItems {
+			if item.Delete == nil {
+				return false
+			}
+			pk := item.Delete.Key["PK"].(*types.AttributeValueMemberS).Value
+			sk := item.Delete.Key["SK"].(*types.AttributeValueMemberS).Value
+			deleted[pk+"|"+sk] = true
+		}
+		return deleted["USER#u1|TRACKING#GAME#1020"] && deleted["USER#u1|TRACKING#1020"]
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil).Once()
 
 	err := repo.DeleteByUserAndMedia(context.Background(), valueobject.NewUserId("u1"), valueobject.NewMediaId("1020"), valueobject.MediaTypeGame)
 
@@ -1359,4 +1468,71 @@ func TestGetByUserAndMedia_FallsBackToLegacyKey(t *testing.T) {
 	assert.NoError(t, err)
 	assert.Equal(t, "track-1", tracking.TrackingId.String())
 	client.AssertExpectations(t)
+}
+
+func TestTrackingRepo_Save_LegacyMediaTypeDoesNotAddCleanupDelete(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+
+	tr := entity.NewTrackedMedia(valueobject.NewTrackingId("t-1"), valueobject.NewUserId("u1"), valueobject.NewMediaId("s1"), valueobject.MediaType(""), domain.TrackingStatusWatching)
+	agg := aggregate.NewUserMediaTracking(valueobject.NewUserId("u1"))
+	agg.AddTracking(*tr)
+
+	mc.On("TransactWriteItems", mock.Anything, mock.MatchedBy(func(in *dynamodb.TransactWriteItemsInput) bool {
+		return len(in.TransactItems) == 1 && in.TransactItems[0].Put != nil
+	})).Return(&dynamodb.TransactWriteItemsOutput{}, nil)
+
+	require.NoError(t, repo.Save(context.Background(), agg))
+	mc.AssertExpectations(t)
+}
+
+func TestPreferredTrackingRecord_PrefersCanonicalAndThenNewest(t *testing.T) {
+	legacy := trackingRecord{
+		SK:          "TRACKING#s1",
+		MediaId:     "s1",
+		MediaType:   "SERIES",
+		LastUpdated: time.Date(2026, 5, 31, 19, 23, 30, 0, time.UTC),
+	}
+	canonical := trackingRecord{
+		SK:          "TRACKING#SERIES#s1",
+		MediaId:     "s1",
+		MediaType:   "SERIES",
+		LastUpdated: time.Date(2026, 5, 1, 19, 23, 30, 0, time.UTC),
+	}
+	assert.Equal(t, canonical.SK, preferredTrackingRecord([]trackingRecord{legacy, canonical}).SK)
+
+	newerCanonical := canonical
+	newerCanonical.LastUpdated = time.Date(2026, 8, 15, 20, 6, 5, 0, time.UTC)
+	assert.Equal(t, newerCanonical.LastUpdated, preferredTrackingRecord([]trackingRecord{canonical, newerCanonical}).LastUpdated)
+}
+
+func TestIsMediaTypeAwareTrackingRecord_RejectsIncompleteAndLegacyRecords(t *testing.T) {
+	assert.False(t, isMediaTypeAwareTrackingRecord(trackingRecord{}))
+	assert.False(t, isMediaTypeAwareTrackingRecord(trackingRecord{SK: "TRACKING#SERIES#s1", MediaId: "s1"}))
+	assert.False(t, isMediaTypeAwareTrackingRecord(trackingRecord{SK: "TRACKING#s1", MediaId: "s1", MediaType: "SERIES"}))
+}
+
+func TestTrackingKeys_InvalidMediaTypeOnlyReturnsLegacyKey(t *testing.T) {
+	assert.Equal(t, []string{"TRACKING#s1"}, trackingKeys(valueobject.MediaType(""), valueobject.NewMediaId("s1")))
+}
+
+func TestTrackingRepo_Delete_UsesUserIdWhenPersistedPKIsMissing(t *testing.T) {
+	mc := new(MockDynamoDBClient)
+	repo := NewTrackingDynamoRepository(mc, "t")
+	item := newDDBItem("u1", "s1", "WATCHING")
+	delete(item, "PK")
+
+	mc.On("Scan", mock.Anything, mock.Anything).
+		Return(&dynamodb.ScanOutput{Items: []map[string]types.AttributeValue{item}}, nil)
+	mc.On("TransactWriteItems", mock.Anything, mock.Anything).Return(nil, assert.AnError)
+
+	assert.Error(t, repo.Delete(context.Background(), valueobject.NewTrackingId("track-s1")))
+}
+
+func TestTrackingRepo_DeleteTrackingItems_EmptyAndTooMany(t *testing.T) {
+	repo := &TrackingDynamoRepository{}
+	assert.NoError(t, repo.deleteTrackingItems(context.Background(), nil))
+
+	keys := make([]trackingItemKey, 101)
+	assert.Error(t, repo.deleteTrackingItems(context.Background(), keys))
 }

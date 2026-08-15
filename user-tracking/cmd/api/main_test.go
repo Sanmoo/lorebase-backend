@@ -168,6 +168,143 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 	repo.AssertExpectations(t)
 }
 
+// Regression test for the dashboard issue where WATCHING items were returned
+// without media metadata (title/posterPath) while other status sections were
+// enriched. The WATCHING section goes through the exact same enrichment path;
+// this test pins the contract: a WATCHING series item with includeMedia=true
+// must carry its catalog media metadata.
+func TestListTrackingSeriesEnrichment_WatchingStatus(t *testing.T) {
+	previousLambdaName, hadLambdaName := os.LookupEnv("AWS_LAMBDA_FUNCTION_NAME")
+	assert.NoError(t, os.Setenv("AWS_LAMBDA_FUNCTION_NAME", "user-tracking-api-qa"))
+	defer func() {
+		if hadLambdaName {
+			_ = os.Setenv("AWS_LAMBDA_FUNCTION_NAME", previousLambdaName)
+			return
+		}
+		_ = os.Unsetenv("AWS_LAMBDA_FUNCTION_NAME")
+	}()
+
+	previousRepo := trackingRepo
+	previousListUseCase := listTrackingUseCase
+	previousCache := trackingCache
+	previousSeriesClient := seriesCatalogClient
+	previousMovieClient := movieCatalogClient
+	previousGameClient := gameCatalogClient
+	previousBookClient := bookCatalogClient
+	defer func() {
+		trackingRepo = previousRepo
+		listTrackingUseCase = previousListUseCase
+		trackingCache = previousCache
+		seriesCatalogClient = previousSeriesClient
+		movieCatalogClient = previousMovieClient
+		gameCatalogClient = previousGameClient
+		bookCatalogClient = previousBookClient
+	}()
+
+	repo := new(mockTrackingRepository)
+	seriesClient := new(mockCatalogClient)
+	trackingRepo = repo
+	listTrackingUseCase = application.NewListTrackingUseCase(repo)
+	trackingCache = infrastructure.NewTrackingCache()
+	seriesCatalogClient = seriesClient
+	movieCatalogClient = nil
+	gameCatalogClient = nil
+	bookCatalogClient = nil
+
+	seriesType := valueobject.MediaTypeSeries
+	status := domain.TrackingStatusWatching
+	tracked := makeTrackedMedia(t, "track-watching", "authenticated-user", "1422", domain.TrackingStatusWatching)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType).Return(1, nil)
+	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("1422")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"1422": {TmdbID: 1422, Title: "Manhattan", Overview: "Set against the backdrop of the race to build the world's first atomic bomb", PosterPath: "https://image.tmdb.org/t/p/w500/poster-1422.jpg", SeasonCount: 2},
+	}, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		RawQueryString: "status=WATCHING&mediaType=SERIES&includeMedia=true",
+		Headers:        map[string]string{"Accept-Language": "pt-BR"},
+		RequestContext: authenticatedRequest("/tracking", http.MethodGet, "status=WATCHING&mediaType=SERIES&includeMedia=true").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"mediaId":"1422"`)
+	assert.Contains(t, resp.Body, `"status":"WATCHING"`)
+	assert.Contains(t, resp.Body, `"title":"Manhattan"`)
+	assert.Contains(t, resp.Body, `"posterPath":"https://image.tmdb.org/t/p/w500/poster-1422.jpg"`)
+	repo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+}
+
+// Regression test for the dashboard issue where duplicated tracking rows
+// (legacy SK + new SK for the same media) sent duplicate ids to the catalog
+// batch endpoint, which rejected duplicate DynamoDB keys and blanked the
+// whole section. The enrichment must dedupe ids and attach media to every
+// returned tracking item.
+func TestListTrackingSeriesEnrichment_DuplicateMediaIds(t *testing.T) {
+	previousLambdaName, hadLambdaName := os.LookupEnv("AWS_LAMBDA_FUNCTION_NAME")
+	assert.NoError(t, os.Setenv("AWS_LAMBDA_FUNCTION_NAME", "user-tracking-api-qa"))
+	defer func() {
+		if hadLambdaName {
+			_ = os.Setenv("AWS_LAMBDA_FUNCTION_NAME", previousLambdaName)
+			return
+		}
+		_ = os.Unsetenv("AWS_LAMBDA_FUNCTION_NAME")
+	}()
+
+	previousRepo := trackingRepo
+	previousListUseCase := listTrackingUseCase
+	previousCache := trackingCache
+	previousSeriesClient := seriesCatalogClient
+	previousMovieClient := movieCatalogClient
+	previousGameClient := gameCatalogClient
+	previousBookClient := bookCatalogClient
+	defer func() {
+		trackingRepo = previousRepo
+		listTrackingUseCase = previousListUseCase
+		trackingCache = previousCache
+		seriesCatalogClient = previousSeriesClient
+		movieCatalogClient = previousMovieClient
+		gameCatalogClient = previousGameClient
+		bookCatalogClient = previousBookClient
+	}()
+
+	repo := new(mockTrackingRepository)
+	seriesClient := new(mockCatalogClient)
+	trackingRepo = repo
+	listTrackingUseCase = application.NewListTrackingUseCase(repo)
+	trackingCache = infrastructure.NewTrackingCache()
+	seriesCatalogClient = seriesClient
+	movieCatalogClient = nil
+	gameCatalogClient = nil
+	bookCatalogClient = nil
+
+	seriesType := valueobject.MediaTypeSeries
+	status := domain.TrackingStatusWatching
+	legacy := makeTrackedMedia(t, "track-legacy", "authenticated-user", "220102", domain.TrackingStatusWatching)
+	current := makeTrackedMedia(t, "track-current", "authenticated-user", "220102", domain.TrackingStatusWatching)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 21).Return([]*entity.TrackedMedia{legacy, current}, nil)
+	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType).Return(2, nil)
+	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("220102")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
+		"220102": {TmdbID: 220102, Title: "Spider-Noir", PosterPath: "https://image.tmdb.org/t/p/w500/poster-220102.jpg"},
+	}, nil)
+
+	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
+		RawPath:        "/tracking",
+		RawQueryString: "status=WATCHING&mediaType=SERIES&includeMedia=true",
+		Headers:        map[string]string{"Accept-Language": "pt-BR"},
+		RequestContext: authenticatedRequest("/tracking", http.MethodGet, "status=WATCHING&mediaType=SERIES&includeMedia=true").RequestContext,
+	})
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, 2, strings.Count(resp.Body, `"mediaId":"220102"`))
+	assert.Equal(t, 2, strings.Count(resp.Body, `"title":"Spider-Noir"`))
+	repo.AssertExpectations(t)
+	seriesClient.AssertExpectations(t)
+}
+
 func TestHandleListPublicTracking_AllStatuses(t *testing.T) {
 	previousRepo, previousUC := trackingRepo, listPublicTrackingUseCase
 	defer func() { trackingRepo, listPublicTrackingUseCase = previousRepo, previousUC }()

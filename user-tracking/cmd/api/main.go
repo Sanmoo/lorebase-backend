@@ -381,6 +381,15 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 			}
 		}
 
+		// Duplicated tracking rows for the same media (legacy SK + new SK)
+		// would send duplicate ids to the catalog batch endpoints, which
+		// reject duplicate DynamoDB keys and fail the whole enrichment —
+		// blanking the entire dashboard section. Collapse them first.
+		seriesIDs = dedupeMediaIds(seriesIDs)
+		movieIDs = dedupeMediaIds(movieIDs)
+		gameIDs = dedupeMediaIds(gameIDs)
+		bookIDs = dedupeMediaIds(bookIDs)
+
 		mediaMap = make(map[string]ports.CatalogDTO)
 
 		if len(seriesIDs) > 0 && seriesCatalogClient != nil {
@@ -853,6 +862,21 @@ func parseQueryParams(raw string) map[string]string {
 		}
 	}
 	return result
+}
+
+// dedupeMediaIds returns a copy of ids without duplicates, preserving the
+// first-occurrence order.
+func dedupeMediaIds(ids []valueobject.MediaId) []valueobject.MediaId {
+	seen := make(map[valueobject.MediaId]struct{}, len(ids))
+	unique := make([]valueobject.MediaId, 0, len(ids))
+	for _, id := range ids {
+		if _, dup := seen[id]; dup {
+			continue
+		}
+		seen[id] = struct{}{}
+		unique = append(unique, id)
+	}
+	return unique
 }
 
 func resolveLocale(request events.APIGatewayV2HTTPRequest) string {

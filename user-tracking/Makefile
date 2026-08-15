@@ -1,4 +1,8 @@
-.PHONY: build start-local start-local-bg clean deps validate-template invoke-local
+# shellcheck shell=bash
+# Make recipe lines contain GNU Make's escaped shell substitutions.
+# shellcheck disable=SC1036,SC1088,SC2034,SC2157
+
+.PHONY: build start-local start-local-bg clean deps validate-template invoke-local migrate-legacy-keys
 
 # Build targets
 build:
@@ -42,6 +46,9 @@ invoke-local: build
 	@echo "Invoking function locally..."
 	sam local invoke UserTrackingApi --event events/api-event.json --env-vars env.json
 
+migrate-legacy-keys:
+	go run ./cmd/migrate_legacy_tracking_keys
+
 stop-local:
 	@echo "Stopping local API Gateway..."
 	@pkill -f "sam local start-api" || true
@@ -57,7 +64,7 @@ watch: dev-deps
 
 # Testing
 export COVERAGE_MIN=100
-export EXCLUDE_PKG=cmd/api\|cmd/migrate_schema\|cmd/summary-worker
+export EXCLUDE_PKG=cmd/api\|cmd/migrate_schema\|cmd/migrate_legacy_tracking_keys\|cmd/summary-worker
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
