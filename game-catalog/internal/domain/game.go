@@ -10,20 +10,21 @@ import (
 // metadata needed to present a game (title, summary, cover, etc.) along with
 // platform/mode metadata required by the user-tracking flow.
 type Game struct {
-	GameId      GameId
-	Title       string
-	Summary     string
-	Genre       string
-	CoverUrl    string
-	BackdropUrl string
-	ReleaseDate string
-	Platforms   []string
-	Developer   string
-	Publisher   string
-	Franchise   string
-	GameModes   []string
-	IgdbId      string
-	LastUpdated time.Time
+	GameId           GameId
+	Title            string
+	Summary          string
+	Genre            string
+	CoverUrl         string
+	BackdropUrl      string
+	BackdropResolved bool
+	ReleaseDate      string
+	Platforms        []string
+	Developer        string
+	Publisher        string
+	Franchise        string
+	GameModes        []string
+	IgdbId           string
+	LastUpdated      time.Time
 }
 
 // NewGame constructs a Game aggregate. The id and title are required.

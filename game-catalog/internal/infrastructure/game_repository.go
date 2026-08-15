@@ -51,28 +51,29 @@ func NewGameDynamoRepository(client sharedaws.DynamoDBClient, tableName string) 
 // Go fields to the DynamoDB attribute names; PK/SK and the GSI keys
 // are computed from the domain fields by gameToRecord.
 type gameRecord struct {
-	PK          string    `dynamodbav:"PK"`
-	SK          string    `dynamodbav:"SK"`
-	GameId      string    `dynamodbav:"gameId"`
-	Title       string    `dynamodbav:"title"`
-	Summary     string    `dynamodbav:"summary"`
-	Genre       string    `dynamodbav:"genre"`
-	CoverUrl    string    `dynamodbav:"coverUrl"`
-	BackdropUrl string    `dynamodbav:"backdropUrl"`
-	ReleaseDate string    `dynamodbav:"releaseDate"`
-	Platforms   []string  `dynamodbav:"platforms"`
-	Developer   string    `dynamodbav:"developer"`
-	Publisher   string    `dynamodbav:"publisher"`
-	Franchise   string    `dynamodbav:"franchise"`
-	GameModes   []string  `dynamodbav:"gameModes"`
-	IgdbId      string    `dynamodbav:"igdbId"`
-	LastUpdated time.Time `dynamodbav:"lastUpdated"`
-	GSI1PK      string    `dynamodbav:"GSI1PK"`
-	GSI1SK      string    `dynamodbav:"GSI1SK"`
-	GSI2PK      string    `dynamodbav:"GSI2PK"`
-	GSI2SK      string    `dynamodbav:"GSI2SK"`
-	GSI3PK      string    `dynamodbav:"GSI3PK"`
-	GSI3SK      string    `dynamodbav:"GSI3SK"`
+	PK               string    `dynamodbav:"PK"`
+	SK               string    `dynamodbav:"SK"`
+	GameId           string    `dynamodbav:"gameId"`
+	Title            string    `dynamodbav:"title"`
+	Summary          string    `dynamodbav:"summary"`
+	Genre            string    `dynamodbav:"genre"`
+	CoverUrl         string    `dynamodbav:"coverUrl"`
+	BackdropUrl      string    `dynamodbav:"backdropUrl"`
+	BackdropResolved bool      `dynamodbav:"backdropResolved"`
+	ReleaseDate      string    `dynamodbav:"releaseDate"`
+	Platforms        []string  `dynamodbav:"platforms"`
+	Developer        string    `dynamodbav:"developer"`
+	Publisher        string    `dynamodbav:"publisher"`
+	Franchise        string    `dynamodbav:"franchise"`
+	GameModes        []string  `dynamodbav:"gameModes"`
+	IgdbId           string    `dynamodbav:"igdbId"`
+	LastUpdated      time.Time `dynamodbav:"lastUpdated"`
+	GSI1PK           string    `dynamodbav:"GSI1PK"`
+	GSI1SK           string    `dynamodbav:"GSI1SK"`
+	GSI2PK           string    `dynamodbav:"GSI2PK"`
+	GSI2SK           string    `dynamodbav:"GSI2SK"`
+	GSI3PK           string    `dynamodbav:"GSI3PK"`
+	GSI3SK           string    `dynamodbav:"GSI3SK"`
 }
 
 // GetById fetches a single game by its id. It returns
@@ -203,28 +204,29 @@ func gameToRecord(g *domain.Game) gameRecord {
 	platform := firstPlatformOrUnknown(g.Platforms)
 
 	return gameRecord{
-		PK:          fmt.Sprintf("GAME#%s", g.GameId.String()),
-		SK:          fmt.Sprintf("META#%s", g.GameId.String()),
-		GameId:      g.GameId.String(),
-		Title:       g.Title,
-		Summary:     g.Summary,
-		Genre:       g.Genre,
-		CoverUrl:    g.CoverUrl,
-		BackdropUrl: g.BackdropUrl,
-		ReleaseDate: g.ReleaseDate,
-		Platforms:   append([]string(nil), g.Platforms...),
-		Developer:   g.Developer,
-		Publisher:   g.Publisher,
-		Franchise:   g.Franchise,
-		GameModes:   append([]string(nil), g.GameModes...),
-		IgdbId:      g.IgdbId,
-		LastUpdated: g.LastUpdated,
-		GSI1PK:      fmt.Sprintf("GENRE#%s", genre),
-		GSI1SK:      fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
-		GSI2PK:      fmt.Sprintf("TITLE_PREFIX#%s", titlePrefix(g.Title)),
-		GSI2SK:      fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
-		GSI3PK:      fmt.Sprintf("PLATFORM#%s", platform),
-		GSI3SK:      fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
+		PK:               fmt.Sprintf("GAME#%s", g.GameId.String()),
+		SK:               fmt.Sprintf("META#%s", g.GameId.String()),
+		GameId:           g.GameId.String(),
+		Title:            g.Title,
+		Summary:          g.Summary,
+		Genre:            g.Genre,
+		CoverUrl:         g.CoverUrl,
+		BackdropUrl:      g.BackdropUrl,
+		BackdropResolved: g.BackdropResolved,
+		ReleaseDate:      g.ReleaseDate,
+		Platforms:        append([]string(nil), g.Platforms...),
+		Developer:        g.Developer,
+		Publisher:        g.Publisher,
+		Franchise:        g.Franchise,
+		GameModes:        append([]string(nil), g.GameModes...),
+		IgdbId:           g.IgdbId,
+		LastUpdated:      g.LastUpdated,
+		GSI1PK:           fmt.Sprintf("GENRE#%s", genre),
+		GSI1SK:           fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
+		GSI2PK:           fmt.Sprintf("TITLE_PREFIX#%s", titlePrefix(g.Title)),
+		GSI2SK:           fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
+		GSI3PK:           fmt.Sprintf("PLATFORM#%s", platform),
+		GSI3SK:           fmt.Sprintf("TITLE#%s", strings.ToLower(g.Title)),
 	}
 }
 
@@ -233,20 +235,21 @@ func gameToRecord(g *domain.Game) gameRecord {
 // game does not affect the original record.
 func recordToGame(rec gameRecord) *domain.Game {
 	return &domain.Game{
-		GameId:      domain.NewGameId(rec.GameId),
-		Title:       rec.Title,
-		Summary:     rec.Summary,
-		Genre:       rec.Genre,
-		CoverUrl:    rec.CoverUrl,
-		BackdropUrl: rec.BackdropUrl,
-		ReleaseDate: rec.ReleaseDate,
-		Platforms:   append([]string(nil), rec.Platforms...),
-		Developer:   rec.Developer,
-		Publisher:   rec.Publisher,
-		Franchise:   rec.Franchise,
-		GameModes:   append([]string(nil), rec.GameModes...),
-		IgdbId:      rec.IgdbId,
-		LastUpdated: rec.LastUpdated,
+		GameId:           domain.NewGameId(rec.GameId),
+		Title:            rec.Title,
+		Summary:          rec.Summary,
+		Genre:            rec.Genre,
+		CoverUrl:         rec.CoverUrl,
+		BackdropUrl:      rec.BackdropUrl,
+		BackdropResolved: rec.BackdropResolved,
+		ReleaseDate:      rec.ReleaseDate,
+		Platforms:        append([]string(nil), rec.Platforms...),
+		Developer:        rec.Developer,
+		Publisher:        rec.Publisher,
+		Franchise:        rec.Franchise,
+		GameModes:        append([]string(nil), rec.GameModes...),
+		IgdbId:           rec.IgdbId,
+		LastUpdated:      rec.LastUpdated,
 	}
 }
 

@@ -121,6 +121,7 @@ func newTestDomainGame(t *testing.T, id, title string) *domain.Game {
 		id,
 	)
 	require.NoError(t, err)
+	g.BackdropResolved = true
 	g.LastUpdated = time.Now().UTC()
 	return g
 }

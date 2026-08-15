@@ -30,6 +30,7 @@ func newTestGame(t *testing.T, id, title string, lastUpdated time.Time) *domain.
 		id,
 	)
 	require.NoError(t, err)
+	g.BackdropResolved = true
 	g.LastUpdated = lastUpdated
 	return g
 }
@@ -48,6 +49,27 @@ func TestGetGameUseCase_FreshCache(t *testing.T) {
 	assert.Equal(t, "Cached", got.Title)
 	provider.AssertNotCalled(t, "GetGameDetails", mock.Anything, mock.Anything)
 	repo.AssertExpectations(t)
+}
+
+func TestGetGameUseCase_UnresolvedBackdropRefreshesFreshCache(t *testing.T) {
+	repo := new(MockGameRepository)
+	provider := new(MockGameProvider)
+	uc := NewGetGameUseCase(repo, provider, 30)
+
+	id := "1020"
+	cached := newTestGame(t, id, "Cached", time.Now().UTC())
+	cached.BackdropResolved = false
+	fresh := newTestGame(t, id, "Refreshed", time.Now().UTC())
+	fresh.BackdropUrl = "https://images.igdb.com/igdb/image/upload/t_1080p/screenshot.jpg"
+	repo.On("GetById", mock.Anything, domain.NewGameId(id)).Return(cached, nil)
+	provider.On("GetGameDetails", mock.Anything, id).Return(fresh, nil)
+	repo.On("Save", mock.Anything, fresh).Return(nil)
+
+	got, err := uc.Execute(context.Background(), id, "en-US")
+	require.NoError(t, err)
+	assert.Equal(t, fresh, got)
+	repo.AssertExpectations(t)
+	provider.AssertExpectations(t)
 }
 
 func TestGetGameUseCase_CacheMissingRefreshesFromProvider(t *testing.T) {

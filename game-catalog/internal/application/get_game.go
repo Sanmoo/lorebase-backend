@@ -45,7 +45,7 @@ func (uc *GetGameUseCase) Execute(ctx context.Context, id string, locale string)
 
 	cached, cacheErr := uc.repository.GetById(ctx, gameID)
 	cacheOK := cacheErr == nil && cached != nil
-	cacheFresh := cacheOK && time.Since(cached.LastUpdated) <= uc.stalenessThreshold
+	cacheFresh := cacheOK && cached.BackdropResolved && time.Since(cached.LastUpdated) <= uc.stalenessThreshold
 
 	if cacheOK && cacheFresh {
 		return cached, nil

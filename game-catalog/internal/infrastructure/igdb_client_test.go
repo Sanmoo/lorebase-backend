@@ -397,6 +397,7 @@ func TestIgdbClient_GetGameDetailsMapsFullRecord(t *testing.T) {
 	assert.Equal(t, "RPG", got.Genre)
 	assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_cover_big/co1.jpg", got.CoverUrl)
 	assert.Equal(t, "https://images.igdb.com/igdb/image/upload/t_1080p/first.jpg", got.BackdropUrl)
+	assert.True(t, got.BackdropResolved)
 	assert.Equal(t, "2026-01-01", got.ReleaseDate)
 	assert.Equal(t, []string{"PC", "PS5"}, got.Platforms)
 	assert.Equal(t, "Dev Studio", got.Developer)

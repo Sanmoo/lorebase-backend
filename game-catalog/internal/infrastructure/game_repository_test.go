@@ -74,20 +74,21 @@ func TestNewGameDynamoRepository(t *testing.T) {
 func TestGameToRecord_Success(t *testing.T) {
 	now := time.Now().UTC()
 	g := &domain.Game{
-		GameId:      domain.NewGameId("1020"),
-		Title:       "Example",
-		Summary:     "summary",
-		Genre:       "RPG",
-		CoverUrl:    "cover",
-		BackdropUrl: "backdrop",
-		ReleaseDate: "2026-01-01",
-		Platforms:   []string{"PC", "PS5"},
-		Developer:   "Dev",
-		Publisher:   "Pub",
-		Franchise:   "Franchise",
-		GameModes:   []string{"Single player"},
-		IgdbId:      "1020",
-		LastUpdated: now,
+		GameId:           domain.NewGameId("1020"),
+		Title:            "Example",
+		Summary:          "summary",
+		Genre:            "RPG",
+		CoverUrl:         "cover",
+		BackdropUrl:      "backdrop",
+		BackdropResolved: true,
+		ReleaseDate:      "2026-01-01",
+		Platforms:        []string{"PC", "PS5"},
+		Developer:        "Dev",
+		Publisher:        "Pub",
+		Franchise:        "Franchise",
+		GameModes:        []string{"Single player"},
+		IgdbId:           "1020",
+		LastUpdated:      now,
 	}
 
 	rec := gameToRecord(g)
@@ -98,6 +99,7 @@ func TestGameToRecord_Success(t *testing.T) {
 	assert.Equal(t, "Example", rec.Title)
 	assert.Equal(t, "RPG", rec.Genre)
 	assert.Equal(t, "backdrop", rec.BackdropUrl)
+	assert.True(t, rec.BackdropResolved)
 	assert.Equal(t, []string{"PC", "PS5"}, rec.Platforms)
 	assert.Equal(t, []string{"Single player"}, rec.GameModes)
 	assert.WithinDuration(t, now, rec.LastUpdated, time.Second)
@@ -138,22 +140,23 @@ func TestGameToRecord_DefensivelyCopiesSlices(t *testing.T) {
 func TestRecordToGame_RoundTripsAllFields(t *testing.T) {
 	now := time.Now().UTC()
 	rec := gameRecord{
-		PK:          "GAME#1",
-		SK:          "META#1",
-		GameId:      "1",
-		Title:       "Example",
-		Summary:     "summary",
-		Genre:       "RPG",
-		CoverUrl:    "cover",
-		BackdropUrl: "backdrop",
-		ReleaseDate: "2026-01-01",
-		Platforms:   []string{"PC"},
-		Developer:   "Dev",
-		Publisher:   "Pub",
-		Franchise:   "Franchise",
-		GameModes:   []string{"Co-op"},
-		IgdbId:      "1",
-		LastUpdated: now,
+		PK:               "GAME#1",
+		SK:               "META#1",
+		GameId:           "1",
+		Title:            "Example",
+		Summary:          "summary",
+		Genre:            "RPG",
+		CoverUrl:         "cover",
+		BackdropUrl:      "backdrop",
+		BackdropResolved: true,
+		ReleaseDate:      "2026-01-01",
+		Platforms:        []string{"PC"},
+		Developer:        "Dev",
+		Publisher:        "Pub",
+		Franchise:        "Franchise",
+		GameModes:        []string{"Co-op"},
+		IgdbId:           "1",
+		LastUpdated:      now,
 	}
 
 	g := recordToGame(rec)
@@ -164,6 +167,7 @@ func TestRecordToGame_RoundTripsAllFields(t *testing.T) {
 	assert.Equal(t, "RPG", g.Genre)
 	assert.Equal(t, "cover", g.CoverUrl)
 	assert.Equal(t, "backdrop", g.BackdropUrl)
+	assert.True(t, g.BackdropResolved)
 	assert.Equal(t, "2026-01-01", g.ReleaseDate)
 	assert.Equal(t, []string{"PC"}, g.Platforms)
 	assert.Equal(t, "Dev", g.Developer)

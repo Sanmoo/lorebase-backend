@@ -372,20 +372,21 @@ func toDomainGame(rec igdbGameRecord) (*domain.Game, error) {
 	}
 
 	return &domain.Game{
-		GameId:      domain.NewGameId(id),
-		Title:       rec.Name,
-		Summary:     rec.Summary,
-		Genre:       genre,
-		CoverUrl:    cover,
-		BackdropUrl: selectBackdropURL(rec.Screenshots),
-		ReleaseDate: formatReleaseDate(rec.FirstReleaseDate),
-		Platforms:   platforms,
-		Developer:   developer,
-		Publisher:   publisher,
-		Franchise:   franchise,
-		GameModes:   gameModes,
-		IgdbId:      id,
-		LastUpdated: time.Now().UTC(),
+		GameId:           domain.NewGameId(id),
+		Title:            rec.Name,
+		Summary:          rec.Summary,
+		Genre:            genre,
+		CoverUrl:         cover,
+		BackdropUrl:      selectBackdropURL(rec.Screenshots),
+		BackdropResolved: true,
+		ReleaseDate:      formatReleaseDate(rec.FirstReleaseDate),
+		Platforms:        platforms,
+		Developer:        developer,
+		Publisher:        publisher,
+		Franchise:        franchise,
+		GameModes:        gameModes,
+		IgdbId:           id,
+		LastUpdated:      time.Now().UTC(),
 	}, nil
 }
 
