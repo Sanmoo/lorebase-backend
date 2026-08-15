@@ -15,6 +15,18 @@
 - Cross-service calls go through HTTP/Lambda clients. Put reusable cross-service
   code in `shared`, not in another service module.
 
+## Development Workflow
+
+- Every new development task must start in a dedicated Git worktree under
+  `.worktrees/`. Create the worktree and its branch from `main` before editing
+  any project files, then perform all development and validation in that
+  worktree; do not develop directly in the main checkout.
+- Before integration, update the worktree branch by rebasing it onto the
+  latest `main` (for example, `git fetch origin main && git rebase main`).
+- Integrate completed branches into `main` only with a fast-forward merge from
+  the main checkout: `git merge --ff-only <branch>`. If that command fails,
+  rebase the branch again; do not create a merge commit.
+
 ## Architecture Shortcuts
 
 - DDD layout (`internal/domain`, `internal/application`, `internal/ports`,
