@@ -35,6 +35,10 @@ func (h *TrackingHandler) HandleList(ctx context.Context, request events.APIGate
 		return httputil.ErrorResponseV2(http.StatusUnauthorized, "UNAUTHORIZED", "missing user identification"), nil
 	}
 
+	if sortBy, present := request.QueryStringParameters["sortBy"]; present && sortBy == "" {
+		return httputil.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "sortBy must be rating when provided"), nil
+	}
+
 	status := request.QueryStringParameters["status"]
 	mediaType := request.QueryStringParameters["mediaType"]
 	page := 1

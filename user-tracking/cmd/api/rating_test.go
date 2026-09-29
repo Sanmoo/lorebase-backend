@@ -36,7 +36,10 @@ func TestHandleListRatingAndCacheIsolation(t *testing.T) {
 		item := makeTrackedMedia(t, "t", "u", media, status)
 		repo.On(method, mock.Anything, user, status, mediaArg, 21).Return([]*entity.TrackedMedia{item}, nil).Once()
 		repo.On("CountByUserAndStatus", mock.Anything, user, status, &mt).Return(1, nil).Once()
-		req := events.APIGatewayV2HTTPRequest{RawQueryString: "status=COMPLETED&mediaType=SERIES&sortBy=" + sortBy}
+		req := events.APIGatewayV2HTTPRequest{RawQueryString: "status=COMPLETED&mediaType=SERIES"}
+		if sortBy != "" {
+			req.RawQueryString += "&sortBy=" + sortBy
+		}
 		for i := 0; i < 2; i++ {
 			resp, err := handleListTracking(context.Background(), "u", req)
 			require.NoError(t, err)
@@ -44,7 +47,7 @@ func TestHandleListRatingAndCacheIsolation(t *testing.T) {
 			require.Contains(t, resp.Body, `"mediaId":"`+media+`"`)
 		}
 	}
-	for _, query := range []string{"sortBy=title&status=COMPLETED&mediaType=SERIES", "sortBy=rating&status=COMPLETED", "sortBy=rating&mediaType=SERIES", "sortBy=rating&status=invalid&mediaType=SERIES", "sortBy=rating&status=COMPLETED&mediaType=invalid"} {
+	for _, query := range []string{"sortBy=&status=COMPLETED&mediaType=SERIES", "sortBy=title&status=COMPLETED&mediaType=SERIES", "sortBy=rating&status=COMPLETED", "sortBy=rating&mediaType=SERIES", "sortBy=rating&status=invalid&mediaType=SERIES", "sortBy=rating&status=COMPLETED&mediaType=invalid"} {
 		resp, err := handleListTracking(context.Background(), "u", events.APIGatewayV2HTTPRequest{RawQueryString: query})
 		require.NoError(t, err)
 		require.Equal(t, 400, resp.StatusCode)

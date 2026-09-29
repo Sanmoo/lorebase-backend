@@ -308,6 +308,9 @@ func extractUserId(request events.APIGatewayV2HTTPRequest) (string, error) {
 func handleListTracking(ctx context.Context, userId string, request events.APIGatewayV2HTTPRequest) (events.APIGatewayV2HTTPResponse, error) {
 	userIdVo := valueobject.NewUserId(userId)
 	params := parseQueryParams(request.RawQueryString)
+	if sortBy, present := params["sortBy"]; present && sortBy == "" {
+		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "sortBy must be rating when provided"), nil
+	}
 
 	var statusFilter *domain.TrackingStatus
 	if statusParam := params["status"]; statusParam != "" {

@@ -13,6 +13,18 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func TestTrackingHandlerRejectsEmptySort(t *testing.T) {
+	handler := &TrackingHandler{log: &mockLogger{}}
+	request := events.APIGatewayV2HTTPRequest{
+		QueryStringParameters: map[string]string{"sortBy": ""},
+		RequestContext:        events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u"}}}},
+	}
+	response, err := handler.HandleList(context.Background(), request, "en-US")
+	require.NoError(t, err)
+	require.Equal(t, 400, response.StatusCode)
+	require.Contains(t, response.Body, "VALIDATION_ERROR")
+}
+
 func TestTrackingHandlerRatingPassThrough(t *testing.T) {
 	for _, sortBy := range []string{"", "rating", "invalid"} {
 		t.Run(sortBy, func(t *testing.T) {
@@ -35,6 +47,9 @@ func TestTrackingHandlerRatingPassThrough(t *testing.T) {
 			req := events.APIGatewayV2HTTPRequest{
 				QueryStringParameters: map[string]string{"sortBy": sortBy, "status": "COMPLETED", "mediaType": "BOOK", "includeMedia": "true"},
 				RequestContext:        events.APIGatewayV2HTTPRequestContext{Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u"}}}},
+			}
+			if sortBy == "" {
+				delete(req.QueryStringParameters, "sortBy")
 			}
 			response, err := handler.HandleList(context.Background(), req, "en-US")
 			require.NoError(t, err)
