@@ -9,7 +9,7 @@ import (
 
 type MockTrackingLister struct{ mock.Mock }
 
-func (m *MockTrackingLister) ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*clients.ListTrackingResponse, error) {
+func (m *MockTrackingLister) ListTracking(ctx context.Context, userID, status, mediaType string, page, pageSize int, authToken string, locale string, options ...clients.ListTrackingOptions) (*clients.ListTrackingResponse, error) {
 	args := m.Called(ctx, userID, status, mediaType, page, pageSize, authToken, locale)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)

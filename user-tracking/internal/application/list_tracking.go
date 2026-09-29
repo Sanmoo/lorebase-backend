@@ -20,11 +20,12 @@ func NewListTrackingUseCase(repository ports.TrackingRepository) *ListTrackingUs
 }
 
 type ListTrackingInput struct {
+	SortBy    string // Optional: rating (requires status and media type)
 	UserId    valueobject.UserId
-	Status    *domain.TrackingStatus  // Optional: filter by status
-	MediaType *valueobject.MediaType  // Optional: filter by media type
-	Page      int                     // Pagination: page number (1-based)
-	PageSize  int                     // Pagination: items per page
+	Status    *domain.TrackingStatus // Optional: filter by status
+	MediaType *valueobject.MediaType // Optional: filter by media type
+	Page      int                    // Pagination: page number (1-based)
+	PageSize  int                    // Pagination: items per page
 }
 
 type ListTrackingOutput struct {
@@ -58,12 +59,25 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 		statusFilter = *input.Status
 	}
 
+	if input.SortBy != "" && input.SortBy != "rating" {
+		return nil, errors.NewValidation("sortBy", "unsupported sorting")
+	}
+	if input.SortBy == "rating" && (input.Status == nil || input.MediaType == nil) {
+		return nil, errors.NewValidation("sortBy", "rating requires status and mediaType")
+	}
+
 	// Calculate limit for repository query
 	// We fetch one extra to determine if there's a next page
 	limit := input.PageSize + 1
 
 	// Query repository
-	trackings, err := uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, limit)
+	var trackings []*entity.TrackedMedia
+	var err error
+	if input.SortBy == "rating" {
+		trackings, err = uc.repository.ListByUserRating(ctx, input.UserId, statusFilter, *input.MediaType, limit)
+	} else {
+		trackings, err = uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, limit)
+	}
 	if err != nil {
 		return nil, err
 	}

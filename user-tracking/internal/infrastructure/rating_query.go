@@ -1,0 +1,41 @@
+package infrastructure
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb"
+	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/entity"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+)
+
+// ListByUserRating reads the ordered index directly, without post-query filters.
+func (r *TrackingDynamoRepository) ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
+	result, err := r.client.Query(ctx, &dynamodb.QueryInput{
+		TableName:              aws.String(r.tableName),
+		IndexName:              aws.String("rating-index"),
+		KeyConditionExpression: aws.String("GSI4PK = :status AND begins_with(GSI4SK, :prefix)"),
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+			":prefix": &types.AttributeValueMemberS{Value: fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#RATING#", mediaType.String(), userId.String())},
+		},
+		ScanIndexForward: aws.Bool(true),
+		Limit:            aws.Int32(int32(limit)),
+	})
+	if err != nil {
+		return nil, err
+	}
+	items := make([]*entity.TrackedMedia, 0, len(result.Items))
+	for _, item := range result.Items {
+		var record trackingRecord
+		if err := attributevalue.UnmarshalMap(item, &record); err != nil {
+			return nil, err
+		}
+		items = append(items, r.toDomain(record))
+	}
+	return items, nil
+}

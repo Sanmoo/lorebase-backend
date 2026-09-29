@@ -74,6 +74,8 @@ type trackingRecord struct {
 	GSI2SK           string               `dynamodbav:"GSI2SK"`
 	GSI3PK           string               `dynamodbav:"GSI3PK"`
 	GSI3SK           string               `dynamodbav:"GSI3SK"`
+	GSI4PK           string               `dynamodbav:"GSI4PK"`
+	GSI4SK           string               `dynamodbav:"GSI4SK"`
 	TrackingId       string               `dynamodbav:"trackingId"`
 	UserId           string               `dynamodbav:"userId"`
 	MediaId          string               `dynamodbav:"mediaId"`
@@ -888,6 +890,7 @@ func (r *TrackingDynamoRepository) deleteOutboxRecord(ctx context.Context, rec o
 }
 
 func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingRecord {
+	ratingPK, ratingSK := RatingIndexKeys(t)
 	var seasonRatings []seasonRatingRecord
 	for _, sr := range t.SeasonRatings {
 		seasonRatings = append(seasonRatings, seasonRatingRecord{
@@ -906,6 +909,8 @@ func (r *TrackingDynamoRepository) toRecord(t *entity.TrackedMedia) trackingReco
 		GSI2SK:           fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#MEDIA#%s", t.MediaType.String(), t.UserId.String(), t.MediaId.String()),
 		GSI3PK:           fmt.Sprintf("USER#%s", t.UserId.String()),
 		GSI3SK:           fmt.Sprintf("UPDATED#%s#MEDIA#%s", t.LastUpdated.Format(time.RFC3339Nano), t.MediaId.String()),
+		GSI4PK:           ratingPK,
+		GSI4SK:           ratingSK,
 		TrackingId:       t.TrackingId.String(),
 		UserId:           t.UserId.String(),
 		MediaId:          t.MediaId.String(),

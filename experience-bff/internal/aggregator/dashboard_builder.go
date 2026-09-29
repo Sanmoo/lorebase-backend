@@ -132,7 +132,7 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status, med
 	}
 
 	// Fetch tracking entries from User Tracking service
-	trackingResponse, err := b.trackingLister.ListTracking(ctx, userID, status, mediaType, page, pageSize, authToken, locale, true)
+	trackingResponse, err := b.trackingLister.ListTracking(ctx, userID, status, mediaType, page, pageSize, authToken, locale, clients.ListTrackingOptions{IncludeMedia: true})
 	if err != nil {
 		return section, fmt.Errorf("failed to fetch tracking list for status %s: %w", status, err)
 	}

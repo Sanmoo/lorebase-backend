@@ -64,7 +64,7 @@ watch: dev-deps
 
 # Testing
 export COVERAGE_MIN=100
-export EXCLUDE_PKG=cmd/api\|cmd/migrate_schema\|cmd/migrate_legacy_tracking_keys\|cmd/summary-worker
+export EXCLUDE_PKG=cmd/api\|cmd/migrate_schema\|cmd/migrate_legacy_tracking_keys\|cmd/backfill_rating_index\|cmd/summary-worker
 include ../scripts/coverage-gate.mk
 
 # Local DynamoDB for integration testing
@@ -89,12 +89,15 @@ dynamo-create-table:
 			AttributeName=GSI2SK,AttributeType=S \
 			AttributeName=GSI3PK,AttributeType=S \
 			AttributeName=GSI3SK,AttributeType=S \
+			AttributeName=GSI4PK,AttributeType=S \
+			AttributeName=GSI4SK,AttributeType=S \
 		--key-schema \
 			AttributeName=PK,KeyType=HASH \
 			AttributeName=SK,KeyType=RANGE \
 		--global-secondary-indexes \
 			"IndexName=status-index,KeySchema=[{AttributeName=GSI2PK,KeyType=HASH},{AttributeName=GSI2SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
 			"IndexName=public-user-updated-index,KeySchema=[{AttributeName=GSI3PK,KeyType=HASH},{AttributeName=GSI3SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
+			"IndexName=rating-index,KeySchema=[{AttributeName=GSI4PK,KeyType=HASH},{AttributeName=GSI4SK,KeyType=RANGE}],Projection={ProjectionType=ALL}" \
 		--billing-mode PAY_PER_REQUEST \
 		--endpoint-url http://localhost:8000 \
 		--region us-east-1 || echo "Table may already exist"

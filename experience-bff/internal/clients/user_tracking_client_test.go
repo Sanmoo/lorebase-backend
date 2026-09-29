@@ -88,7 +88,7 @@ func TestUserTrackingClient_ListTracking_WithIncludeMedia(t *testing.T) {
 	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
 	client := NewUserTrackingClient(lambdaClient, ts.URL)
 
-	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", "", 1, 10, "token", "", true)
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", "", 1, 10, "token", "", ListTrackingOptions{IncludeMedia: true})
 	require.NoError(t, err)
 	assert.NotNil(t, result)
 }

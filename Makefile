@@ -192,6 +192,8 @@ dynamo-create-tables: dynamo-start
 	@echo "=== Creating user-tracking-local table ==="
 	@aws dynamodb create-table --table-name user-tracking-local \
 		--attribute-definitions \
+			AttributeName=GSI4PK,AttributeType=S \
+			AttributeName=GSI4SK,AttributeType=S \
 			AttributeName=PK,AttributeType=S \
 			AttributeName=SK,AttributeType=S \
 			AttributeName=GSI2PK,AttributeType=S \
@@ -203,7 +205,7 @@ dynamo-create-tables: dynamo-start
 			AttributeName=SK,KeyType=RANGE \
 		--billing-mode PAY_PER_REQUEST \
 		--global-secondary-indexes \
-			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"public-user-updated-index\",\"KeySchema\":[{\"AttributeName\":\"GSI3PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI3SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
+			"[{\"IndexName\":\"status-index\",\"KeySchema\":[{\"AttributeName\":\"GSI2PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI2SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"public-user-updated-index\",\"KeySchema\":[{\"AttributeName\":\"GSI3PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI3SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}},{\"IndexName\":\"rating-index\",\"KeySchema\":[{\"AttributeName\":\"GSI4PK\",\"KeyType\":\"HASH\"},{\"AttributeName\":\"GSI4SK\",\"KeyType\":\"RANGE\"}],\"Projection\":{\"ProjectionType\":\"ALL\"}}]" \
 		--endpoint-url $(DYNAMODB_ENDPOINT) --region $(AWS_REGION) 2>/dev/null || true
 	@echo "=== Creating movie-catalog-local table ==="
 	@aws dynamodb create-table --table-name movie-catalog-local \

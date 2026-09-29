@@ -131,6 +131,23 @@ resource "aws_dynamodb_table" "user_tracking" {
     type = "S"
   }
 
+  attribute {
+    name = "GSI4PK"
+    type = "S"
+  }
+
+  attribute {
+    name = "GSI4SK"
+    type = "S"
+  }
+
+  global_secondary_index {
+    name            = "rating-index"
+    hash_key        = "GSI4PK"
+    range_key       = "GSI4SK"
+    projection_type = "ALL"
+  }
+
   # GSI1: series-index - for querying users by series
   global_secondary_index {
     name            = "series-index"

@@ -69,8 +69,14 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 	}
 }
 
+// ListTrackingOptions controls optional enrichment and ordering of private lists.
+type ListTrackingOptions struct {
+	IncludeMedia bool
+	SortBy       string
+}
+
 // ListTracking retrieves all tracking entries for a user
-func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, mediaType string, page, pageSize int, authToken string, locale string, includeMedia ...bool) (*ListTrackingResponse, error) {
+func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, status string, mediaType string, page, pageSize int, authToken string, locale string, options ...ListTrackingOptions) (*ListTrackingResponse, error) {
 	queryParams := map[string]string{}
 	if status != "" {
 		queryParams["status"] = status
@@ -84,8 +90,13 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 	if pageSize > 0 {
 		queryParams["pageSize"] = strconv.Itoa(pageSize)
 	}
-	if len(includeMedia) > 0 && includeMedia[0] {
-		queryParams["includeMedia"] = "true"
+	if len(options) > 0 {
+		if options[0].IncludeMedia {
+			queryParams["includeMedia"] = "true"
+		}
+		if options[0].SortBy != "" {
+			queryParams["sortBy"] = options[0].SortBy
+		}
 	}
 
 	hdrs := buildLocaleHeaders(locale)
