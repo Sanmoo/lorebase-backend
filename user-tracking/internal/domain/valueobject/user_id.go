@@ -1,13 +1,13 @@
 package valueobject
 
 type UserId struct {
-	value string
+    value string
 }
 
 func NewUserId(id string) UserId {
-	return UserId{value: id}
+    return UserId{value: id}
 }
 
 func (u UserId) String() string {
-	return u.value
+    return u.value
 }

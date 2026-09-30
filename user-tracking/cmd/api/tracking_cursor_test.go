@@ -59,8 +59,7 @@ func TestHandleListTracking_ForwardsCursorAndReturnsNextCursor(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, response.StatusCode)
 	assert.Contains(t, response.Body, `"mediaId":"series-2"`)
-	assert.Contains(t, response.Body, `"nextCursor":"token-2"`)
-	assert.Contains(t, response.Body, `"pageSize":2`)
+	assert.Contains(t, response.Body, `"pageSize":2,"nextCursor":"token-2"`)
 	// A cursor page does not pay for the partition-wide count.
 	assert.NotContains(t, response.Body, "totalCount")
 	repo.AssertNotCalled(t, "CountByUserAndStatus", mock.Anything, mock.Anything, mock.Anything, mock.Anything)
@@ -98,6 +97,8 @@ func TestHandleListTracking_FirstPageCarriesTotalCountAndNextCursor(t *testing.T
 	assert.Equal(t, "token-1", body.NextCursor)
 	assert.Equal(t, 1, body.Page)
 	assert.Equal(t, 1, body.PageSize)
+	// First-page field order stays byte-compatible with the pre-cursor response.
+	assert.Contains(t, response.Body, `"pageSize":1,"totalCount":3,"nextCursor":"token-1"`)
 	repo.AssertExpectations(t)
 }
 
@@ -135,8 +136,9 @@ func TestHandleListTracking_DeprecatedPageIsAcceptedAndIgnored(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, response.StatusCode)
+	// page is echoed in the pre-cursor position and totalCount keeps its place.
 	assert.Contains(t, response.Body, `"page":2`)
-	assert.Contains(t, response.Body, `"totalCount":0`)
+	assert.Contains(t, response.Body, `"pageSize":20,"totalCount":0`)
 	assert.NotContains(t, response.Body, "nextCursor")
 	repo.AssertExpectations(t)
 }

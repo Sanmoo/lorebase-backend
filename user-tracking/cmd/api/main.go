@@ -828,12 +828,14 @@ func successResponseWithStatus(data interface{}, status int) (events.APIGatewayV
 // the first page (a cursor page omits it), while nextCursor is only present while
 // more items remain — so an absent nextCursor is the authoritative end of list.
 // page is deprecated: it is echoed for compatibility and does not move the window.
+// The field order keeps the body of the first page byte-identical to the response
+// that was built from a map before cursor pagination.
 type listTrackingResponse struct {
 	Items      []map[string]interface{} `json:"items"`
-	TotalCount *int                     `json:"totalCount,omitempty"`
-	NextCursor string                   `json:"nextCursor,omitempty"`
 	Page       int                      `json:"page"`
 	PageSize   int                      `json:"pageSize"`
+	TotalCount *int                     `json:"totalCount,omitempty"`
+	NextCursor string                   `json:"nextCursor,omitempty"`
 }
 
 func trackingResponseDTO(t *entity.TrackedMedia) map[string]interface{} {
