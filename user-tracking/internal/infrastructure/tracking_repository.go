@@ -261,125 +261,124 @@ func (r *TrackingDynamoRepository) GetByUserAndMedia(ctx context.Context, userId
 	return nil, errors.NewNotFound("TrackedMedia")
 }
 
-func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
+// ListByUser returns one page of a user's private tracking list plus the token
+// that resumes it. Pagination is driven by DynamoDB's own continuation key: the
+// token comes from the query the collection stopped at, so the next page resumes
+// where this one stopped instead of re-scanning it.
+func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
 	if limit <= 0 {
 		limit = 20
 	}
 
-	var result *dynamodb.QueryOutput
-	var err error
+	fromStatusIndex := status.IsValid()
+	scope := trackingCursorScope{
+		userId: userId.String(),
+		status: string(status),
+	}
+	if mediaType != nil {
+		scope.mediaType = mediaType.String()
+	}
+	if fromStatusIndex {
+		scope.keyAttributes = []string{"PK", "SK", "GSI2PK", "GSI2SK"}
+	} else {
+		scope.keyAttributes = []string{"PK", "SK"}
+	}
 
-	if status.IsValid() {
-		exprAttr := map[string]types.AttributeValue{
-			":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+	startKey, err := decodeTrackingCursor(cursor, scope)
+	if err != nil {
+		return nil, errors.NewValidation("cursor", "invalid cursor")
+	}
+
+	var (
+		items   []*entity.TrackedMedia
+		nextKey map[string]types.AttributeValue
+	)
+	if fromStatusIndex {
+		items, nextKey, err = r.collectFromStatusIndex(ctx, userId, status, mediaType, limit, startKey)
+	} else {
+		items, nextKey, err = r.collectFromUserPartition(ctx, userId, mediaType, limit, startKey)
+	}
+	if err != nil {
+		return nil, err
+	}
+
+	next, err := encodeTrackingCursor(scope, nextKey)
+	if err != nil {
+		return nil, err
+	}
+	return &ports.TrackingRepositoryPage{Items: items, NextCursor: next}, nil
+}
+
+// collectFromStatusIndex reads the user's items for one status from the status
+// index, following the continuation key past pages the status filter emptied.
+// The returned key belongs to the query the collection stopped at.
+func (r *TrackingDynamoRepository) collectFromStatusIndex(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, startKey map[string]types.AttributeValue) ([]*entity.TrackedMedia, map[string]types.AttributeValue, error) {
+	exprAttr := map[string]types.AttributeValue{
+		":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
+	}
+	keyCond := "GSI2PK = :status"
+
+	if mediaType != nil {
+		keyCond += " AND begins_with(GSI2SK, :mediaTypePrefix)"
+		exprAttr[":mediaTypePrefix"] = &types.AttributeValueMemberS{
+			Value: fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#", mediaType.String(), userId.String()),
 		}
-		keyCond := "GSI2PK = :status"
+	} else {
+		exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
+	}
 
-		if mediaType != nil {
-			keyCond += " AND begins_with(GSI2SK, :mediaTypePrefix)"
-			exprAttr[":mediaTypePrefix"] = &types.AttributeValueMemberS{
-				Value: fmt.Sprintf("MEDIA_TYPE#%s#USER#%s#", mediaType.String(), userId.String()),
-			}
-		} else {
-			exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
+	var collected []*entity.TrackedMedia
+	var nextKey map[string]types.AttributeValue
+
+	for {
+		queryInput := &dynamodb.QueryInput{
+			TableName:                 aws.String(r.tableName),
+			IndexName:                 aws.String("status-index"),
+			KeyConditionExpression:    aws.String(keyCond),
+			ExpressionAttributeValues: exprAttr,
+			Limit:                     aws.Int32(int32(limit - len(collected))),
+			ExclusiveStartKey:         startKey,
+		}
+		if mediaType == nil {
+			f := "userId = :userId"
+			queryInput.FilterExpression = &f
 		}
 
-		var collected []*entity.TrackedMedia
-		var startKey map[string]types.AttributeValue
+		result, err := r.client.Query(ctx, queryInput)
+		if err != nil {
+			return nil, nil, err
+		}
+		nextKey = result.LastEvaluatedKey
 
-		for {
-			queryInput := &dynamodb.QueryInput{
-				TableName:                 aws.String(r.tableName),
-				IndexName:                 aws.String("status-index"),
-				KeyConditionExpression:    aws.String(keyCond),
-				ExpressionAttributeValues: exprAttr,
-				Limit:                     aws.Int32(int32(limit - len(collected))),
-				ExclusiveStartKey:         startKey,
+		for _, item := range result.Items {
+			var record trackingRecord
+			if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
+				continue
 			}
-			if mediaType == nil {
-				f := "userId = :userId"
-				queryInput.FilterExpression = &f
-			}
-
-			result, err = r.client.Query(ctx, queryInput)
-			if err != nil {
-				return nil, err
-			}
-
-			for _, item := range result.Items {
-				var record trackingRecord
-				if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
-					continue
-				}
-				collected = append(collected, r.toDomain(record))
-				if len(collected) >= limit {
-					break
-				}
-			}
-
-			if len(result.LastEvaluatedKey) == 0 || len(collected) >= limit {
+			collected = append(collected, r.toDomain(record))
+			if len(collected) >= limit {
 				break
 			}
-			startKey = result.LastEvaluatedKey
 		}
 
-		return collected, nil
-	} else {
-		// When a FilterExpression is present (e.g. mediaType filter), DynamoDB applies
-		// it AFTER fetching up to Limit items. Items matching the filter that fall
-		// beyond the Limit are silently dropped. To work around this, we loop via
-		// ExclusiveStartKey until we collect enough matching items or exhaust the
-		// partition.
-		if mediaType != nil {
-			var collected []*entity.TrackedMedia
-			var startKey map[string]types.AttributeValue
-
-			for {
-				queryInput := &dynamodb.QueryInput{
-					TableName:              aws.String(r.tableName),
-					KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
-					ExpressionAttributeValues: map[string]types.AttributeValue{
-						":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
-						":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
-						":mediaType":      &types.AttributeValueMemberS{Value: mediaType.String()},
-					},
-					FilterExpression:  aws.String("mediaType = :mediaType"),
-					Limit:             aws.Int32(int32(limit)),
-					ExclusiveStartKey: startKey,
-				}
-				result, err = r.client.Query(ctx, queryInput)
-				if err != nil {
-					return nil, err
-				}
-
-				for _, item := range result.Items {
-					var record trackingRecord
-					unmarshalErr := attributevalue.UnmarshalMap(item, &record)
-					if unmarshalErr != nil {
-						continue
-					}
-					// Client-side filter check for safety (DynamoDB FilterExpression
-					// is also applied server-side, but we verify here for correctness
-					// in pagination loops where the limit check depends on collected count).
-					if record.MediaType != mediaType.String() {
-						continue
-					}
-					collected = append(collected, r.toDomain(record))
-					if len(collected) >= limit {
-						break
-					}
-				}
-
-				if len(result.LastEvaluatedKey) == 0 || len(collected) >= limit {
-					break
-				}
-				startKey = result.LastEvaluatedKey
-			}
-
-			return collected, nil
+		if len(nextKey) == 0 || len(collected) >= limit {
+			break
 		}
+		startKey = nextKey
+	}
 
-		// No FilterExpression: single query is sufficient
+	return collected, nextKey, nil
+}
+
+// collectFromUserPartition reads the user's partition directly. Without a status
+// the partition is the whole list; a media type filter is applied by DynamoDB
+// after reading up to Limit items, so the collection loops until it has enough
+// matching items and reports the continuation key it stopped at.
+func (r *TrackingDynamoRepository) collectFromUserPartition(ctx context.Context, userId valueobject.UserId, mediaType *valueobject.MediaType, limit int, startKey map[string]types.AttributeValue) ([]*entity.TrackedMedia, map[string]types.AttributeValue, error) {
+	var collected []*entity.TrackedMedia
+	var nextKey map[string]types.AttributeValue
+
+	for {
 		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
@@ -387,29 +386,46 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 				":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 				":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
 			},
-			Limit: aws.Int32(int32(limit)),
+			Limit:             aws.Int32(int32(limit - len(collected))),
+			ExclusiveStartKey: startKey,
 		}
-		result, err = r.client.Query(ctx, queryInput)
-	}
+		if mediaType != nil {
+			queryInput.FilterExpression = aws.String("mediaType = :mediaType")
+			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{Value: mediaType.String()}
+		}
 
-	if err != nil {
-		return nil, err
-	}
-
-	var trackings []*entity.TrackedMedia
-	for _, item := range result.Items {
-		var record trackingRecord
-		err := attributevalue.UnmarshalMap(item, &record)
+		result, err := r.client.Query(ctx, queryInput)
 		if err != nil {
-			continue
+			return nil, nil, err
 		}
-		trackings = append(trackings, r.toDomain(record))
+		nextKey = result.LastEvaluatedKey
+
+		for _, item := range result.Items {
+			var record trackingRecord
+			if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
+				continue
+			}
+			// Client-side check for safety: the count that bounds Limit must only
+			// include items the filter accepts.
+			if mediaType != nil && record.MediaType != mediaType.String() {
+				continue
+			}
+			collected = append(collected, r.toDomain(record))
+			if len(collected) >= limit {
+				break
+			}
+		}
+
+		if len(nextKey) == 0 || len(collected) >= limit {
+			break
+		}
+		startKey = nextKey
 	}
 
-	return trackings, nil
+	return collected, nextKey, nil
 }
 
-func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
 	if limit <= 0 {
 		limit = 20
 	}
@@ -475,7 +491,7 @@ func (r *TrackingDynamoRepository) ListPublicByUser(ctx context.Context, userId 
 	if err != nil {
 		return nil, err
 	}
-	return &ports.PublicTrackingRepositoryPage{Items: items, NextCursor: next}, nil
+	return &ports.TrackingRepositoryPage{Items: items, NextCursor: next}, nil
 }
 
 func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {

@@ -137,8 +137,14 @@ func (b *DashboardBuilder) fetchSection(ctx context.Context, userID, status, med
 		return section, fmt.Errorf("failed to fetch tracking list for status %s: %w", status, err)
 	}
 
-	section.Total = trackingResponse.TotalCount
-	section.HasMore = trackingResponse.TotalCount > (page * pageSize)
+	// The service only computes the total on the first page, so an absent count
+	// (cursor page) leaves the section total at zero rather than failing.
+	total := 0
+	if trackingResponse.TotalCount != nil {
+		total = *trackingResponse.TotalCount
+	}
+	section.Total = total
+	section.HasMore = total > (page * pageSize)
 
 	// Enrich each tracking entry with media details
 	for _, tracked := range trackingResponse.Items {

@@ -39,17 +39,19 @@ func TestListByUserRating(t *testing.T) {
 				require.Nil(t, in.FilterExpression)
 				return true
 			})).Return(output, queryErr).Once()
-			items, err := repo.ListByUserRating(context.Background(), valueobject.NewUserId("u"), domain.TrackingStatusCompleted, valueobject.MediaTypeSeries, 3)
+			page, err := repo.ListByUserRating(context.Background(), valueobject.NewUserId("u"), domain.TrackingStatusCompleted, valueobject.MediaTypeSeries, 3, "")
 			if mode != "success" {
 				require.Error(t, err)
-				require.Nil(t, items)
+				require.Nil(t, page)
 			} else {
 				require.NoError(t, err)
+				items := page.Items
 				require.Len(t, items, 2)
 				require.Equal(t, "a", items[0].MediaId.String())
 				require.Equal(t, 9, *items[0].Rating)
 				require.Equal(t, "b", items[1].MediaId.String())
 				require.Nil(t, items[1].Rating)
+				require.Empty(t, page.NextCursor)
 			}
 			client.AssertExpectations(t)
 		})

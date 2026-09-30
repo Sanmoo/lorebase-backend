@@ -337,6 +337,8 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		pageSize = ps
 	}
 
+	cursor := params["cursor"]
+
 	if statusFilter != nil && mediaTypeFilter != nil && !statusFilter.IsValidForMediaType(*mediaTypeFilter) {
 		return sharedhttp.ErrorResponseV2(http.StatusBadRequest, "VALIDATION_ERROR", "invalid status for mediaType"), nil
 	}
@@ -345,7 +347,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 
 	locale := resolveLocale(request)
 
-	cacheKey := fmt.Sprintf("%s:%s:%t:%s:%s:%s:%d:%d", userId, params["status"], includeMedia, locale, params["mediaType"], params["sortBy"], page, pageSize)
+	cacheKey := fmt.Sprintf("%s:%s:%t:%s:%s:%s:%d:%d:%s", userId, params["status"], includeMedia, locale, params["mediaType"], params["sortBy"], page, pageSize, cursor)
 	if shouldUseTrackingCache() {
 		if cached := trackingCache.Get(cacheKey); cached != nil {
 			return successResponseFromBytes(cached)
@@ -357,6 +359,7 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		UserId:    userIdVo,
 		Status:    statusFilter,
 		MediaType: mediaTypeFilter,
+		Cursor:    cursor,
 		Page:      page,
 		PageSize:  pageSize,
 	}
@@ -453,15 +456,16 @@ func handleListTracking(ctx context.Context, userId string, request events.APIGa
 		}
 	}
 
-	response := map[string]interface{}{
-		"items":      items,
-		"totalCount": output.TotalCount,
-		"page":       output.Page,
-		"pageSize":   output.PageSize,
+	response := listTrackingResponse{
+		Items:      items,
+		TotalCount: output.TotalCount,
+		NextCursor: output.NextCursor,
+		Page:       output.Page,
+		PageSize:   output.PageSize,
 	}
 
 	responseBody, marshalErr := json.Marshal(response)
-	if marshalErr == nil && output.TotalCount > 0 && shouldUseTrackingCache() {
+	if marshalErr == nil && output.TotalCount != nil && *output.TotalCount > 0 && shouldUseTrackingCache() {
 		trackingCache.Set(cacheKey, responseBody)
 	}
 
@@ -818,6 +822,18 @@ func successResponseWithStatus(data interface{}, status int) (events.APIGatewayV
 			"Content-Type": "application/json",
 		},
 	}, nil
+}
+
+// listTrackingResponse is the GET /tracking body. totalCount is only present on
+// the first page (a cursor page omits it), while nextCursor is only present while
+// more items remain — so an absent nextCursor is the authoritative end of list.
+// page is deprecated: it is echoed for compatibility and does not move the window.
+type listTrackingResponse struct {
+	Items      []map[string]interface{} `json:"items"`
+	TotalCount *int                     `json:"totalCount,omitempty"`
+	NextCursor string                   `json:"nextCursor,omitempty"`
+	Page       int                      `json:"page"`
+	PageSize   int                      `json:"pageSize"`
 }
 
 func trackingResponseDTO(t *entity.TrackedMedia) map[string]interface{} {

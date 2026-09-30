@@ -24,19 +24,27 @@ type ListTrackingInput struct {
 	UserId    valueobject.UserId
 	Status    *domain.TrackingStatus // Optional: filter by status
 	MediaType *valueobject.MediaType // Optional: filter by media type
-	Page      int                    // Pagination: page number (1-based)
+	Cursor    string                 // Pagination: opaque token returned as NextCursor by the previous page
+	Page      int                    // Deprecated: accepted and echoed, but the cursor moves the window
 	PageSize  int                    // Pagination: items per page
 }
 
 type ListTrackingOutput struct {
-	Items      []*entity.TrackedMedia
-	TotalCount int
+	Items []*entity.TrackedMedia
+	// TotalCount is only computed for the first page. A cursor page leaves it nil
+	// because counting is a full partition scan and NextCursor already tells the
+	// client whether more items exist.
+	TotalCount *int
+	NextCursor string
 	Page       int
 	PageSize   int
 }
 
 const DefaultPageSize = 20
 const MaxPageSize = 1000
+
+// sortByRating orders the list by the user's own rating, highest first.
+const sortByRating = "rating"
 
 func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingInput) (*ListTrackingOutput, error) {
 	// Validate and set defaults for pagination
@@ -59,45 +67,40 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 		statusFilter = *input.Status
 	}
 
-	if input.SortBy != "" && input.SortBy != "rating" {
+	if input.SortBy != "" && input.SortBy != sortByRating {
 		return nil, errors.NewValidation("sortBy", "unsupported sorting")
 	}
-	if input.SortBy == "rating" && (input.Status == nil || input.MediaType == nil) {
+	if input.SortBy == sortByRating && (input.Status == nil || input.MediaType == nil) {
 		return nil, errors.NewValidation("sortBy", "rating requires status and mediaType")
 	}
 
-	// Calculate limit for repository query
-	// We fetch one extra to determine if there's a next page
-	limit := input.PageSize + 1
-
-	// Query repository
-	var trackings []*entity.TrackedMedia
+	// Query repository. PageSize bounds the page; the cursor (not Page) selects the
+	// window, so the repository reports exhaustion through NextCursor instead of an
+	// extra probe item.
+	var page *ports.TrackingRepositoryPage
 	var err error
-	if input.SortBy == "rating" {
-		trackings, err = uc.repository.ListByUserRating(ctx, input.UserId, statusFilter, *input.MediaType, limit)
+	if input.SortBy == sortByRating {
+		page, err = uc.repository.ListByUserRating(ctx, input.UserId, statusFilter, *input.MediaType, input.PageSize, input.Cursor)
 	} else {
-		trackings, err = uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, limit)
+		page, err = uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, input.PageSize, input.Cursor)
 	}
 	if err != nil {
 		return nil, err
 	}
 
-	totalCount, err := uc.repository.CountByUserAndStatus(ctx, input.UserId, statusFilter, input.MediaType)
-	if err != nil {
-		return nil, err
-	}
-
-	// Apply pagination slice
-	var items []*entity.TrackedMedia
-	if len(trackings) > input.PageSize {
-		items = trackings[:input.PageSize]
-	} else {
-		items = trackings
+	var totalCount *int
+	if input.Cursor == "" {
+		count, err := uc.repository.CountByUserAndStatus(ctx, input.UserId, statusFilter, input.MediaType)
+		if err != nil {
+			return nil, err
+		}
+		totalCount = &count
 	}
 
 	return &ListTrackingOutput{
-		Items:      items,
+		Items:      page.Items,
 		TotalCount: totalCount,
+		NextCursor: page.NextCursor,
 		Page:       input.Page,
 		PageSize:   input.PageSize,
 	}, nil

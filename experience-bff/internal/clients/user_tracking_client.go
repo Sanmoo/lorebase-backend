@@ -54,9 +54,13 @@ type SeasonRating struct {
 }
 
 // ListTrackingResponse represents the response from listing tracking entries
+// It mirrors the user-tracking service body field for field: a cursor page omits
+// totalCount (the service does not compute it there) and only the last page omits
+// nextCursor, so an absent nextCursor is the authoritative end of list.
 type ListTrackingResponse struct {
 	Items      []TrackedMedia `json:"items"`
-	TotalCount int            `json:"totalCount"`
+	TotalCount *int           `json:"totalCount,omitempty"`
+	NextCursor string         `json:"nextCursor,omitempty"`
 	Page       int            `json:"page"`
 	PageSize   int            `json:"pageSize"`
 }
@@ -73,6 +77,9 @@ func NewUserTrackingClient(lambdaClient *sharedaws.LambdaClient, serviceURL stri
 type ListTrackingOptions struct {
 	IncludeMedia bool
 	SortBy       string
+	// Cursor resumes a previous page. It is opaque to the BFF: it is passed
+	// through untouched and only the service can interpret it.
+	Cursor string
 }
 
 // ListTracking retrieves all tracking entries for a user
@@ -96,6 +103,9 @@ func (c *UserTrackingClient) ListTracking(ctx context.Context, userID string, st
 		}
 		if options[0].SortBy != "" {
 			queryParams["sortBy"] = options[0].SortBy
+		}
+		if options[0].Cursor != "" {
+			queryParams["cursor"] = options[0].Cursor
 		}
 	}
 

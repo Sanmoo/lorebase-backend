@@ -189,10 +189,11 @@ func (uc *GetSummaryUseCase) Execute(ctx context.Context, userId valueobject.Use
 // ComputeFresh fetches all tracking for a user, aggregates genre counts, and returns
 // a summary with the top 10 rated recent media items.
 func (uc *GetSummaryUseCase) ComputeFresh(ctx context.Context, userId valueobject.UserId) (*SummaryResponse, error) {
-	trackings, err := uc.repository.ListByUser(ctx, userId, domain.TrackingStatus(""), nil, 200)
+	page, err := uc.repository.ListByUser(ctx, userId, domain.TrackingStatus(""), nil, 200, "")
 	if err != nil {
 		return nil, err
 	}
+	trackings := page.Items
 
 	seriesIDs := make([]valueobject.MediaId, 0)
 	movieIDs := make([]valueobject.MediaId, 0)

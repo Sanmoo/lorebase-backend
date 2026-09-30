@@ -62,7 +62,7 @@ func Test_fetchSection_WithSeriesEnrichment(t *testing.T) {
 					MediaInfo:  nil,
 				},
 			},
-			TotalCount: 2,
+			TotalCount: intPtr(2),
 		}, nil)
 
 	builder := &DashboardBuilder{trackingLister: mockTracking}

@@ -38,7 +38,7 @@ func TestListTrackingUseCase_Execute_DefaultPagination(t *testing.T) {
 		makeTrackedMediaPtr("track-2", "user-123", "series-2", domain.TrackingStatusWatching),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return(mockItems, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(trackingPage(mockItems), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(2, nil)
 
 	output, err := useCase.Execute(ctx, input)
@@ -48,16 +48,19 @@ func TestListTrackingUseCase_Execute_DefaultPagination(t *testing.T) {
 	assert.Equal(t, 1, output.Page)
 	assert.Equal(t, 20, output.PageSize)
 	assert.Len(t, output.Items, 2)
-	assert.Equal(t, 2, output.TotalCount)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 2, *output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
-func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
+func TestListTrackingUseCase_Execute_DeprecatedPageIsEchoedWithoutShiftingWindow(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	useCase := NewListTrackingUseCase(mockRepo)
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
 
+	// page is deprecated: it is echoed for compatibility, but only the cursor moves
+	// the window, so a page without a cursor still starts at the beginning.
 	input := ListTrackingInput{
 		UserId:   userId,
 		Page:     2,
@@ -68,7 +71,7 @@ func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
 		makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusWantToWatch),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 11).Return(mockItems, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 10, "").Return(trackingPage(mockItems), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
@@ -78,7 +81,9 @@ func TestListTrackingUseCase_Execute_CustomPagination(t *testing.T) {
 	assert.Equal(t, 2, output.Page)
 	assert.Equal(t, 10, output.PageSize)
 	assert.Len(t, output.Items, 1)
-	assert.Equal(t, 1, output.TotalCount)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 1, *output.TotalCount)
+	assert.Empty(t, output.NextCursor)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -99,7 +104,7 @@ func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
 		makeTrackedMediaPtr("track-1", "user-123", "series-1", domain.TrackingStatusWatching),
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, (*valueobject.MediaType)(nil), 21).Return(mockItems, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatusWatching, (*valueobject.MediaType)(nil), 20, "").Return(trackingPage(mockItems), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatusWatching, (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	output, err := useCase.Execute(ctx, input)
@@ -108,7 +113,8 @@ func TestListTrackingUseCase_Execute_WithStatusFilter(t *testing.T) {
 	assert.NotNil(t, output)
 	assert.Equal(t, 1, output.Page)
 	assert.Len(t, output.Items, 1)
-	assert.Equal(t, 1, output.TotalCount)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 1, *output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -154,7 +160,7 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 		)
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 1001).Return(mockItems, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 1000, "").Return(trackingPage(mockItems), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(1000, nil)
 
 	output, err := useCase.Execute(ctx, input)
@@ -164,7 +170,8 @@ func TestListTrackingUseCase_Execute_PageSizeLimit(t *testing.T) {
 	assert.Equal(t, 1000, output.PageSize)
 	assert.Equal(t, 1, output.Page)
 	assert.Len(t, output.Items, 1000)
-	assert.Equal(t, 1000, output.TotalCount)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 1000, *output.TotalCount)
 	mockRepo.AssertExpectations(t)
 }
 
@@ -178,7 +185,7 @@ func TestListTrackingUseCase_Execute_RepositoryError(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, assert.AnError)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(trackingPage([]*entity.TrackedMedia{}), assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
 
@@ -188,7 +195,7 @@ func TestListTrackingUseCase_Execute_RepositoryError(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
+func TestListTrackingUseCase_Execute_PropagatesNextCursorFromRepository(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	useCase := NewListTrackingUseCase(mockRepo)
 	ctx := context.Background()
@@ -199,8 +206,8 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 		PageSize: 5,
 	}
 
-	items := make([]*entity.TrackedMedia, 6)
-	for i := 0; i < 6; i++ {
+	items := make([]*entity.TrackedMedia, 5)
+	for i := 0; i < 5; i++ {
 		items[i] = makeTrackedMediaPtr(
 			fmt.Sprintf("track-%d", i+1),
 			"user-123",
@@ -209,15 +216,72 @@ func TestListTrackingUseCase_Execute_WithMoreItemsThanPageSize(t *testing.T) {
 		)
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 6).Return(items, nil)
-	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(6, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 5, "").Return(trackingPageWithCursor(items, "next-token"), nil)
+	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(12, nil)
 
 	output, err := useCase.Execute(ctx, input)
 
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
 	assert.Len(t, output.Items, 5)
-	assert.Equal(t, 6, output.TotalCount)
+	assert.Equal(t, "next-token", output.NextCursor)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 12, *output.TotalCount)
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_CursorPageSkipsCount(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+
+	input := ListTrackingInput{
+		UserId:   userId,
+		Cursor:   "token-1",
+		PageSize: 5,
+	}
+
+	items := []*entity.TrackedMedia{makeTrackedMediaPtr("track-6", "user-123", "series-6", domain.TrackingStatusWantToWatch)}
+
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 5, "token-1").Return(trackingPageWithCursor(items, "token-2"), nil)
+
+	output, err := useCase.Execute(ctx, input)
+
+	assert.NoError(t, err)
+	assert.NotNil(t, output)
+	assert.Equal(t, items, output.Items)
+	assert.Equal(t, "token-2", output.NextCursor)
+	// The count is a full partition scan, so a cursor page does not pay for it.
+	assert.Nil(t, output.TotalCount)
+	mockRepo.AssertNotCalled(t, "CountByUserAndStatus")
+	mockRepo.AssertExpectations(t)
+}
+
+func TestListTrackingUseCase_Execute_RatingPassesCursor(t *testing.T) {
+	mockRepo := new(MockTrackingRepository)
+	useCase := NewListTrackingUseCase(mockRepo)
+	ctx := context.Background()
+	userId := valueobject.NewUserId("user-123")
+	status := domain.TrackingStatusCompleted
+	mediaType := valueobject.MediaTypeSeries
+
+	mockRepo.On("ListByUserRating", ctx, userId, status, mediaType, 3, "token-1").Return(trackingPage(nil), nil)
+
+	output, err := useCase.Execute(ctx, ListTrackingInput{
+		UserId:    userId,
+		Status:    &status,
+		MediaType: &mediaType,
+		SortBy:    "rating",
+		Cursor:    "token-1",
+		PageSize:  3,
+	})
+
+	assert.NoError(t, err)
+	assert.Empty(t, output.Items)
+	assert.Empty(t, output.NextCursor)
+	assert.Nil(t, output.TotalCount)
+	mockRepo.AssertNotCalled(t, "CountByUserAndStatus")
 	mockRepo.AssertExpectations(t)
 }
 
@@ -231,7 +295,7 @@ func TestListTrackingUseCase_Execute_CountError(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(0, assert.AnError)
 
 	output, err := useCase.Execute(ctx, input)
@@ -251,7 +315,7 @@ func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
 		UserId: userId,
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 	mockRepo.On("CountByUserAndStatus", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil)).Return(0, nil)
 
 	output, err := useCase.Execute(ctx, input)
@@ -259,7 +323,8 @@ func TestListTrackingUseCase_Execute_EmptyList(t *testing.T) {
 	assert.NoError(t, err)
 	assert.NotNil(t, output)
 	assert.Empty(t, output.Items)
-	assert.Equal(t, 0, output.TotalCount)
+	assert.NotNil(t, output.TotalCount)
+	assert.Equal(t, 0, *output.TotalCount)
 	assert.Equal(t, 1, output.Page)
 	assert.Equal(t, 20, output.PageSize)
 	mockRepo.AssertExpectations(t)

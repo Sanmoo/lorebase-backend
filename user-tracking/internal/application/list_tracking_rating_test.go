@@ -28,7 +28,7 @@ func TestListTrackingRating(t *testing.T) {
 			if mode == "count error" {
 				countErr = errors.New("count failed")
 			}
-			repo.On("ListByUserRating", ctx, user, status, mediaType, 2).Return(items, queryErr).Once()
+			repo.On("ListByUserRating", ctx, user, status, mediaType, 1, "").Return(trackingPage(items[:1]), queryErr).Once()
 			if queryErr == nil {
 				repo.On("CountByUserAndStatus", ctx, user, status, &mediaType).Return(7, countErr).Once()
 			}
@@ -39,7 +39,8 @@ func TestListTrackingRating(t *testing.T) {
 			} else {
 				require.NoError(t, err)
 				require.Equal(t, items[:1], output.Items)
-				require.Equal(t, 7, output.TotalCount)
+				require.NotNil(t, output.TotalCount)
+				require.Equal(t, 7, *output.TotalCount)
 				require.Equal(t, 1, output.PageSize)
 				require.Equal(t, 1, output.Page)
 			}

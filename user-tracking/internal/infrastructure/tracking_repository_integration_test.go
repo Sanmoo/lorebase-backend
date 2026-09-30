@@ -94,6 +94,14 @@ func createTrackingTable(t *testing.T, client *dynamodb.Client, tableName string
 				AttributeType: types.ScalarAttributeTypeS,
 			},
 			{
+				AttributeName: aws.String("GSI4PK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
+				AttributeName: aws.String("GSI4SK"),
+				AttributeType: types.ScalarAttributeTypeS,
+			},
+			{
 				AttributeName: aws.String("trackingId"),
 				AttributeType: types.ScalarAttributeTypeS,
 			},
@@ -148,6 +156,22 @@ func createTrackingTable(t *testing.T, client *dynamodb.Client, tableName string
 					{
 						AttributeName: aws.String("trackingId"),
 						KeyType:       types.KeyTypeHash,
+					},
+				},
+				Projection: &types.Projection{
+					ProjectionType: types.ProjectionTypeAll,
+				},
+			},
+			{
+				IndexName: aws.String("rating-index"),
+				KeySchema: []types.KeySchemaElement{
+					{
+						AttributeName: aws.String("GSI4PK"),
+						KeyType:       types.KeyTypeHash,
+					},
+					{
+						AttributeName: aws.String("GSI4SK"),
+						KeyType:       types.KeyTypeRange,
 					},
 				},
 				Projection: &types.Projection{
@@ -317,13 +341,13 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		saveTrackedMedia(t, repo, ctx, tracked2)
 
 		// List all for user (no status filter)
-		results, err := repo.ListByUser(ctx, userId, "", nil, 10)
+		page, err := repo.ListByUser(ctx, userId, "", nil, 10, "")
 		require.NoError(t, err)
-		assert.GreaterOrEqual(t, len(results), 2)
+		assert.GreaterOrEqual(t, len(page.Items), 2)
 
 		// Verify both entries are found
 		var found1, found2 bool
-		for _, r := range results {
+		for _, r := range page.Items {
 			if r.TrackingId.String() == tracked1.TrackingId.String() {
 				found1 = true
 			}
@@ -358,17 +382,17 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		saveTrackedMedia(t, repo, ctx, tracked2)
 
 		// List with status filter
-		results, err := repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, nil, 10)
+		page, err := repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, nil, 10, "")
 		require.NoError(t, err)
 
 		// Verify only Watching entries are found
-		for _, r := range results {
+		for _, r := range page.Items {
 			assert.Equal(t, domain.TrackingStatusWatching, r.Status)
 		}
 
 		// At least the Watching entry should be found
 		var foundWatching bool
-		for _, r := range results {
+		for _, r := range page.Items {
 			if r.TrackingId.String() == tracked1.TrackingId.String() {
 				foundWatching = true
 				break
@@ -564,8 +588,165 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 		}
 
 		// Query with limit of 3
-		results, err := repo.ListByUser(ctx, userId, "", nil, 3)
+		page, err := repo.ListByUser(ctx, userId, "", nil, 3, "")
 		require.NoError(t, err)
-		assert.LessOrEqual(t, len(results), 3)
+		assert.LessOrEqual(t, len(page.Items), 3)
+	})
+}
+
+// TestTrackingRepositoryCursorPaginationIntegration pages a >20 item list with a
+// small limit and asserts the union of the pages is exactly the original items,
+// with no item repeated and none skipped, on every read path: the table
+// partition, the status index, the media type filter and the rating index.
+func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
+	if os.Getenv("FORCE_DYNAMODB_LOCAL") == "" && !isTrackingDynamoDBLocalAvailable() {
+		t.Skip("DynamoDB Local is not available. Set FORCE_DYNAMODB_LOCAL=1 to force run or start DynamoDB Local on port 8000")
+	}
+
+	client := createTrackingLocalDynamoClient()
+	tableName := "test-user-tracking-pagination"
+	createTrackingTable(t, client, tableName)
+	defer deleteTrackingTable(t, client, tableName)
+
+	repo := NewTrackingDynamoRepository(client, tableName)
+	ctx := context.Background()
+
+	const totalItems = 7
+	const limit = 2
+	userId := valueobject.NewUserId("user-paged")
+	otherUser := valueobject.NewUserId("user-other")
+
+	// Series items for the paged user, each with a distinct rating so the rating
+	// index has a stable, unique order.
+	for i := 0; i < totalItems; i++ {
+		tracked := entity.NewTrackedMedia(
+			valueobject.NewTrackingId(fmt.Sprintf("tracking-paged-%02d", i)),
+			userId,
+			valueobject.NewMediaId(fmt.Sprintf("series-paged-%02d", i)),
+			valueobject.MediaTypeSeries,
+			domain.TrackingStatusWatching,
+		)
+		require.NoError(t, tracked.UpdateRating(i+1))
+		saveTrackedMedia(t, repo, ctx, tracked)
+	}
+
+	// A movie for the same user, so the media type filter has something to drop.
+	movie := entity.NewTrackedMedia(
+		valueobject.NewTrackingId("tracking-paged-movie"),
+		userId,
+		valueobject.NewMediaId("movie-paged-00"),
+		valueobject.MediaTypeMovie,
+		domain.TrackingStatusWatching,
+	)
+	saveTrackedMedia(t, repo, ctx, movie)
+
+	// Noise in the shared status-index partition: the status query filters these
+	// out with a FilterExpression, which is the path that had to keep resuming
+	// from the last query it ran.
+	for i := 0; i < 3; i++ {
+		other := entity.NewTrackedMedia(
+			valueobject.NewTrackingId(fmt.Sprintf("tracking-other-%02d", i)),
+			otherUser,
+			valueobject.NewMediaId(fmt.Sprintf("series-other-%02d", i)),
+			valueobject.MediaTypeSeries,
+			domain.TrackingStatusWatching,
+		)
+		saveTrackedMedia(t, repo, ctx, other)
+	}
+
+	series := valueobject.MediaTypeSeries
+
+	// Every read path has its own expected id set: the whole list carries the
+	// movie too, the media type filter and the rating index only carry series.
+	seriesIDs := make([]string, 0, totalItems)
+	for i := 0; i < totalItems; i++ {
+		seriesIDs = append(seriesIDs, fmt.Sprintf("tracking-paged-%02d", i))
+	}
+	wholeListIDs := append(append([]string{}, seriesIDs...), "tracking-paged-movie")
+
+	paths := []struct {
+		name  string
+		ids   []string
+		fetch func(cursor string) (*ports.TrackingRepositoryPage, error)
+	}{
+		{
+			name: "table partition",
+			ids:  wholeListIDs,
+			fetch: func(cursor string) (*ports.TrackingRepositoryPage, error) {
+				return repo.ListByUser(ctx, userId, "", nil, limit, cursor)
+			},
+		},
+		{
+			name: "status index",
+			ids:  wholeListIDs,
+			fetch: func(cursor string) (*ports.TrackingRepositoryPage, error) {
+				return repo.ListByUser(ctx, userId, domain.TrackingStatusWatching, nil, limit, cursor)
+			},
+		},
+		{
+			name: "media type filter",
+			ids:  seriesIDs,
+			fetch: func(cursor string) (*ports.TrackingRepositoryPage, error) {
+				return repo.ListByUser(ctx, userId, "", &series, limit, cursor)
+			},
+		},
+		{
+			name: "rating index",
+			ids:  seriesIDs,
+			fetch: func(cursor string) (*ports.TrackingRepositoryPage, error) {
+				return repo.ListByUserRating(ctx, userId, domain.TrackingStatusWatching, series, limit, cursor)
+			},
+		},
+	}
+
+	for _, path := range paths {
+		t.Run(path.name, func(t *testing.T) {
+			expected := make(map[string]int, len(path.ids))
+			for _, id := range path.ids {
+				expected[id] = 1
+			}
+
+			seen := map[string]int{}
+			cursor := ""
+			pages := 0
+			for {
+				page, err := path.fetch(cursor)
+				require.NoError(t, err)
+				require.LessOrEqual(t, len(page.Items), limit, "page must not exceed pageSize")
+				for _, item := range page.Items {
+					seen[item.TrackingId.String()]++
+				}
+				pages++
+				require.LessOrEqual(t, pages, len(path.ids)+1, "pagination did not terminate")
+				if page.NextCursor == "" {
+					break
+				}
+				cursor = page.NextCursor
+			}
+
+			require.Greater(t, pages, 1, "a %d item list must span more than one page of %d", len(path.ids), limit)
+			assert.Equal(t, expected, seen, "every item must be returned exactly once")
+		})
+	}
+
+	t.Run("rating index preserves rating order across pages", func(t *testing.T) {
+		var ratings []int
+		cursor := ""
+		for {
+			page, err := repo.ListByUserRating(ctx, userId, domain.TrackingStatusWatching, series, limit, cursor)
+			require.NoError(t, err)
+			for _, item := range page.Items {
+				require.NotNil(t, item.Rating)
+				ratings = append(ratings, *item.Rating)
+			}
+			if page.NextCursor == "" {
+				break
+			}
+			cursor = page.NextCursor
+		}
+		require.Len(t, ratings, totalItems)
+		for i := 1; i < len(ratings); i++ {
+			assert.Greater(t, ratings[i-1], ratings[i], "ratings must descend across page boundaries")
+		}
 	})
 }

@@ -5,7 +5,9 @@ ratings descending, unrated items last, and ties by `mediaId` ascending.
 `status` and `mediaType` are required for this sort; unsupported sorts or
 missing/invalid filters return `400 VALIDATION_ERROR`. Omitting `sortBy` retains
 the existing order. Response fields remain `items`, `totalCount`, `page`,
-`pageSize`. `page` still does not advance the window (issue #2).
+`pageSize`, plus `nextCursor` for cursor pagination (issue #2). `page` is
+**deprecated and ignored**: only `nextCursor` moves the window, so a client that
+never sends `cursor` always gets the first page.
 
 The `rating-index` is sparse: existing records MUST be backfilled before the
 frontend enables ordered lists. Live writes maintain `GSI4PK/GSI4SK` atomically
@@ -43,7 +45,10 @@ when checking a recently changed rating.
    unrated; check ordered results through the BFF. Change 5 to 10 and check it
    moves first after index propagation. Also check a tie, invalid sort (400),
    missing filters (400), and the unchanged unsorted response. Repeat for the
-   supported media types/statuses.
+   supported media types/statuses. Page the ordered list with a small `pageSize`:
+   request `nextCursor` twice in a row and confirm the pages are disjoint, that the
+   last page omits `nextCursor`, and that a token replayed on the other ordering
+   returns `400`.
 5. Attach sanitized before/after API responses, environment/table, dry-run and
    write counters, duration, and commit to GitHub issue #1 before enabling the
    frontend. Never include tokens or unrelated user data.

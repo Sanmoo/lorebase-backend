@@ -12,6 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// intPtr returns a pointer to v for optional numeric response fields.
+func intPtr(v int) *int { return &v }
+
 func TestUserTrackingClient_ListTracking(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "/tracking", r.URL.Path)
@@ -23,7 +26,7 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 			Items: []TrackedMedia{
 				{TrackingId: "t-1", MediaId: "m-1", Status: "WATCHING"},
 			},
-			TotalCount: 1,
+			TotalCount: intPtr(1),
 			Page:       1,
 			PageSize:   10,
 		}
@@ -39,13 +42,14 @@ func TestUserTrackingClient_ListTracking(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, result)
 	assert.Len(t, result.Items, 1)
-	assert.Equal(t, 1, result.TotalCount)
+	require.NotNil(t, result.TotalCount)
+	assert.Equal(t, 1, *result.TotalCount)
 }
 
 func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "Bearer my-token", r.Header.Get("Authorization"))
-		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: intPtr(0), Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -62,7 +66,7 @@ func TestUserTrackingClient_ListTracking_WithAuthHeader(t *testing.T) {
 func TestUserTrackingClient_ListTracking_WithMediaType(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "MOVIE", r.URL.Query().Get("mediaType"))
-		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: intPtr(0), Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -79,7 +83,7 @@ func TestUserTrackingClient_ListTracking_WithMediaType(t *testing.T) {
 func TestUserTrackingClient_ListTracking_WithIncludeMedia(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		assert.Equal(t, "true", r.URL.Query().Get("includeMedia"))
-		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0, Page: 1, PageSize: 10}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: intPtr(0), Page: 1, PageSize: 10}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -435,7 +439,7 @@ func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
 				{MediaId: "m-10"},
 				{MediaId: "m-20"},
 			},
-			TotalCount: 2,
+			TotalCount: intPtr(2),
 		}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
@@ -451,7 +455,7 @@ func TestUserTrackingClient_GetWantToWatchList(t *testing.T) {
 
 func TestUserTrackingClient_GetWantToWatchList_Empty(t *testing.T) {
 	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: 0}
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: intPtr(0)}
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(resp)
 	}))
@@ -619,4 +623,53 @@ func TestUserTrackingClient_StartTracking_MirrorsLegacyAliasesForNonGame(t *test
 	result, err := client.StartTracking(context.Background(), "user-1", "m-1", "SERIES", "WANT_TO_WATCH", nil, nil, &rating, &review, "token", "")
 	require.NoError(t, err)
 	require.NotNil(t, result)
+}
+
+func TestUserTrackingClient_ListTracking_ForwardsCursorAndParsesNextCursor(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.Equal(t, "previous-token", r.URL.Query().Get("cursor"))
+		assert.Equal(t, "WATCHING", r.URL.Query().Get("status"))
+
+		resp := ListTrackingResponse{
+			Items:      []TrackedMedia{{TrackingId: "t-6", MediaId: "m-6", Status: "WATCHING"}},
+			NextCursor: "opaque-token",
+			Page:       1,
+			PageSize:   5,
+		}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	result, err := client.ListTracking(context.Background(), "user-1", "WATCHING", "", 1, 5, "token", "", ListTrackingOptions{Cursor: "previous-token"})
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Equal(t, "opaque-token", result.NextCursor)
+	assert.Nil(t, result.TotalCount, "the service omits totalCount on cursor pages")
+}
+
+func TestUserTrackingClient_ListTracking_OmitsEmptyCursor(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		assert.False(t, r.URL.Query().Has("cursor"), "the first page must not send a cursor")
+
+		resp := ListTrackingResponse{Items: []TrackedMedia{}, TotalCount: intPtr(0), Page: 1, PageSize: 10}
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(resp)
+	}))
+	defer ts.Close()
+
+	lambdaClient := sharedaws.NewLambdaClientWithHTTP(ts.Client(), false)
+	client := NewUserTrackingClient(lambdaClient, ts.URL)
+
+	result, err := client.ListTracking(context.Background(), "user-1", "", "", 1, 10, "token", "", ListTrackingOptions{})
+
+	require.NoError(t, err)
+	require.NotNil(t, result)
+	assert.Empty(t, result.NextCursor)
+	require.NotNil(t, result.TotalCount)
+	assert.Equal(t, 0, *result.TotalCount)
 }

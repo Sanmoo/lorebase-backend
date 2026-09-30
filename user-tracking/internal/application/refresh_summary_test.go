@@ -42,7 +42,7 @@ func TestRefreshSummaryUseCase_ComputeFailureReturnsClearError(t *testing.T) {
 	dirty := now.Add(-time.Minute)
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{"u1": {UserId: valueobject.NewUserId("u1"), DirtySince: &dirty, RecomputeAfter: &dirty}}, clearErr: assert.AnError}
 	trackingRepo := new(MockTrackingRepository)
-	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia(nil), errFakeSummaryQueue).Once()
+	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia(nil)), errFakeSummaryQueue).Once()
 	uc := NewRefreshSummaryUseCase(repo, nil, NewGetSummaryUseCase(trackingRepo, nil, nil, nil, func() time.Time { return now }), 30, 120, func() time.Time { return now })
 
 	require.ErrorIs(t, uc.Execute(context.Background(), valueobject.NewUserId("u1")), assert.AnError)
@@ -79,7 +79,7 @@ func TestRefreshSummaryUseCase_ComputeFailureClearsLock(t *testing.T) {
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{"u1": {UserId: valueobject.NewUserId("u1"), DirtySince: &dirty, RecomputeAfter: &dirty}}}
 	trackingRepo := new(MockTrackingRepository)
 	computeErr := assert.AnError
-	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia(nil), computeErr).Once()
+	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia(nil)), computeErr).Once()
 	queue := &fakeSummaryQueue{}
 	uc := NewRefreshSummaryUseCase(repo, queue, NewGetSummaryUseCase(trackingRepo, nil, nil, nil, func() time.Time { return now }), 30, 120, func() time.Time { return now })
 
@@ -96,7 +96,7 @@ func TestRefreshSummaryUseCase_RecomputesAndSaves(t *testing.T) {
 	dirty := now.Add(-time.Minute)
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{"u1": {UserId: valueobject.NewUserId("u1"), DirtySince: &dirty, RecomputeAfter: &dirty}}}
 	trackingRepo := new(MockTrackingRepository)
-	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 	uc := NewRefreshSummaryUseCase(repo, &fakeSummaryQueue{}, NewGetSummaryUseCase(trackingRepo, nil, nil, nil, func() time.Time { return now }), 30, 120, func() time.Time { return now })
 
 	require.NoError(t, uc.Execute(context.Background(), valueobject.NewUserId("u1")))
@@ -112,7 +112,7 @@ func TestRefreshSummaryUseCase_SaveErrorReturnsError(t *testing.T) {
 	dirty := now.Add(-time.Minute)
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{"u1": {UserId: valueobject.NewUserId("u1"), DirtySince: &dirty, RecomputeAfter: &dirty}}, saveErr: assert.AnError}
 	trackingRepo := new(MockTrackingRepository)
-	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 	uc := NewRefreshSummaryUseCase(repo, &fakeSummaryQueue{}, NewGetSummaryUseCase(trackingRepo, nil, nil, nil, func() time.Time { return now }), 30, 120, func() time.Time { return now })
 
 	require.ErrorIs(t, uc.Execute(context.Background(), valueobject.NewUserId("u1")), assert.AnError)
@@ -123,7 +123,7 @@ func TestRefreshSummaryUseCase_DirtyChangedConditionalSaveReturnsNil(t *testing.
 	dirty := now.Add(-time.Minute)
 	repo := &fakeSummaryRepo{items: map[string]*ports.PersistedSummary{"u1": {UserId: valueobject.NewUserId("u1"), DirtySince: &dirty, RecomputeAfter: &dirty}}, saveErr: ports.ErrSummaryDirtySinceChanged}
 	trackingRepo := new(MockTrackingRepository)
-	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+	trackingRepo.On("ListByUser", mock.Anything, valueobject.NewUserId("u1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 	uc := NewRefreshSummaryUseCase(repo, &fakeSummaryQueue{}, NewGetSummaryUseCase(trackingRepo, nil, nil, nil, func() time.Time { return now }), 30, 120, func() time.Time { return now })
 
 	require.NoError(t, uc.Execute(context.Background(), valueobject.NewUserId("u1")))

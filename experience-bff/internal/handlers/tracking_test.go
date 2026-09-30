@@ -13,12 +13,15 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// intPtr returns a pointer to v for optional numeric response fields.
+func intPtr(v int) *int { return &v }
+
 func TestTrackingHandler_HandleList_Success(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR").
+	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR", mock.Anything).
 		Return(&clients.ListTrackingResponse{
 			Items:      []clients.TrackedMedia{{TrackingId: "t-1", MediaId: "m-1"}},
-			TotalCount: 1, Page: 1, PageSize: 10,
+			TotalCount: intPtr(1), Page: 1, PageSize: 10,
 		}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -39,7 +42,7 @@ func TestTrackingHandler_HandleList_NoUser(t *testing.T) {
 
 func TestTrackingHandler_HandleList_ClientError(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "", "pt-BR").
+	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "", "pt-BR", mock.Anything).
 		Return(nil, assert.AnError)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
@@ -53,8 +56,8 @@ func TestTrackingHandler_HandleList_ClientError(t *testing.T) {
 
 func TestTrackingHandler_HandleList_WithParams(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("ListTracking", mock.Anything, "u1", "WATCHING", "", 2, 5, "tok", "pt-BR").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+	mockClient.On("ListTracking", mock.Anything, "u1", "WATCHING", "", 2, 5, "tok", "pt-BR", mock.Anything).
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -68,8 +71,8 @@ func TestTrackingHandler_HandleList_WithParams(t *testing.T) {
 
 func TestTrackingHandler_HandleList_InvalidPageParams(t *testing.T) {
 	mockClient := new(MockTrackingOperator)
-	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR", mock.Anything).
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
 	req := events.APIGatewayV2HTTPRequest{
 		RequestContext: events.APIGatewayV2HTTPRequestContext{
@@ -538,5 +541,74 @@ func TestTrackingHandler_HandleCreate_LegacyAliasFallback(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusCreated, resp.StatusCode)
 	assert.Contains(t, resp.Body, `"rating":8`)
+	mockClient.AssertExpectations(t)
+}
+
+// The BFF deserializes the service response and re-serializes it, so every field
+// the client needs must exist on ListTrackingResponse. nextCursor is the
+// authoritative "there is more" signal, and totalCount is absent on cursor pages
+// because the service does not compute it there.
+func TestTrackingHandler_HandleList_ForwardsCursorAndKeepsNextCursor(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	var forwarded []clients.ListTrackingOptions
+	mockClient.On("ListTracking", mock.Anything, "u1", "WATCHING", "", 1, 5, "tok", "pt-BR", mock.Anything).
+		Run(func(args mock.Arguments) {
+			forwarded = append(forwarded, args.Get(8).(clients.ListTrackingOptions))
+		}).
+		Return(&clients.ListTrackingResponse{
+			Items:      []clients.TrackedMedia{{TrackingId: "t-6", MediaId: "m-6"}},
+			NextCursor: "opaque-token",
+			Page:       1,
+			PageSize:   5,
+		}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+		QueryStringParameters: map[string]string{"status": "WATCHING", "pageSize": "5", "cursor": "previous-token"},
+	}
+
+	resp, err := h.HandleList(context.Background(), req, "pt-BR")
+
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	require.Len(t, forwarded, 1)
+	assert.Equal(t, "previous-token", forwarded[0].Cursor)
+
+	var body struct {
+		Items      []clients.TrackedMedia `json:"items"`
+		TotalCount *int                   `json:"totalCount"`
+		NextCursor string                 `json:"nextCursor"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(resp.Body), &body))
+	assert.Len(t, body.Items, 1)
+	assert.Equal(t, "opaque-token", body.NextCursor, "nextCursor must survive the re-serialization")
+	assert.Nil(t, body.TotalCount, "a cursor page must not report totalCount")
+	mockClient.AssertExpectations(t)
+}
+
+func TestTrackingHandler_HandleList_FirstPageKeepsTotalCountWithoutNextCursor(t *testing.T) {
+	mockClient := new(MockTrackingOperator)
+	mockClient.On("ListTracking", mock.Anything, "u1", "", "", 1, 10, "tok", "pt-BR", mock.Anything).
+		Return(&clients.ListTrackingResponse{
+			Items:      []clients.TrackedMedia{{TrackingId: "t-1", MediaId: "m-1"}},
+			TotalCount: intPtr(1),
+			Page:       1,
+			PageSize:   10,
+		}, nil)
+	h := &TrackingHandler{client: mockClient, log: &mockLogger{}}
+	req := events.APIGatewayV2HTTPRequest{
+		RequestContext: events.APIGatewayV2HTTPRequestContext{
+			Authorizer: &events.APIGatewayV2HTTPRequestContextAuthorizerDescription{JWT: &events.APIGatewayV2HTTPRequestContextAuthorizerJWTDescription{Claims: map[string]string{"sub": "u1", "authToken": "tok"}}},
+		},
+	}
+
+	resp, err := h.HandleList(context.Background(), req, "pt-BR")
+
+	require.NoError(t, err)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Contains(t, resp.Body, `"totalCount":1`)
+	assert.NotContains(t, resp.Body, "nextCursor")
 	mockClient.AssertExpectations(t)
 }

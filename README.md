@@ -409,17 +409,22 @@ curl -H "Authorization: Bearer $TOKEN" \
 
 #### 4. List Tracking
 
-**GET /tracking?status={status}&page={page}&pageSize={pageSize}**
+**GET /tracking?status={status}&mediaType={mediaType}&pageSize={pageSize}&cursor={cursor}**
 
-List all tracked series for the authenticated user.
+List all tracked media for the authenticated user. The list is paginated by
+cursor: repeat the request with the `nextCursor` from the previous response until
+no `nextCursor` comes back.
 
 **Parameters:**
 
 | Name | Type | Required | Description |
 |------|------|----------|-------------|
 | status | string | No | Filter by status: `WANT_TO_WATCH`, `WATCHING`, `COMPLETED`, `DROPPED` |
-| page | integer | No | Page number (default: 1) |
+| mediaType | string | No | Filter by media type: `SERIES`, `MOVIE`, `GAME`, `BOOK` |
+| sortBy | string | No | `rating` orders by the user's rating, highest first (requires `status` and `mediaType`) |
+| cursor | string | No | Opaque token from the previous response's `nextCursor`; resumes the same query |
 | pageSize | integer | No | Items per page (default: 10) |
+| page | integer | No | **Deprecated and ignored.** Accepted without error, echoed back, but it does not move the window |
 
 **Response:**
 
@@ -445,16 +450,33 @@ List all tracked series for the authenticated user.
     }
   ],
   "totalCount": 1,
+  "nextCursor": "eyJ1c2VySWQiOiJ1c2VyMTIzIn0",
   "page": 1,
   "pageSize": 10
 }
 ```
 
+**Pagination contract:**
+
+- `nextCursor` present means there is at least one more item; absent means the
+  list is finished. That absence, not a count comparison, is the end-of-list
+  signal.
+- `totalCount` is only present on the first page (the request without `cursor`).
+  It is a full partition scan, so pages resumed with a `cursor` omit it.
+- The token is opaque, carries no server-side state, and is bound to the query
+  that produced it (user, status, media type and ordering). A token sent to a
+  different query, or a corrupted token, returns `400 VALIDATION_ERROR`.
+- Known limitation: items added, removed, or re-rated between pages can repeat or
+  disappear, because the cursor resumes at a key in the index rather than at a
+  frozen snapshot. Clients should deduplicate by `trackingId` when appending.
+
 **Example:**
 
 ```bash
 curl -H "Authorization: Bearer $TOKEN" \
-     "https://api.lorebase.com/tracking?status=WATCHING"
+     "https://api.lorebase.com/tracking?status=WATCHING&pageSize=20"
+curl -H "Authorization: Bearer $TOKEN" \
+     "https://api.lorebase.com/tracking?status=WATCHING&pageSize=20&cursor=eyJ1c2VySWQiOiJ1c2VyMTIzIn0"
 ```
 
 #### 5. Start Tracking

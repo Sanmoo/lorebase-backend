@@ -143,9 +143,9 @@ func TestTrackingRepo_ListByUser_NoStatus(t *testing.T) {
 		return in.IndexName == nil
 	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil)
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
+	assert.Len(t, page.Items, 1)
 }
 
 func TestTrackingRepo_ListByUser_WithStatus(t *testing.T) {
@@ -159,9 +159,9 @@ func TestTrackingRepo_ListByUser_WithStatus(t *testing.T) {
 		LastEvaluatedKey: map[string]types.AttributeValue{},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
+	assert.Len(t, page.Items, 1)
 	mc.AssertExpectations(t)
 }
 
@@ -189,10 +189,10 @@ func TestTrackingRepo_ListByUser_WithStatusWithoutMediaType_PaginatesPastEmptyFi
 		Items: []map[string]types.AttributeValue{newDDBItem("u1", "s2", "WATCHING")},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 2)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 2, "")
 	require.NoError(t, err)
-	require.Len(t, r, 1)
-	assert.Equal(t, "s2", r[0].MediaId.String())
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "s2", page.Items[0].MediaId.String())
 	mc.AssertExpectations(t)
 }
 
@@ -205,9 +205,9 @@ func TestTrackingRepo_ListByUser_WithStatusAndMediaType(t *testing.T) {
 		return in.IndexName != nil && *in.IndexName == "status-index" && in.FilterExpression == nil
 	})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{newDDBItem("u1", "s1", "WATCHING")}}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
+	assert.Len(t, page.Items, 1)
 	mc.AssertExpectations(t)
 }
 
@@ -238,11 +238,11 @@ func TestTrackingRepo_ListByUser_WithStatusAndMediaType_PaginatesWithLastEvaluat
 		},
 	}, nil).Once()
 
-	results, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusCompleted, &mt, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusCompleted, &mt, 10, "")
 	require.NoError(t, err)
-	require.Len(t, results, 2)
-	assert.Equal(t, "s1", results[0].MediaId.String())
-	assert.Equal(t, "s2", results[1].MediaId.String())
+	require.Len(t, page.Items, 2)
+	assert.Equal(t, "s1", page.Items[0].MediaId.String())
+	assert.Equal(t, "s2", page.Items[1].MediaId.String())
 	mc.AssertExpectations(t)
 }
 
@@ -257,10 +257,10 @@ func TestTrackingRepo_ListByUser_WithStatus_SkipsUnmarshalErrors(t *testing.T) {
 		newDDBItemWithType("u1", "s1", "WATCHING", "SERIES"),
 	}}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10, "")
 	require.NoError(t, err)
-	require.Len(t, r, 1)
-	assert.Equal(t, "s1", r[0].MediaId.String())
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "s1", page.Items[0].MediaId.String())
 	mc.AssertExpectations(t)
 }
 
@@ -275,10 +275,10 @@ func TestTrackingRepo_ListByUser_WithStatus_StopsAtLimitWithinPage(t *testing.T)
 		newDDBItemWithType("u1", "s2", "WATCHING", "SERIES"),
 	}}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 1)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 1, "")
 	require.NoError(t, err)
-	require.Len(t, r, 1)
-	assert.Equal(t, "s1", r[0].MediaId.String())
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "s1", page.Items[0].MediaId.String())
 	mc.AssertExpectations(t)
 }
 
@@ -288,7 +288,7 @@ func TestTrackingRepo_ListByUser_Error(t *testing.T) {
 
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
 	assert.Error(t, err)
 }
 
@@ -322,11 +322,11 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_PaginatesWithLastEvaluat
 		},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 3)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 3, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
-	assert.Equal(t, "m1", r[0].MediaId.String())
-	assert.Equal(t, valueobject.MediaTypeMovie, r[0].MediaType)
+	assert.Len(t, page.Items, 1)
+	assert.Equal(t, "m1", page.Items[0].MediaId.String())
+	assert.Equal(t, valueobject.MediaTypeMovie, page.Items[0].MediaType)
 	mc.AssertExpectations(t)
 }
 
@@ -344,11 +344,11 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_StopsOnEmptyLastEvaluate
 		LastEvaluatedKey: map[string]types.AttributeValue{},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10, "")
 	require.NoError(t, err)
-	require.Len(t, r, 1)
-	assert.Equal(t, "m1", r[0].MediaId.String())
-	assert.Equal(t, valueobject.MediaTypeMovie, r[0].MediaType)
+	require.Len(t, page.Items, 1)
+	assert.Equal(t, "m1", page.Items[0].MediaId.String())
+	assert.Equal(t, valueobject.MediaTypeMovie, page.Items[0].MediaType)
 	mc.AssertExpectations(t)
 }
 
@@ -600,7 +600,7 @@ func TestTrackingRepo_ListByUser_LimitZero(t *testing.T) {
 				return in.IndexName == nil && in.Limit != nil && *in.Limit == 20
 			})).Return(&dynamodb.QueryOutput{Items: []map[string]types.AttributeValue{}}, nil)
 
-			_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, limit)
+			_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, limit, "")
 			assert.NoError(t, err)
 			mc.AssertExpectations(t)
 		})
@@ -651,9 +651,9 @@ func TestTrackingRepo_ListByUser_UnmarshalContinue(t *testing.T) {
 		},
 	}, nil)
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 10, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
+	assert.Len(t, page.Items, 1)
 }
 
 func TestTrackingRepo_ListByStatus_LimitZero(t *testing.T) {
@@ -771,7 +771,7 @@ func TestTrackingRepo_ListByUser_WithStatus_Error(t *testing.T) {
 
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, nil, 10, "")
 	assert.Error(t, err)
 }
 
@@ -782,7 +782,7 @@ func TestTrackingRepo_ListByUser_WithStatusAndMediaType_Error(t *testing.T) {
 	mt := valueobject.MediaTypeSeries
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), domain.TrackingStatusWatching, &mt, 10, "")
 	assert.Error(t, err)
 }
 
@@ -793,7 +793,7 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_Error(t *testing.T) {
 	mt := valueobject.MediaTypeMovie
 	mc.On("Query", mock.Anything, mock.Anything).Return(nil, assert.AnError)
 
-	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10)
+	_, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 10, "")
 	assert.Error(t, err)
 }
 
@@ -831,9 +831,9 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_ReachesLimitInLoop(t *te
 		},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 2)
+	assert.Len(t, page.Items, 2)
 	mc.AssertExpectations(t)
 }
 
@@ -853,10 +853,10 @@ func TestTrackingRepo_ListByUser_NoStatus_WithMediaType_UnmarshalErrorInLoop(t *
 		},
 	}, nil).Once()
 
-	r, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2)
+	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", &mt, 2, "")
 	require.NoError(t, err)
-	assert.Len(t, r, 1)
-	assert.Equal(t, "m1", r[0].MediaId.String())
+	assert.Len(t, page.Items, 1)
+	assert.Equal(t, "m1", page.Items[0].MediaId.String())
 	mc.AssertExpectations(t)
 }
 

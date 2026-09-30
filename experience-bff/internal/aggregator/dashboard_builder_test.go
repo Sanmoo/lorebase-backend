@@ -11,6 +11,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// intPtr returns a pointer to v for optional numeric response fields.
+func intPtr(v int) *int { return &v }
+
 func TestDashboardBuilder_Build_Success(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
 
@@ -30,7 +33,7 @@ func TestDashboardBuilder_Build_Success(t *testing.T) {
 						},
 					},
 				},
-				TotalCount: 1,
+				TotalCount: intPtr(1),
 			}, nil)
 	}
 
@@ -58,7 +61,7 @@ func TestDashboardBuilder_Build_DefaultPageSize(t *testing.T) {
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, "", 1, 1000, "", "pt-BR").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 	}
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
@@ -73,7 +76,7 @@ func TestDashboardBuilder_Build_OneFails(t *testing.T) {
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, "", 1, 1000, "", "pt-BR").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 	}
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "DROPPED", "", 1, 1000, "", "pt-BR").
 		Return(nil, assert.AnError)
@@ -98,7 +101,7 @@ func TestDashboardBuilder_BuildPaginated(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
 
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", "", 2, 5, "", "pt-BR").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
@@ -111,7 +114,7 @@ func TestDashboardBuilder_BuildPaginated_Defaults(t *testing.T) {
 	mockTracking := new(MockTrackingLister)
 
 	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", "", 1, 10, "", "pt-BR").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
@@ -153,7 +156,7 @@ func TestDashboardBuilder_Build_RepeatedCallsKeepStatsConsistent(t *testing.T) {
 				})
 			}
 			mockTracking.On("ListTracking", mock.Anything, "user-1", status, "SERIES", 1, 1000, "token", "pt-BR").
-				Return(&clients.ListTrackingResponse{Items: items, TotalCount: total}, nil).Once()
+				Return(&clients.ListTrackingResponse{Items: items, TotalCount: intPtr(total)}, nil).Once()
 		}
 
 		builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
@@ -176,4 +179,26 @@ func TestDashboardBuilder_Build_RepeatedCallsKeepStatsConsistent(t *testing.T) {
 		assert.Equal(t, 137, result.Stats.TotalTracked)
 		mockTracking.AssertExpectations(t)
 	}
+}
+
+// A cursor page omits totalCount, and the dashboard must not read a nil count as
+// a failure or as "no items".
+func TestDashboardBuilder_BuildPaginated_WithoutTotalCount(t *testing.T) {
+	mockTracking := new(MockTrackingLister)
+
+	mockTracking.On("ListTracking", mock.Anything, "user-1", "WATCHING", "", 1, 10, "", "pt-BR").
+		Return(&clients.ListTrackingResponse{
+			Items: []clients.TrackedMedia{{TrackingId: "t-1", MediaId: "m-1", Status: "WATCHING"}},
+			Page:  1, PageSize: 10,
+		}, nil)
+
+	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
+
+	section, err := builder.BuildPaginated(context.Background(), "user-1", "WATCHING", 1, 10, "", "pt-BR", "")
+
+	require.NoError(t, err)
+	assert.Len(t, section.Items, 1)
+	assert.Equal(t, 0, section.Total)
+	assert.False(t, section.HasMore)
+	mockTracking.AssertExpectations(t)
 }

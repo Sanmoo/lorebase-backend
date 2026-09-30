@@ -10,7 +10,9 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
-type PublicTrackingRepositoryPage struct {
+// TrackingRepositoryPage is one page of tracking items plus the opaque token
+// that resumes the same query. An empty NextCursor means the list is exhausted.
+type TrackingRepositoryPage struct {
 	Items      []*entity.TrackedMedia
 	NextCursor string
 }
@@ -22,9 +24,9 @@ type TrackingActionPublisher interface {
 type TrackingRepository interface {
 	GetById(ctx context.Context, id valueobject.TrackingId) (*entity.TrackedMedia, error)
 	GetByUserAndMedia(ctx context.Context, userId valueobject.UserId, mediaId valueobject.MediaId, mediaType valueobject.MediaType) (*entity.TrackedMedia, error)
-	ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error)
-	ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*PublicTrackingRepositoryPage, error)
-	ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error)
+	ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*TrackingRepositoryPage, error)
+	ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*TrackingRepositoryPage, error)
+	ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int, cursor string) (*TrackingRepositoryPage, error)
 	ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error)
 	CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error)
 	Save(ctx context.Context, aggregate *aggregate.UserMediaTracking) error

@@ -59,7 +59,7 @@ func TestGetSummaryUseCase_Execute_Success(t *testing.T) {
 
 	trackings := []*entity.TrackedMedia{series1, series2, movie1}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage(trackings), nil)
 
 	// Mock series catalog response
 	seriesDTO := map[string]ports.CatalogDTO{
@@ -120,10 +120,10 @@ func TestGetSummaryUseCase_ExecuteBatch_SkipsPerUserError(t *testing.T) {
 	successfulSeries := makeTrackedMediaPtr("track-1", "user-successful", "series-1", domain.TrackingStatusCompleted)
 	successfulSeries.MediaType = valueobject.MediaTypeSeries
 
-	mockRepo.On("ListByUser", ctx, failedUser, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{}, assert.AnError)
-	mockRepo.On("ListByUser", ctx, successfulUser, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{successfulSeries}, nil)
+	mockRepo.On("ListByUser", ctx, failedUser, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{}), assert.AnError)
+	mockRepo.On("ListByUser", ctx, successfulUser, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{successfulSeries}), nil)
 	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
 		Return(map[string]ports.CatalogDTO{
 			"series-1": {Title: "Series One", Genres: []string{"Drama"}},
@@ -152,8 +152,8 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceeded(t *testing.T) {
 	ctx := context.Background()
 	userID := valueobject.NewUserId("user-timeout")
 
-	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{}, context.DeadlineExceeded)
+	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{}), context.DeadlineExceeded)
 
 	output, err := useCase.ExecuteBatch(ctx, []valueobject.UserId{userID})
 
@@ -176,8 +176,8 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsDeadlineExceededWhenSeriesCatalog
 	series := makeTrackedMediaPtr("track-1", "user-timeout", "series-1", domain.TrackingStatusCompleted)
 	series.MediaType = valueobject.MediaTypeSeries
 
-	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{series}, nil)
+	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{series}), nil)
 	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
 		Return(nil, context.DeadlineExceeded)
 
@@ -202,8 +202,8 @@ func TestGetSummaryUseCase_ExecuteBatch_ReturnsCanceledWhenMovieCatalogCanceled(
 	movie := makeTrackedMediaPtr("track-1", "user-canceled", "movie-1", domain.TrackingStatusCompleted)
 	movie.MediaType = valueobject.MediaTypeMovie
 
-	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{movie}, nil)
+	mockRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{movie}), nil)
 	mockMovieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").
 		Return(nil, context.Canceled)
 
@@ -237,10 +237,10 @@ func TestGetSummaryUseCase_ExecuteBatch_Success(t *testing.T) {
 	user2Movie := makeTrackedMediaPtr("track-4", "user-2", "movie-2", domain.TrackingStatusWantToWatch)
 	user2Movie.MediaType = valueobject.MediaTypeMovie
 
-	mockRepo.On("ListByUser", ctx, user1, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{user1Series, user1Movie}, nil)
-	mockRepo.On("ListByUser", ctx, user2, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{user2Series, user2Movie}, nil)
+	mockRepo.On("ListByUser", ctx, user1, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{user1Series, user1Movie}), nil)
+	mockRepo.On("ListByUser", ctx, user2, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{user2Series, user2Movie}), nil)
 
 	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
 		Return(map[string]ports.CatalogDTO{
@@ -284,7 +284,7 @@ func TestGetSummaryUseCase_Execute_NoTracking(t *testing.T) {
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-empty")
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 
 	output, err := useCase.Execute(ctx, userId)
 
@@ -306,7 +306,7 @@ func TestGetSummaryUseCase_Execute_NilCatalogClients(t *testing.T) {
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil)
 
 	output, err := useCase.Execute(ctx, userId)
 
@@ -332,7 +332,7 @@ func TestGetSummaryUseCase_Execute_SeriesCatalogError(t *testing.T) {
 	series.MediaType = valueobject.MediaTypeSeries
 	trackings := []*entity.TrackedMedia{series}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage(trackings), nil)
 	mockSeriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").Return(nil, assert.AnError)
 
 	// Even with error, should return summary with just the total count
@@ -363,7 +363,7 @@ func TestGetSummaryUseCase_Execute_MovieCatalogError(t *testing.T) {
 	movie.MediaType = valueobject.MediaTypeMovie
 	trackings := []*entity.TrackedMedia{movie}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage(trackings), nil)
 	mockMovieClient.On("GetMediaByIDs", ctx,
 		[]valueobject.MediaId{valueobject.NewMediaId("movie-1")},
 		valueobject.MediaTypeMovie, "pt-BR").Return(nil, assert.AnError)
@@ -391,7 +391,7 @@ func TestGetSummaryUseCase_Execute_RepositoryError(t *testing.T) {
 	ctx := context.Background()
 	userId := valueobject.NewUserId("user-123")
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, assert.AnError)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), assert.AnError)
 
 	output, err := useCase.Execute(ctx, userId)
 
@@ -430,7 +430,7 @@ func TestGetSummaryUseCase_Execute_LimitRecentMedia(t *testing.T) {
 		ids[i] = t.MediaId
 	}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage(trackings), nil)
 	mockSeriesClient.On("GetMediaByIDs", ctx, ids, valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
 
 	output, err := useCase.Execute(ctx, userId)
@@ -470,7 +470,7 @@ func TestGetSummaryUseCase_Execute_MultipleNilRatings(t *testing.T) {
 	// Order: two nils first, rated last — exercises the "j nil, i not nil" sort branch
 	trackings := []*entity.TrackedMedia{series2, series3, series1}
 
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return(trackings, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage(trackings), nil)
 	// Return nil data so genres are empty (we only care about sort order)
 	mockSeriesClient.On("GetMediaByIDs", ctx, mock.Anything, valueobject.MediaTypeSeries, "pt-BR").Return(nil, nil)
 
@@ -619,8 +619,8 @@ func TestGetSummaryUseCase_Execute_DirtyPersistedSummaryComputesFreshAndClearsDi
 
 	series := makeTrackedMediaPtr("track-1", userID.String(), "series-1", domain.TrackingStatusCompleted)
 	series.MediaType = valueobject.MediaTypeSeries
-	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{series}, nil).Once()
+	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{series}), nil).Once()
 	seriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
 		Return(map[string]ports.CatalogDTO{"series-1": {Title: "Series One", PosterPath: "/series.jpg", Genres: []string{"Other"}}}, nil).Once()
 
@@ -655,8 +655,8 @@ func TestGetSummaryUseCase_Execute_CacheMissComputesFreshAndSaves(t *testing.T) 
 	movie.Rating = intPtr(7)
 	movie.MediaType = valueobject.MediaTypeMovie
 
-	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).
-		Return([]*entity.TrackedMedia{series, movie}, nil).Once()
+	trackingRepo.On("ListByUser", ctx, userID, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").
+		Return(trackingPage([]*entity.TrackedMedia{series, movie}), nil).Once()
 	seriesClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").
 		Return(map[string]ports.CatalogDTO{"series-1": {Title: "Series One", PosterPath: "/series.jpg", Genres: []string{"Drama"}}}, nil).Once()
 	movieClient.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("movie-1")}, valueobject.MediaTypeMovie, "pt-BR").
@@ -803,7 +803,7 @@ func TestGetSummaryUseCase_ComputeFresh_IncludesGameCatalog(t *testing.T) {
 	rating := 9
 	game := entity.NewTrackedMedia(valueobject.NewTrackingId("track-game"), userId, valueobject.NewMediaId("1020"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
 	game.Rating = &rating
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{game}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{game}), nil)
 	gameCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("1020")}, valueobject.MediaTypeGame, "pt-BR").Return(map[string]ports.CatalogDTO{"1020": {TmdbID: 1020, Title: "Game", PosterPath: "cover", Genres: []string{"RPG"}}}, nil)
 
 	uc := NewGetSummaryUseCase(mockRepo, seriesCatalog, movieCatalog, gameCatalog)
@@ -823,7 +823,7 @@ func TestGetSummaryUseCase_ComputeFresh_GameCatalogCanceled(t *testing.T) {
 	gameCatalog := new(MockSeriesCatalogClient)
 	userId := valueobject.NewUserId("user-123")
 	game := entity.NewTrackedMedia(valueobject.NewTrackingId("track-game"), userId, valueobject.NewMediaId("1020"), valueobject.MediaTypeGame, domain.TrackingStatusPlaying)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{game}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{game}), nil)
 	gameCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("1020")}, valueobject.MediaTypeGame, "pt-BR").Return(nil, context.Canceled)
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, gameCatalog)
@@ -845,7 +845,7 @@ func TestGetSummaryUseCase_ComputeFresh_IncludesBookCatalog(t *testing.T) {
 	rating := 9
 	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
 	book.Rating = &rating
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{book}), nil)
 	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{"book-1": {MediaId: "book-1", Title: "Book", PosterPath: "cover", Genres: []string{"Fiction"}}}, nil)
 
 	uc := NewGetSummaryUseCase(mockRepo, seriesCatalog, movieCatalog, gameCatalog, bookCatalog)
@@ -865,7 +865,7 @@ func TestGetSummaryUseCase_ComputeFresh_BookCatalogCanceled(t *testing.T) {
 	bookCatalog := new(MockSeriesCatalogClient)
 	userId := valueobject.NewUserId("user-123")
 	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{book}), nil)
 	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, context.Canceled)
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
@@ -882,7 +882,7 @@ func TestGetSummaryUseCase_ComputeFresh_BookCatalogNotCalledWithoutBooks(t *test
 	bookCatalog := new(MockSeriesCatalogClient)
 	userId := valueobject.NewUserId("user-123")
 	series := entity.NewTrackedMedia(valueobject.NewTrackingId("track-series"), userId, valueobject.NewMediaId("series-1"), valueobject.MediaTypeSeries, domain.TrackingStatusWatching)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{series}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{series}), nil)
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
 	out, err := uc.ComputeFresh(ctx, userId)
@@ -898,7 +898,7 @@ func TestGetSummaryUseCase_ComputeFresh_NilBookCatalogClient(t *testing.T) {
 	mockRepo := new(MockTrackingRepository)
 	userId := valueobject.NewUserId("user-123")
 	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{book}), nil)
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, nil)
 	out, err := uc.ComputeFresh(ctx, userId)
@@ -915,7 +915,7 @@ func TestGetSummaryUseCase_ComputeFresh_BookCatalogErrorSkipped(t *testing.T) {
 	bookCatalog := new(MockSeriesCatalogClient)
 	userId := valueobject.NewUserId("user-123")
 	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{book}), nil)
 	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, errors.New("catalog down"))
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)
@@ -934,7 +934,7 @@ func TestGetSummaryUseCase_ComputeFresh_BookCatalogDeadlineExceeded(t *testing.T
 	bookCatalog := new(MockSeriesCatalogClient)
 	userId := valueobject.NewUserId("user-123")
 	book := entity.NewTrackedMedia(valueobject.NewTrackingId("track-book"), userId, valueobject.NewMediaId("book-1"), valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{book}, nil)
+	mockRepo.On("ListByUser", ctx, userId, domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{book}), nil)
 	bookCatalog.On("GetMediaByIDs", ctx, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(nil, context.DeadlineExceeded)
 
 	uc := NewGetSummaryUseCase(mockRepo, nil, nil, nil, bookCatalog)

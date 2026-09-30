@@ -27,7 +27,7 @@ func TestDashboardBuilder_Build_GameStatuses(t *testing.T) {
 						},
 					},
 				},
-				TotalCount: 1,
+				TotalCount: intPtr(1),
 			}, nil).Once()
 	}
 
@@ -50,7 +50,7 @@ func TestDashboardBuilder_Build_GameStatuses_CaseInsensitive(t *testing.T) {
 
 	for _, status := range []string{"PLAYING", "WANT_TO_PLAY", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, "game", 1, 1000, "", "pt-BR").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil).Once()
+			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil).Once()
 	}
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
@@ -70,7 +70,7 @@ func TestDashboardBuilder_Build_SeriesStatuses_Unchanged(t *testing.T) {
 
 	for _, status := range []string{"WATCHING", "WANT_TO_WATCH", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, "SERIES", 1, 1000, "", "pt-BR").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil).Once()
+			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil).Once()
 	}
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)

@@ -17,6 +17,16 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
 
+// trackingPage wraps repository items in the page shape the repository returns.
+func trackingPage(items []*entity.TrackedMedia) *ports.TrackingRepositoryPage {
+	return &ports.TrackingRepositoryPage{Items: items}
+}
+
+// trackingPageWithCursor wraps items and the token that resumes the query.
+func trackingPageWithCursor(items []*entity.TrackedMedia, cursor string) *ports.TrackingRepositoryPage {
+	return &ports.TrackingRepositoryPage{Items: items, NextCursor: cursor}
+}
+
 // MockTrackingRepository is a mock implementation of TrackingRepository
 type MockTrackingRepository struct {
 	mock.Mock
@@ -38,22 +48,28 @@ func (m *MockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId v
 	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *MockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
-	args := m.Called(ctx, userId, status, mediaType, limit)
-	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
-}
-
-func (m *MockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+func (m *MockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
 	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*ports.PublicTrackingRepositoryPage), args.Error(1)
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
 }
 
-func (m *MockTrackingRepository) ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
-	args := m.Called(ctx, userId, status, mediaType, limit)
-	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
+func (m *MockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
+}
+
+func (m *MockTrackingRepository) ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
 }
 
 func (m *MockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {

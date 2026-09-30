@@ -27,7 +27,7 @@ func TestDashboardBuilder_Build_BookStatuses(t *testing.T) {
 						},
 					},
 				},
-				TotalCount: 1,
+				TotalCount: intPtr(1),
 			}, nil).Once()
 	}
 
@@ -52,7 +52,7 @@ func TestDashboardBuilder_Build_BookStatuses_CaseInsensitive(t *testing.T) {
 
 	for _, status := range []string{"READING", "WANT_TO_READ", "COMPLETED", "DROPPED"} {
 		mockTracking.On("ListTracking", mock.Anything, "user-1", status, "book", 1, 1000, "", "pt-BR").
-			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil).Once()
+			Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil).Once()
 	}
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
@@ -72,7 +72,7 @@ func TestDashboardBuilder_Build_Book_FilterOnlyReturnsBookTracking(t *testing.T)
 	// The media-type filter must flow the book filter to the tracking lister
 	// for every section status so only the user's book tracking is returned.
 	mockTracking.On("ListTracking", mock.Anything, "user-1", mock.Anything, "book", 1, 1000, "", "pt-BR").
-		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: 0}, nil)
+		Return(&clients.ListTrackingResponse{Items: []clients.TrackedMedia{}, TotalCount: intPtr(0)}, nil)
 
 	builder := NewDashboardBuilderWithInterfaces(mockTracking, nil)
 
@@ -104,7 +104,7 @@ func TestDashboardBuilder_Build_BookMissingFromCatalog_DegradesGracefully(t *tes
 						MediaInfo:  nil,
 					},
 				},
-				TotalCount: 1,
+				TotalCount: intPtr(1),
 			}, nil).Once()
 	}
 

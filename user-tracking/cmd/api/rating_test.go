@@ -34,7 +34,7 @@ func TestHandleListRatingAndCacheIsolation(t *testing.T) {
 			mediaArg = mt
 		}
 		item := makeTrackedMedia(t, "t", "u", media, status)
-		repo.On(method, mock.Anything, user, status, mediaArg, 21).Return([]*entity.TrackedMedia{item}, nil).Once()
+		repo.On(method, mock.Anything, user, status, mediaArg, 20, "").Return(trackingPage([]*entity.TrackedMedia{item}), nil).Once()
 		repo.On("CountByUserAndStatus", mock.Anything, user, status, &mt).Return(1, nil).Once()
 		req := events.APIGatewayV2HTTPRequest{RawQueryString: "status=COMPLETED&mediaType=SERIES"}
 		if sortBy != "" {

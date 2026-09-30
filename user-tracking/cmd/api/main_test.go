@@ -58,22 +58,28 @@ func (m *mockTrackingRepository) GetByUserAndMedia(ctx context.Context, userId v
 	return args.Get(0).(*entity.TrackedMedia), args.Error(1)
 }
 
-func (m *mockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
-	args := m.Called(ctx, userId, status, mediaType, limit)
-	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
-}
-
-func (m *mockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.PublicTrackingRepositoryPage, error) {
+func (m *mockTrackingRepository) ListByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
 	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
-	return args.Get(0).(*ports.PublicTrackingRepositoryPage), args.Error(1)
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
 }
 
-func (m *mockTrackingRepository) ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int) ([]*entity.TrackedMedia, error) {
-	args := m.Called(ctx, userId, status, mediaType, limit)
-	return args.Get(0).([]*entity.TrackedMedia), args.Error(1)
+func (m *mockTrackingRepository) ListPublicByUser(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
+}
+
+func (m *mockTrackingRepository) ListByUserRating(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType, limit int, cursor string) (*ports.TrackingRepositoryPage, error) {
+	args := m.Called(ctx, userId, status, mediaType, limit, cursor)
+	if args.Get(0) == nil {
+		return nil, args.Error(1)
+	}
+	return args.Get(0).(*ports.TrackingRepositoryPage), args.Error(1)
 }
 
 func (m *mockTrackingRepository) ListByStatus(ctx context.Context, status domain.TrackingStatus, limit int) ([]*entity.TrackedMedia, error) {
@@ -99,6 +105,11 @@ func (m *mockTrackingRepository) DeleteByUserAndMedia(ctx context.Context, userI
 func (m *mockTrackingRepository) CountByUserAndStatus(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType) (int, error) {
 	args := m.Called(ctx, userId, status, mediaType)
 	return args.Int(0), args.Error(1)
+}
+
+// trackingPage wraps repository items in the page shape the repository returns.
+func trackingPage(items []*entity.TrackedMedia) *ports.TrackingRepositoryPage {
+	return &ports.TrackingRepositoryPage{Items: items}
 }
 
 func makeTrackedMedia(t *testing.T, trackingID, userID, mediaID string, status domain.TrackingStatus) *entity.TrackedMedia {
@@ -158,7 +169,7 @@ func TestHandleListTracking_IgnoresProcessCacheInLambdaEnvironment(t *testing.T)
 	trackingCache.Set("user-123:WANT_TO_WATCH:true:pt-BR", []byte(`{"items":[{"mediaId":"1396"}],"totalCount":1,"page":1,"pageSize":20}`))
 
 	fresh := makeTrackedMedia(t, "track-1", "user-123", "1399", domain.TrackingStatusWantToWatch)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 21).Return([]*entity.TrackedMedia{fresh}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 20, "").Return(trackingPage([]*entity.TrackedMedia{fresh}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("user-123"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil)).Return(1, nil)
 
 	response, err := handleListTracking(context.Background(), "user-123", events.APIGatewayV2HTTPRequest{
@@ -219,7 +230,7 @@ func TestListTrackingSeriesEnrichment_WatchingStatus(t *testing.T) {
 	seriesType := valueobject.MediaTypeSeries
 	status := domain.TrackingStatusWatching
 	tracked := makeTrackedMedia(t, "track-watching", "authenticated-user", "1422", domain.TrackingStatusWatching)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 20, "").Return(trackingPage([]*entity.TrackedMedia{tracked}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType).Return(1, nil)
 	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("1422")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
 		"1422": {TmdbID: 1422, Title: "Manhattan", Overview: "Set against the backdrop of the race to build the world's first atomic bomb", PosterPath: "https://image.tmdb.org/t/p/w500/poster-1422.jpg", SeasonCount: 2},
@@ -289,7 +300,7 @@ func TestListTrackingSeriesEnrichment_DuplicateMediaIds(t *testing.T) {
 	status := domain.TrackingStatusWatching
 	legacy := makeTrackedMedia(t, "track-legacy", "authenticated-user", "220102", domain.TrackingStatusWatching)
 	current := makeTrackedMedia(t, "track-current", "authenticated-user", "220102", domain.TrackingStatusWatching)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 21).Return([]*entity.TrackedMedia{legacy, current}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType, 20, "").Return(trackingPage([]*entity.TrackedMedia{legacy, current}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &seriesType).Return(2, nil)
 	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("220102")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
 		"220102": {TmdbID: 220102, Title: "Spider-Noir", PosterPath: "https://image.tmdb.org/t/p/w500/poster-220102.jpg"},
@@ -317,7 +328,7 @@ func TestHandleListPublicTracking_AllStatuses(t *testing.T) {
 	trackingRepo = repo
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
 	item := makeTrackedMedia(t, "t1", "public-user", "m1", domain.TrackingStatusWatching)
-	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 10, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 10, "").Return(&ports.TrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
 	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=public&limit=10"})
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -466,7 +477,7 @@ func TestHandler_ListPublicTrackingDispatchesToPublicUseCase(t *testing.T) {
 	trackingRepo = repo
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
 	item := makeTrackedMedia(t, "t1", "public-user", "m1", domain.TrackingStatusWatching)
-	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 20, "").Return(&ports.TrackingRepositoryPage{Items: []*entity.TrackedMedia{item}}, nil)
 
 	resp, err := Handler(context.Background(), authenticatedRequest("/users/public-user/tracking", http.MethodGet, "visibility=public"))
 
@@ -494,7 +505,7 @@ func TestHandleListPublicTracking_StatusPlanToWatchMapsToWantToWatch(t *testing.
 	repo := new(mockTrackingRepository)
 	trackingRepo = repo
 	listPublicTrackingUseCase = application.NewListPublicTrackingUseCase(repo)
-	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 20, "").Return(&ports.PublicTrackingRepositoryPage{}, nil)
+	repo.On("ListPublicByUser", mock.Anything, valueobject.NewUserId("public-user"), domain.TrackingStatusWantToWatch, (*valueobject.MediaType)(nil), 20, "").Return(&ports.TrackingRepositoryPage{}, nil)
 	resp, err := handleListPublicTracking(context.Background(), "public-user", events.APIGatewayV2HTTPRequest{RawQueryString: "visibility=public&status=PLAN_TO_WATCH"})
 	assert.NoError(t, err)
 	assert.Equal(t, http.StatusOK, resp.StatusCode)
@@ -522,8 +533,8 @@ func TestHandler_InternalSummariesPost_ReturnsBatchSummaries(t *testing.T) {
 
 	user1Media := makeTrackedMedia(t, "track-1", "user-1", "series-1", domain.TrackingStatusWatching)
 	user2Media := makeTrackedMedia(t, "track-2", "user-2", "series-2", domain.TrackingStatusCompleted)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user1Media}, nil)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-2"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user2Media}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{user1Media}), nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-2"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{user2Media}), nil)
 	seriesClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("series-1")}, valueobject.MediaTypeSeries, "pt-BR").Return(map[string]ports.CatalogDTO{
 		"series-1": {Title: "Series One", Genres: []string{"Drama"}},
 	}, nil)
@@ -606,7 +617,7 @@ func TestHandler_InternalSummariesPost_DeduplicatesUserIds(t *testing.T) {
 	repo := new(mockTrackingRepository)
 	trackingRepo = repo
 	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil, nil, nil)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{}, nil).Once()
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{}), nil).Once()
 
 	resp, err := Handler(context.Background(), events.APIGatewayV2HTTPRequest{
 		RawPath: "/internal/summaries",
@@ -907,7 +918,7 @@ func TestListTrackingGameStatusFilter(t *testing.T) {
 	gameType := valueobject.MediaTypeGame
 	status := domain.TrackingStatusWantToPlay
 	tracked := makeTrackedMediaWithType(t, "track-game", "authenticated-user", "game-1", valueobject.MediaTypeGame, domain.TrackingStatusWantToPlay)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &gameType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &gameType, 20, "").Return(trackingPage([]*entity.TrackedMedia{tracked}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &gameType).Return(1, nil)
 
 	resp, err := Handler(context.Background(), authenticatedRequest("/tracking", http.MethodGet, "status=WANT_TO_PLAY&mediaType=game"))
@@ -1186,7 +1197,7 @@ func TestListTrackingBookStatusFilter(t *testing.T) {
 	bookType := valueobject.MediaTypeBook
 	status := domain.TrackingStatusReading
 	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 20, "").Return(trackingPage([]*entity.TrackedMedia{tracked}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType).Return(1, nil)
 
 	resp, err := Handler(context.Background(), authenticatedRequest("/tracking", http.MethodGet, "status=READING&mediaType=book"))
@@ -1207,7 +1218,7 @@ func TestListTrackingBookEnrichment(t *testing.T) {
 	bookType := valueobject.MediaTypeBook
 	status := domain.TrackingStatusReading
 	tracked := makeTrackedMediaWithType(t, "track-book", "authenticated-user", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 21).Return([]*entity.TrackedMedia{tracked}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType, 20, "").Return(trackingPage([]*entity.TrackedMedia{tracked}), nil)
 	repo.On("CountByUserAndStatus", mock.Anything, valueobject.NewUserId("authenticated-user"), status, &bookType).Return(1, nil)
 	bookClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{
 		"book-1": {MediaId: "book-1", Title: "Book One", Genres: []string{"Fiction"}},
@@ -1245,7 +1256,7 @@ func TestHandler_InternalSummariesPost_IncludesBookGenres(t *testing.T) {
 	getSummaryUseCase = application.NewGetSummaryUseCase(repo, nil, nil, nil, bookClient)
 
 	user1Media := makeTrackedMediaWithType(t, "track-1", "user-1", "book-1", valueobject.MediaTypeBook, domain.TrackingStatusReading)
-	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200).Return([]*entity.TrackedMedia{user1Media}, nil)
+	repo.On("ListByUser", mock.Anything, valueobject.NewUserId("user-1"), domain.TrackingStatus(""), (*valueobject.MediaType)(nil), 200, "").Return(trackingPage([]*entity.TrackedMedia{user1Media}), nil)
 	bookClient.On("GetMediaByIDs", mock.Anything, []valueobject.MediaId{valueobject.NewMediaId("book-1")}, valueobject.MediaTypeBook, "pt-BR").Return(map[string]ports.CatalogDTO{
 		"book-1": {Title: "Book One", Genres: []string{"Fiction"}},
 	}, nil)
