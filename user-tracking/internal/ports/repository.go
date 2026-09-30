@@ -10,6 +10,10 @@ import (
 	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
 )
 
+// SortByRating orders a tracking list by the user's own rating, highest first.
+// The list must also be filtered by status and media type.
+const SortByRating = "rating"
+
 // TrackingRepositoryPage is one page of tracking items plus the opaque token
 // that resumes the same query. An empty NextCursor means the list is exhausted.
 type TrackingRepositoryPage struct {

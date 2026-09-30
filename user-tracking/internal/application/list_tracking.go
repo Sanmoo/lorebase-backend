@@ -43,9 +43,6 @@ type ListTrackingOutput struct {
 const DefaultPageSize = 20
 const MaxPageSize = 1000
 
-// sortByRating orders the list by the user's own rating, highest first.
-const sortByRating = "rating"
-
 func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingInput) (*ListTrackingOutput, error) {
 	// Validate and set defaults for pagination
 	if input.Page < 1 {
@@ -67,10 +64,10 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 		statusFilter = *input.Status
 	}
 
-	if input.SortBy != "" && input.SortBy != sortByRating {
+	if input.SortBy != "" && input.SortBy != ports.SortByRating {
 		return nil, errors.NewValidation("sortBy", "unsupported sorting")
 	}
-	if input.SortBy == sortByRating && (input.Status == nil || input.MediaType == nil) {
+	if input.SortBy == ports.SortByRating && (input.Status == nil || input.MediaType == nil) {
 		return nil, errors.NewValidation("sortBy", "rating requires status and mediaType")
 	}
 
@@ -79,7 +76,7 @@ func (uc *ListTrackingUseCase) Execute(ctx context.Context, input ListTrackingIn
 	// extra probe item.
 	var page *ports.TrackingRepositoryPage
 	var err error
-	if input.SortBy == sortByRating {
+	if input.SortBy == ports.SortByRating {
 		page, err = uc.repository.ListByUserRating(ctx, input.UserId, statusFilter, *input.MediaType, input.PageSize, input.Cursor)
 	} else {
 		page, err = uc.repository.ListByUser(ctx, input.UserId, statusFilter, input.MediaType, input.PageSize, input.Cursor)

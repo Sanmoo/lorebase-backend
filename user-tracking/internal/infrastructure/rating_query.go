@@ -22,13 +22,7 @@ func (r *TrackingDynamoRepository) ListByUserRating(ctx context.Context, userId 
 		limit = 20
 	}
 
-	scope := trackingCursorScope{
-		userId:        userId.String(),
-		status:        string(status),
-		mediaType:     mediaType.String(),
-		sortBy:        sortByRating,
-		keyAttributes: []string{"PK", "SK", "GSI4PK", "GSI4SK"},
-	}
+	scope := ratingCursorScope(userId, status, mediaType)
 	startKey, err := decodeTrackingCursor(cursor, scope)
 	if err != nil {
 		return nil, errors.NewValidation("cursor", "invalid cursor")

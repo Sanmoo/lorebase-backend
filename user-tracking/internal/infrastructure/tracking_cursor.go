@@ -1,15 +1,13 @@
 package infrastructure
 
 import (
-	"encoding/base64"
-	"encoding/json"
 	"fmt"
 
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/domain/valueobject"
+	"github.com/lorebase/lorebase-backend/user-tracking/internal/ports"
 )
-
-// sortByRating is the ordering served by the rating index.
-const sortByRating = "rating"
 
 // trackingCursorScope is the query a continuation token belongs to: the filters
 // that produced it plus the index key attributes the query resumes from. A token
@@ -35,46 +33,34 @@ type trackingCursorToken struct {
 	Key       map[string]string `json:"key"`
 }
 
-var marshalTrackingCursorJSON = json.Marshal
-
 // encodeTrackingCursor turns DynamoDB's continuation key into an opaque token.
 // An empty key means the list is exhausted, which produces no token.
 func encodeTrackingCursor(scope trackingCursorScope, key map[string]types.AttributeValue) (string, error) {
 	if len(key) == 0 {
 		return "", nil
 	}
-	plain := make(map[string]string, len(key))
-	for name, value := range key {
-		if s, ok := value.(*types.AttributeValueMemberS); ok {
-			plain[name] = s.Value
-		}
-	}
-	raw, err := marshalTrackingCursorJSON(trackingCursorToken{
+	return encodeCursorToken(trackingCursorToken{
 		UserId:    scope.userId,
 		Status:    scope.status,
 		MediaType: scope.mediaType,
 		SortBy:    scope.sortBy,
-		Key:       plain,
+		Key:       plainCursorKey(key),
 	})
-	if err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(raw), nil
 }
 
 // decodeTrackingCursor turns a token back into the DynamoDB continuation key.
 // An empty token means "start at the beginning". Anything that is not a complete
 // token for this scope is an error, never a silently different window.
+//
+// The token is not signed: it only has to be coherent, not trusted. Isolation
+// comes from the query itself, whose key condition pins the user (and media type
+// where applicable), so a forged token cannot widen the result to another user.
 func decodeTrackingCursor(cursor string, scope trackingCursorScope) (map[string]types.AttributeValue, error) {
 	if cursor == "" {
 		return nil, nil
 	}
-	raw, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return nil, err
-	}
 	var token trackingCursorToken
-	if err := json.Unmarshal(raw, &token); err != nil {
+	if err := decodeCursorToken(cursor, &token); err != nil {
 		return nil, err
 	}
 	if token.UserId != scope.userId || token.Status != scope.status || token.MediaType != scope.mediaType || token.SortBy != scope.sortBy {
@@ -88,9 +74,16 @@ func decodeTrackingCursor(cursor string, scope trackingCursorScope) (map[string]
 			return nil, fmt.Errorf("cursor is missing %s", name)
 		}
 	}
-	key := make(map[string]types.AttributeValue, len(token.Key))
-	for name, value := range token.Key {
-		key[name] = &types.AttributeValueMemberS{Value: value}
+	return cursorKeyFromPlain(token.Key), nil
+}
+
+// ratingCursorScope is the scope of a rating-ordered list.
+func ratingCursorScope(userId valueobject.UserId, status domain.TrackingStatus, mediaType valueobject.MediaType) trackingCursorScope {
+	return trackingCursorScope{
+		userId:        userId.String(),
+		status:        string(status),
+		mediaType:     mediaType.String(),
+		sortBy:        ports.SortByRating,
+		keyAttributes: []string{"PK", "SK", "GSI4PK", "GSI4SK"},
 	}
-	return key, nil
 }

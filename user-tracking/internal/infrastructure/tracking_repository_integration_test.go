@@ -594,10 +594,11 @@ func TestTrackingRepositoryIntegration(t *testing.T) {
 	})
 }
 
-// TestTrackingRepositoryCursorPaginationIntegration pages a >20 item list with a
-// small limit and asserts the union of the pages is exactly the original items,
-// with no item repeated and none skipped, on every read path: the table
-// partition, the status index, the media type filter and the rating index.
+// TestTrackingRepositoryCursorPaginationIntegration pages a list longer than the
+// 20 item default with a small limit and asserts the union of the pages is exactly
+// the original items, with no item repeated and none skipped, on every read path:
+// the table partition, the status index, the media type filter and the rating
+// index.
 func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
 	if os.Getenv("FORCE_DYNAMODB_LOCAL") == "" && !isTrackingDynamoDBLocalAvailable() {
 		t.Skip("DynamoDB Local is not available. Set FORCE_DYNAMODB_LOCAL=1 to force run or start DynamoDB Local on port 8000")
@@ -611,13 +612,17 @@ func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
 	repo := NewTrackingDynamoRepository(client, tableName)
 	ctx := context.Background()
 
-	const totalItems = 7
-	const limit = 2
+	// More than the 20 items a single default page shows, so the 21st item is
+	// only reachable by following nextCursor.
+	const totalItems = 21
+	const limit = 5
 	userId := valueobject.NewUserId("user-paged")
 	otherUser := valueobject.NewUserId("user-other")
 
-	// Series items for the paged user, each with a distinct rating so the rating
-	// index has a stable, unique order.
+	// Series items for the paged user. Ratings must stay in 1..10, so the first ten
+	// get a distinct rating (a stable descending order in the rating index) and the
+	// rest stay unrated (the index puts them last, ordered by media id).
+	const ratedItems = 10
 	for i := 0; i < totalItems; i++ {
 		tracked := entity.NewTrackedMedia(
 			valueobject.NewTrackingId(fmt.Sprintf("tracking-paged-%02d", i)),
@@ -626,7 +631,9 @@ func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
 			valueobject.MediaTypeSeries,
 			domain.TrackingStatusWatching,
 		)
-		require.NoError(t, tracked.UpdateRating(i+1))
+		if i < ratedItems {
+			require.NoError(t, tracked.UpdateRating(ratedItems-i))
+		}
 		saveTrackedMedia(t, repo, ctx, tracked)
 	}
 
@@ -731,12 +738,17 @@ func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
 
 	t.Run("rating index preserves rating order across pages", func(t *testing.T) {
 		var ratings []int
+		unrated := 0
 		cursor := ""
 		for {
 			page, err := repo.ListByUserRating(ctx, userId, domain.TrackingStatusWatching, series, limit, cursor)
 			require.NoError(t, err)
 			for _, item := range page.Items {
-				require.NotNil(t, item.Rating)
+				if item.Rating == nil {
+					unrated++
+					continue
+				}
+				require.Zero(t, unrated, "unrated items must come after every rated item")
 				ratings = append(ratings, *item.Rating)
 			}
 			if page.NextCursor == "" {
@@ -744,7 +756,8 @@ func TestTrackingRepositoryCursorPaginationIntegration(t *testing.T) {
 			}
 			cursor = page.NextCursor
 		}
-		require.Len(t, ratings, totalItems)
+		require.Len(t, ratings, ratedItems)
+		require.Equal(t, totalItems-ratedItems, unrated)
 		for i := 1; i < len(ratings); i++ {
 			assert.Greater(t, ratings[i-1], ratings[i], "ratings must descend across page boundaries")
 		}

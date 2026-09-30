@@ -193,16 +193,6 @@ func TestTrackingRepo_ListByUser_ExhaustedListHasNoCursor(t *testing.T) {
 	assert.Empty(t, page.NextCursor)
 }
 
-func ratingCursorScope(userId string, status domain.TrackingStatus, mediaType valueobject.MediaType) trackingCursorScope {
-	return trackingCursorScope{
-		userId:        userId,
-		status:        string(status),
-		mediaType:     mediaType.String(),
-		sortBy:        "rating",
-		keyAttributes: []string{"PK", "SK", "GSI4PK", "GSI4SK"},
-	}
-}
-
 func ratingCursorKey(userId, mediaId, status, mediaType, bucket string) map[string]types.AttributeValue {
 	return map[string]types.AttributeValue{
 		"PK":     &types.AttributeValueMemberS{Value: "USER#" + userId},
@@ -216,7 +206,7 @@ func TestTrackingRepo_ListByUserRating_ResumesFromCursorAndEmitsNext(t *testing.
 	mc := new(MockDynamoDBClient)
 	repo := NewTrackingDynamoRepository(mc, "t")
 
-	scope := ratingCursorScope("u", domain.TrackingStatusCompleted, valueobject.MediaTypeSeries)
+	scope := ratingCursorScope(valueobject.NewUserId("u"), domain.TrackingStatusCompleted, valueobject.MediaTypeSeries)
 	startKey := ratingCursorKey("u", "a", "COMPLETED", "SERIES", "02")
 	nextKey := ratingCursorKey("u", "b", "COMPLETED", "SERIES", "04")
 
@@ -289,9 +279,9 @@ func TestTrackingRepo_ListByUserRating_EncodeError(t *testing.T) {
 		},
 	}, nil).Once()
 
-	previous := marshalTrackingCursorJSON
-	marshalTrackingCursorJSON = func(any) ([]byte, error) { return nil, assert.AnError }
-	defer func() { marshalTrackingCursorJSON = previous }()
+	previous := marshalCursorJSON
+	marshalCursorJSON = func(any) ([]byte, error) { return nil, assert.AnError }
+	defer func() { marshalCursorJSON = previous }()
 
 	page, err := repo.ListByUserRating(context.Background(), valueobject.NewUserId("u"), domain.TrackingStatusCompleted, valueobject.MediaTypeSeries, 3, "")
 	require.Error(t, err)
@@ -310,9 +300,9 @@ func TestTrackingRepo_ListByUser_EncodeError(t *testing.T) {
 		},
 	}, nil).Once()
 
-	previous := marshalTrackingCursorJSON
-	marshalTrackingCursorJSON = func(any) ([]byte, error) { return nil, assert.AnError }
-	defer func() { marshalTrackingCursorJSON = previous }()
+	previous := marshalCursorJSON
+	marshalCursorJSON = func(any) ([]byte, error) { return nil, assert.AnError }
+	defer func() { marshalCursorJSON = previous }()
 
 	page, err := repo.ListByUser(context.Background(), valueobject.NewUserId("u1"), "", nil, 1, "")
 	require.Error(t, err)

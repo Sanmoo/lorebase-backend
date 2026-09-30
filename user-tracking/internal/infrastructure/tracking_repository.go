@@ -311,7 +311,6 @@ func (r *TrackingDynamoRepository) ListByUser(ctx context.Context, userId valueo
 
 // collectFromStatusIndex reads the user's items for one status from the status
 // index, following the continuation key past pages the status filter emptied.
-// The returned key belongs to the query the collection stopped at.
 func (r *TrackingDynamoRepository) collectFromStatusIndex(ctx context.Context, userId valueobject.UserId, status domain.TrackingStatus, mediaType *valueobject.MediaType, limit int, startKey map[string]types.AttributeValue) ([]*entity.TrackedMedia, map[string]types.AttributeValue, error) {
 	exprAttr := map[string]types.AttributeValue{
 		":status": &types.AttributeValueMemberS{Value: fmt.Sprintf("STATUS#%s", status)},
@@ -327,58 +326,34 @@ func (r *TrackingDynamoRepository) collectFromStatusIndex(ctx context.Context, u
 		exprAttr[":userId"] = &types.AttributeValueMemberS{Value: userId.String()}
 	}
 
-	var collected []*entity.TrackedMedia
-	var nextKey map[string]types.AttributeValue
-
-	for {
+	next := func(startKey map[string]types.AttributeValue, remaining int) *dynamodb.QueryInput {
 		queryInput := &dynamodb.QueryInput{
 			TableName:                 aws.String(r.tableName),
 			IndexName:                 aws.String("status-index"),
 			KeyConditionExpression:    aws.String(keyCond),
 			ExpressionAttributeValues: exprAttr,
-			Limit:                     aws.Int32(int32(limit - len(collected))),
+			Limit:                     aws.Int32(int32(remaining)),
 			ExclusiveStartKey:         startKey,
 		}
 		if mediaType == nil {
-			f := "userId = :userId"
-			queryInput.FilterExpression = &f
+			// The partition holds every user's items for this status, so the
+			// collection filters by user and may have to read past pages that
+			// matched nothing.
+			queryInput.FilterExpression = aws.String("userId = :userId")
 		}
-
-		result, err := r.client.Query(ctx, queryInput)
-		if err != nil {
-			return nil, nil, err
-		}
-		nextKey = result.LastEvaluatedKey
-
-		for _, item := range result.Items {
-			var record trackingRecord
-			if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
-				continue
-			}
-			collected = append(collected, r.toDomain(record))
-			if len(collected) >= limit {
-				break
-			}
-		}
-
-		if len(nextKey) == 0 || len(collected) >= limit {
-			break
-		}
-		startKey = nextKey
+		return queryInput
 	}
 
-	return collected, nextKey, nil
+	return r.collectTrackingPage(ctx, next, nil, limit, startKey)
 }
 
-// collectFromUserPartition reads the user's partition directly. Without a status
-// the partition is the whole list; a media type filter is applied by DynamoDB
-// after reading up to Limit items, so the collection loops until it has enough
-// matching items and reports the continuation key it stopped at.
+// collectFromUserPartition reads the user's partition directly. A media type
+// filter is applied by DynamoDB after reading up to Limit items, so the
+// collection loops until it has enough matching items and reports the
+// continuation key it stopped at; without a filter the partition ends the
+// collection after the first query.
 func (r *TrackingDynamoRepository) collectFromUserPartition(ctx context.Context, userId valueobject.UserId, mediaType *valueobject.MediaType, limit int, startKey map[string]types.AttributeValue) ([]*entity.TrackedMedia, map[string]types.AttributeValue, error) {
-	var collected []*entity.TrackedMedia
-	var nextKey map[string]types.AttributeValue
-
-	for {
+	next := func(startKey map[string]types.AttributeValue, remaining int) *dynamodb.QueryInput {
 		queryInput := &dynamodb.QueryInput{
 			TableName:              aws.String(r.tableName),
 			KeyConditionExpression: aws.String("PK = :pk AND begins_with(SK, :trackingPrefix)"),
@@ -386,15 +361,37 @@ func (r *TrackingDynamoRepository) collectFromUserPartition(ctx context.Context,
 				":pk":             &types.AttributeValueMemberS{Value: fmt.Sprintf("USER#%s", userId.String())},
 				":trackingPrefix": &types.AttributeValueMemberS{Value: "TRACKING#"},
 			},
-			Limit:             aws.Int32(int32(limit - len(collected))),
+			Limit:             aws.Int32(int32(remaining)),
 			ExclusiveStartKey: startKey,
 		}
 		if mediaType != nil {
 			queryInput.FilterExpression = aws.String("mediaType = :mediaType")
 			queryInput.ExpressionAttributeValues[":mediaType"] = &types.AttributeValueMemberS{Value: mediaType.String()}
 		}
+		return queryInput
+	}
 
-		result, err := r.client.Query(ctx, queryInput)
+	var accept func(trackingRecord) bool
+	if mediaType != nil {
+		// Client-side check for safety: the count that bounds Limit must only
+		// include items the filter accepts.
+		accept = func(record trackingRecord) bool { return record.MediaType == mediaType.String() }
+	}
+
+	return r.collectTrackingPage(ctx, next, accept, limit, startKey)
+}
+
+// collectTrackingPage follows a query's continuation key until the page holds up
+// to limit accepted items or the partition ends. The returned key belongs to the
+// query the collection stopped at, so the next page resumes where this one
+// stopped instead of re-scanning it. A nil accept keeps every item the query
+// returned.
+func (r *TrackingDynamoRepository) collectTrackingPage(ctx context.Context, next func(startKey map[string]types.AttributeValue, remaining int) *dynamodb.QueryInput, accept func(trackingRecord) bool, limit int, startKey map[string]types.AttributeValue) ([]*entity.TrackedMedia, map[string]types.AttributeValue, error) {
+	var collected []*entity.TrackedMedia
+	var nextKey map[string]types.AttributeValue
+
+	for {
+		result, err := r.client.Query(ctx, next(startKey, limit-len(collected)))
 		if err != nil {
 			return nil, nil, err
 		}
@@ -405,9 +402,7 @@ func (r *TrackingDynamoRepository) collectFromUserPartition(ctx context.Context,
 			if unmarshalErr := attributevalue.UnmarshalMap(item, &record); unmarshalErr != nil {
 				continue
 			}
-			// Client-side check for safety: the count that bounds Limit must only
-			// include items the filter accepts.
-			if mediaType != nil && record.MediaType != mediaType.String() {
+			if accept != nil && !accept(record) {
 				continue
 			}
 			collected = append(collected, r.toDomain(record))
@@ -531,40 +526,61 @@ func (r *TrackingDynamoRepository) ListByStatus(ctx context.Context, status doma
 
 var marshalCursorJSON = json.Marshal
 
+// plainCursorKey renders a DynamoDB key as the string map a cursor encodes.
+func plainCursorKey(key map[string]types.AttributeValue) map[string]string {
+	plain := make(map[string]string, len(key))
+	for name, value := range key {
+		if s, ok := value.(*types.AttributeValueMemberS); ok {
+			plain[name] = s.Value
+		}
+	}
+	return plain
+}
+
+// cursorKeyFromPlain rebuilds a DynamoDB key from a decoded cursor.
+func cursorKeyFromPlain(plain map[string]string) map[string]types.AttributeValue {
+	key := make(map[string]types.AttributeValue, len(plain))
+	for name, value := range plain {
+		key[name] = &types.AttributeValueMemberS{Value: value}
+	}
+	return key
+}
+
+// encodeCursorToken serializes a cursor payload as base64url JSON. Every cursor
+// in this package shares this wire format.
+func encodeCursorToken(payload interface{}) (string, error) {
+	raw, err := marshalCursorJSON(payload)
+	if err != nil {
+		return "", err
+	}
+	return base64.RawURLEncoding.EncodeToString(raw), nil
+}
+
+// decodeCursorToken reverses encodeCursorToken.
+func decodeCursorToken(cursor string, payload interface{}) error {
+	raw, err := base64.RawURLEncoding.DecodeString(cursor)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, payload)
+}
+
 func encodeCursor(key map[string]types.AttributeValue) (string, error) {
 	if len(key) == 0 {
 		return "", nil
 	}
-	plain := make(map[string]string, len(key))
-	for k, v := range key {
-		if s, ok := v.(*types.AttributeValueMemberS); ok {
-			plain[k] = s.Value
-		}
-	}
-	b, err := marshalCursorJSON(plain)
-	if err != nil {
-		return "", err
-	}
-	return base64.RawURLEncoding.EncodeToString(b), nil
+	return encodeCursorToken(plainCursorKey(key))
 }
 
 func decodeCursor(cursor string) (map[string]types.AttributeValue, error) {
 	if cursor == "" {
 		return nil, nil
 	}
-	b, err := base64.RawURLEncoding.DecodeString(cursor)
-	if err != nil {
-		return nil, err
-	}
 	var plain map[string]string
-	if err := json.Unmarshal(b, &plain); err != nil {
+	if err := decodeCursorToken(cursor, &plain); err != nil {
 		return nil, err
 	}
-	key := make(map[string]types.AttributeValue, len(plain))
-	for k, v := range plain {
-		key[k] = &types.AttributeValueMemberS{Value: v}
-	}
-	return key, nil
+	return cursorKeyFromPlain(plain), nil
 }
 
 func decodePublicUserCursor(cursor, expectedGSI3PK string) (map[string]types.AttributeValue, error) {

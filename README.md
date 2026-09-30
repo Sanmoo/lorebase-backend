@@ -450,7 +450,7 @@ no `nextCursor` comes back.
     }
   ],
   "totalCount": 1,
-  "nextCursor": "eyJ1c2VySWQiOiJ1c2VyMTIzIn0",
+  "nextCursor": "opaque-token-from-the-previous-response",
   "page": 1,
   "pageSize": 10
 }
@@ -476,7 +476,7 @@ no `nextCursor` comes back.
 curl -H "Authorization: Bearer $TOKEN" \
      "https://api.lorebase.com/tracking?status=WATCHING&pageSize=20"
 curl -H "Authorization: Bearer $TOKEN" \
-     "https://api.lorebase.com/tracking?status=WATCHING&pageSize=20&cursor=eyJ1c2VySWQiOiJ1c2VyMTIzIn0"
+     "https://api.lorebase.com/tracking?status=WATCHING&pageSize=20&cursor=opaque-token-from-the-previous-response"
 ```
 
 #### 5. Start Tracking

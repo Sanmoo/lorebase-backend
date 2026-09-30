@@ -55,9 +55,9 @@ func TestTrackingCursor_DecodeEmptyTokenStartsAtBeginning(t *testing.T) {
 }
 
 func TestTrackingCursor_EncodeError(t *testing.T) {
-	previous := marshalTrackingCursorJSON
-	marshalTrackingCursorJSON = func(any) ([]byte, error) { return nil, errors.New("marshal failed") }
-	defer func() { marshalTrackingCursorJSON = previous }()
+	previous := marshalCursorJSON
+	marshalCursorJSON = func(any) ([]byte, error) { return nil, errors.New("marshal failed") }
+	defer func() { marshalCursorJSON = previous }()
 
 	token, err := encodeTrackingCursor(seriesStatusScope(), seriesStatusKey())
 	require.Error(t, err)
@@ -113,11 +113,11 @@ func TestTrackingCursor_DecodeRejectsMalformedToken(t *testing.T) {
 
 func tokenWithoutKey(t *testing.T, scope trackingCursorScope) string {
 	t.Helper()
-	previous := marshalTrackingCursorJSON
-	marshalTrackingCursorJSON = func(any) ([]byte, error) {
+	previous := marshalCursorJSON
+	marshalCursorJSON = func(any) ([]byte, error) {
 		return []byte(`{"userId":"u1","status":"WATCHING","mediaType":"SERIES","sortBy":"","key":{}}`), nil
 	}
-	defer func() { marshalTrackingCursorJSON = previous }()
+	defer func() { marshalCursorJSON = previous }()
 
 	token, err := encodeTrackingCursor(scope, seriesStatusKey())
 	require.NoError(t, err)

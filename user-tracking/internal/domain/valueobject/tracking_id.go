@@ -1,13 +1,13 @@
 package valueobject
 
 type TrackingId struct {
-    value string
+	value string
 }
 
 func NewTrackingId(id string) TrackingId {
-    return TrackingId{value: id}
+	return TrackingId{value: id}
 }
 
 func (t TrackingId) String() string {
-    return t.value
+	return t.value
 }
