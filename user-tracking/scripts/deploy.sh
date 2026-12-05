@@ -26,7 +26,9 @@ echo "Running Terraform apply..."
 
 # Run terraform
 cd "$PROJECT_DIR/terraform"
-terraform init
+: "${TF_STATE_BUCKET:?defina TF_STATE_BUCKET com o bucket do state remoto}"
+export TF_VAR_tf_state_bucket="$TF_STATE_BUCKET"
+terraform init -backend-config="bucket=$TF_STATE_BUCKET"
 terraform apply
 
 echo ""

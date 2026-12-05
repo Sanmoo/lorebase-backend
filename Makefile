@@ -299,6 +299,12 @@ stop-all:
 # Deploy all services to AWS using Terraform
 TF_WORKSPACE ?= dev
 
+# Bucket do state remoto. Fica fora do código para não expor o ID da conta AWS:
+# defina TF_STATE_BUCKET no ambiente antes de qualquer alvo que rode o Terraform.
+TF_STATE_BUCKET ?=
+export TF_CLI_ARGS_init = -backend-config=bucket=$(TF_STATE_BUCKET)
+export TF_VAR_tf_state_bucket = $(TF_STATE_BUCKET)
+
 _validate-deploy-env:
 	@if [ -z "$(TMDB_API_KEY)" ]; then \
 		echo "ERROR: TMDB_API_KEY is required"; \

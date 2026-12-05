@@ -9,7 +9,6 @@ terraform {
   }
 
   backend "s3" {
-    bucket       = "lorebase-terraform-state-<aws-account-id>"
     key          = "social-context/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true
@@ -27,7 +26,7 @@ data "terraform_remote_state" "user_tracking" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "user-tracking/terraform.tfstate"
     region = "us-east-1"
   }
@@ -37,7 +36,7 @@ data "terraform_remote_state" "series_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "series-catalog/terraform.tfstate"
     region = "us-east-1"
   }
@@ -47,7 +46,7 @@ data "terraform_remote_state" "movie_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "movie-catalog/terraform.tfstate"
     region = "us-east-1"
   }

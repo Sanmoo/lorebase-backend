@@ -93,7 +93,7 @@ Fatos estruturais confirmados:
    - `social-context` lambda: procurar 4xx/5xx em `/internal/events/tracking-action-completed` ou erro no `IngestActivityUseCase`.
 3. **Inspecionar a tabela social do QA** no momento da falha: conferir se `ACTIVITY#<userId>#...` existe para o usuário E2E após o 201 (prova de evento perdido vs. lido errado).
 4. **Inspecionar outbox na tabela `user-tracking-qa`**: `SK begins_with OUTBOX#` — se houver registros não expirados, o publish não aconteceu/flou.
-5. Leitura recomendada antes de mexer: `docs/superpowers/plans/` e `docs/superpowers/specs/` (se houver planos de eventos/outbox), `user-tracking/internal/application/start_tracking.go`, `social-context/internal/application/ingest_activity.go`.
+5. Leitura recomendada antes de mexer: `user-tracking/internal/application/start_tracking.go`, `social-context/internal/application/ingest_activity.go`.
 
 ## Sugestões de correção (avaliar trade-offs)
 

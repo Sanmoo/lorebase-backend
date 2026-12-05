@@ -153,6 +153,8 @@
   ordering issues arise.
 - Required deploy env for catalog services: `TMDB_API_KEY`,
   `GOOGLE_BOOKS_API_KEY`, `COGNITO_USER_POOL_ID`, and `COGNITO_CLIENT_ID`.
+- Every Terraform target needs `TF_STATE_BUCKET` (the remote-state S3 bucket),
+  kept out of the code so the AWS account ID is not published.
 - `book-catalog` requires `GOOGLE_BOOKS_API_KEY` for Google Books metadata.
 - `game-catalog` additionally requires `TWITCH_CLIENT_ID` and
   `TWITCH_CLIENT_SECRET` (IGDB/Twitch credentials).
@@ -165,9 +167,6 @@
 - `docs/runbooks/` — manual functional testing recipes and operational
   procedures (e.g. `functional-testing.md`).
 - `book-catalog/CONTEXT.md` — book catalog glossary and identity rules.
-- `docs/superpowers/plans/` and `docs/superpowers/specs/` — design and
-  implementation plans produced by the `superpowers` workflow; read these
-  before touching the corresponding feature area.
 
 ## Standalone Scripts
 

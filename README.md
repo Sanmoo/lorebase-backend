@@ -126,6 +126,7 @@ flowchart TB
 
    ```bash
    export AWS_REGION=us-east-1
+   export TF_STATE_BUCKET=<bucket-do-state-remoto>
    export TMDB_API_KEY=your_tmdb_api_key_here
    export GOOGLE_BOOKS_API_KEY=your_google_books_api_key_here
    ```
@@ -631,6 +632,7 @@ All errors follow a consistent format:
 
 | Variable | Required For |
 |----------|-------------|
+| `TF_STATE_BUCKET` | todos (bucket S3 do state remoto do Terraform) |
 | `TMDB_API_KEY` | series-catalog, movie-catalog |
 | `GOOGLE_BOOKS_API_KEY` | book-catalog |
 | `COGNITO_USER_POOL_ID` | user-tracking, social-context, recommendation, experience-bff |
@@ -743,6 +745,14 @@ Deploya todos os 8 serviços simultaneamente. Mais rápido, mas requer que as
 IAM Roles já existam na conta.
 
 #### C. Deploy Manual (serviço por serviço)
+
+Antes, aponte o Terraform para o bucket do state remoto:
+
+```bash
+export TF_STATE_BUCKET=<bucket-do-state-remoto>
+export TF_CLI_ARGS_init="-backend-config=bucket=$TF_STATE_BUCKET"
+export TF_VAR_tf_state_bucket="$TF_STATE_BUCKET"
+```
 
 Se preferir executar o Terraform manualmente, a ordem deve ser:
 

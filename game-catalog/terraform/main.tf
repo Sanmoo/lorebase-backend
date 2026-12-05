@@ -9,7 +9,6 @@ terraform {
   }
 
   backend "s3" {
-    bucket       = "lorebase-terraform-state-<aws-account-id>"
     key          = "game-catalog/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true

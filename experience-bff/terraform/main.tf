@@ -9,7 +9,6 @@ terraform {
   }
 
   backend "s3" {
-    bucket       = "lorebase-terraform-state-<aws-account-id>"
     key          = "experience-bff/terraform.tfstate"
     region       = "us-east-1"
     encrypt      = true
@@ -25,7 +24,7 @@ data "terraform_remote_state" "series_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "series-catalog/terraform.tfstate"
     region = "us-east-1"
   }
@@ -35,7 +34,7 @@ data "terraform_remote_state" "user_tracking" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "user-tracking/terraform.tfstate"
     region = "us-east-1"
   }
@@ -45,7 +44,7 @@ data "terraform_remote_state" "recommendation" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "recommendation/terraform.tfstate"
     region = "us-east-1"
   }
@@ -55,7 +54,7 @@ data "terraform_remote_state" "movie_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "movie-catalog/terraform.tfstate"
     region = "us-east-1"
   }
@@ -65,7 +64,7 @@ data "terraform_remote_state" "game_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "game-catalog/terraform.tfstate"
     region = "us-east-1"
   }
@@ -75,7 +74,7 @@ data "terraform_remote_state" "book_catalog" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "book-catalog/terraform.tfstate"
     region = "us-east-1"
   }
@@ -85,7 +84,7 @@ data "terraform_remote_state" "social_context" {
   backend   = "s3"
   workspace = terraform.workspace
   config = {
-    bucket = "lorebase-terraform-state-<aws-account-id>"
+    bucket = var.tf_state_bucket
     key    = "social-context/terraform.tfstate"
     region = "us-east-1"
   }

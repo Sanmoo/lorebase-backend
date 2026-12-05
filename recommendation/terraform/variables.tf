@@ -16,3 +16,8 @@ variable "frontend_cognito_client_id" {
   sensitive   = true
 }
 
+
+variable "tf_state_bucket" {
+  description = "S3 bucket holding the Terraform remote state (read via terraform_remote_state)"
+  type        = string
+}

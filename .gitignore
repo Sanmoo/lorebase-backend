@@ -44,3 +44,4 @@ cover.out
 
 # Standalone binary scripts
 scripts/backfill-media-type/backfill-media-type
+recommendation/events/test-auth.json
