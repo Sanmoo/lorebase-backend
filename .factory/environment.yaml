@@ -1,0 +1,16 @@
+# Environment the Software Factory prepares for this repository (read at the base tip, trusted as declared).
+# The guest template already ships git, bash, curl, python3, docker and gh. Alpine v3.23 keeps only the current build of a package:
+# when an exact version here leaves the mirror, new preparations are refused until it is updated.
+# Every module's go.mod requires Go 1.26.1; Alpine v3.23 ships 1.25.10 with GOTOOLCHAIN=local. Run go and make with GOTOOLCHAIN=auto so
+# the go command downloads the toolchain go.mod asks for (verified against sum.golang.org). `make deps` installs go-mutesting and
+# goreman with `go install`. The mutation targets read their score with `grep -oP`, which BusyBox grep lacks: GNU grep provides it.
+# `make test-integration` needs DynamoDB Local: `make dynamo-start` runs it with the guest's docker. aws, sam and terraform are only
+# for deploys and are not declared.
+schemaVersion: 1
+apk:
+  - name: go
+    version: 1.25.10-r0
+  - name: make
+    version: 4.4.1-r3
+  - name: grep
+    version: 3.12-r0
